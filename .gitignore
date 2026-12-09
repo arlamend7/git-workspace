@@ -1,0 +1,11 @@
+/.codex/
+/upload/
+/design-inputs/
+/generated_images/
+/Git_Workspace_Implementation_Plan.md
+/.dart_tool/
+/.flutter-plugins-dependencies
+/build/
+/coverage/
+.idea/
+*.iml
