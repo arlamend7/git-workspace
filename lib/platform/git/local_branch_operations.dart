@@ -41,4 +41,63 @@ class LocalBranchOperations implements BranchOperations {
     }
     return result;
   }
+
+  @override
+  Future<void> checkoutBranch(String path, BranchRef branch) =>
+      git.withWorktreeLock(path, () => _checkout(path, branch));
+
+  Future<void> _checkout(String path, BranchRef branch) async {
+    final available = await listBranches(path);
+    if (!available.any(
+      (ref) =>
+          ref.fullName == branch.fullName &&
+          ref.name == branch.name &&
+          ref.remote == branch.remote,
+    )) {
+      throw const GitFailure(
+        'This branch is no longer available. Reload the branch list.',
+      );
+    }
+    if (branch.remote == null) {
+      await git.require(
+        ['switch', '--no-guess', '--', branch.name],
+        directory: path,
+        failure: 'Could not switch branches. Check local changes and other worktrees.',
+      );
+      return;
+    }
+
+    final matchingLocal = available.any(
+      (ref) => ref.remote == null && ref.name == branch.name,
+    );
+    if (matchingLocal) {
+      final upstream = await git.require(
+        ['for-each-ref', '--format=%(upstream)', 'refs/heads/${branch.name}'],
+        directory: path,
+        failure: 'Could not check the existing local branch.',
+      );
+      if (upstream.trim() != branch.fullName) {
+        throw const GitFailure(
+          'A local branch with this name tracks another branch. Create a branch with a different name.',
+        );
+      }
+      await _checkout(
+        path,
+        BranchRef('refs/heads/${branch.name}', branch.name, null),
+      );
+      return;
+    }
+    await git.require(
+      [
+        'switch',
+        '--track',
+        '-c',
+        branch.name,
+        '--',
+        '${branch.remote}/${branch.name}',
+      ],
+      directory: path,
+      failure: 'Could not create the local tracking branch. Check local changes and other worktrees.',
+    );
+  }
 }

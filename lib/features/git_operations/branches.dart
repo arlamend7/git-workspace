@@ -8,4 +8,5 @@ class BranchRef {
 
 abstract interface class BranchOperations {
   Future<List<BranchRef>> listBranches(String path);
+  Future<void> checkoutBranch(String path, BranchRef branch);
 }

@@ -30,11 +30,23 @@ void main() {
   });
   tearDown(() => root.delete(recursive: true));
 
-  test('lists branches and separates their source', () async {
+  test('lists branches by source and checks out a tracking branch', () async {
     final refs = await branches.listBranches(root.path);
     expect(
       refs.map((item) => (item.name, item.remote)),
       containsAll([('main', null), ('review', 'origin')]),
     );
+    final remote = refs.firstWhere((item) => item.remote == 'origin');
+    await branches.checkoutBranch(root.path, remote);
+    expect((await run(['branch', '--show-current'])).trim(), 'review');
+    expect(
+      (await run(['rev-parse', '--abbrev-ref', '@{upstream}'])).trim(),
+      'origin/review',
+    );
+    await branches.checkoutBranch(
+      root.path,
+      refs.firstWhere((item) => item.name == 'main'),
+    );
+    expect((await run(['branch', '--show-current'])).trim(), 'main');
   });
 }
