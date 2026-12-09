@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:route_definer/material.dart';
 
+import '../features/accounts/account_editor.dart';
 import '../features/accounts/accounts.dart';
 import '../features/accounts/accounts_page.dart';
 import '../platform/storage/workspace_store.dart';
@@ -19,13 +20,41 @@ class _WorkspaceAppState extends State<WorkspaceApp> {
   late final store = WorkspaceStore(widget.storage ?? MemoryWorkspaceStorage());
   late final accounts = Accounts(store);
   late final _load = store.load();
-  late final _router = buildRoutes(
+  late final RouteDefinerRouter _router = buildRoutes(
     (_, tab) => WorkspaceShell(
       tab: tab,
       child: tab == WorkspaceTab.accounts
-          ? AccountsPage(accounts: accounts)
+          ? AccountsPage(
+              accounts: accounts,
+              onAdd: () => _router.push<void>('/accounts/new'),
+              onEdit: (account) =>
+                  _router.push<void>('/accounts/${account.id}/edit'),
+            )
           : Center(child: Text(tab.label)),
     ),
+    dialogs: [
+      RouteDefiner<void>.simple(
+        path: '/accounts/new',
+        builder: (_) => AccountEditor(accounts: accounts),
+      ),
+      RouteDefiner<void>(
+        path: '/accounts/:id/edit',
+        builder: (_, route) {
+          final account = accounts.find(route.uriParams?['id'] ?? '');
+          return account == null
+              ? Scaffold(
+                  appBar: AppBar(title: const Text('Account unavailable')),
+                  body: Center(
+                    child: TextButton(
+                      onPressed: () => _router.go('/accounts'),
+                      child: const Text('Back to accounts'),
+                    ),
+                  ),
+                )
+              : AccountEditor(accounts: accounts, account: account);
+        },
+      ),
+    ],
   );
 
   @override
