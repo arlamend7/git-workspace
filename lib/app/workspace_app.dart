@@ -96,7 +96,10 @@ class _WorkspaceAppState extends State<WorkspaceApp> {
           home: Scaffold(body: Center(child: CircularProgressIndicator())),
         );
       }
-      return _buildApp();
+      return ListenableBuilder(
+        listenable: store,
+        builder: (_, _) => _buildApp(),
+      );
     },
   );
 
@@ -112,6 +115,7 @@ class _WorkspaceAppState extends State<WorkspaceApp> {
         brightness: Brightness.dark,
       ),
     ),
+    themeMode: ThemeMode.values.byName(store.get<String>('theme') ?? 'system'),
     routerConfig: _router.config,
   );
 }

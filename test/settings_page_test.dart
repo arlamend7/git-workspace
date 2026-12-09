@@ -15,9 +15,25 @@ void main() {
     expect(find.byType(ExpansionTile), findsNWidgets(6));
     await tester.tap(find.text('General'));
     await tester.pumpAndSettle();
-    expect(find.text('Appearance and desktop behavior'), findsOneWidget);
+    expect(find.text('Appearance'), findsOneWidget);
     await tester.tap(find.text('General'));
     await tester.pumpAndSettle();
-    expect(find.text('Appearance and desktop behavior'), findsNothing);
+    expect(find.text('Appearance'), findsNothing);
+  });
+
+  testWidgets('appearance selection persists', (tester) async {
+    final store = WorkspaceStore(MemoryWorkspaceStorage());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: SettingsPage(store: store)),
+      ),
+    );
+    await tester.tap(find.text('General'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('System'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dark').last);
+    await tester.pumpAndSettle();
+    expect(store.get<String>('theme'), 'dark');
   });
 }

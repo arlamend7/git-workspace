@@ -12,35 +12,74 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(24),
-    children: [
-      Text('Settings', style: Theme.of(context).textTheme.headlineSmall),
-      const SizedBox(height: 12),
-      for (final (title, icon, description) in [
-        ('General', Icons.tune, 'Appearance and desktop behavior'),
-        (
-          'Repository discovery',
-          Icons.folder_open,
-          'Monitored folders and clone location',
-        ),
-        ('Synchronization', Icons.sync, 'Fetch and pull preferences'),
-        (
-          'Git & Authentication',
-          Icons.key_outlined,
-          'Git executable and credentials',
-        ),
-        ('Integrations', Icons.terminal, 'Terminal and editor'),
-        ('About', Icons.info_outline, 'Git Workspace'),
-      ])
-        Card(
-          child: ExpansionTile(
-            key: PageStorageKey(title),
-            leading: Icon(icon),
-            title: Text(title),
-            children: [ListTile(title: Text(description))],
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.store,
+    builder: (context, _) => ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        Text('Settings', style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 12),
+        for (final (title, icon, description) in [
+          ('General', Icons.tune, 'Appearance and desktop behavior'),
+          (
+            'Repository discovery',
+            Icons.folder_open,
+            'Monitored folders and clone location',
           ),
-        ),
-    ],
+          ('Synchronization', Icons.sync, 'Fetch and pull preferences'),
+          (
+            'Git & Authentication',
+            Icons.key_outlined,
+            'Git executable and credentials',
+          ),
+          ('Integrations', Icons.terminal, 'Terminal and editor'),
+          ('About', Icons.info_outline, 'Git Workspace'),
+        ])
+          Card(
+            child: ExpansionTile(
+              key: PageStorageKey(title),
+              leading: Icon(icon),
+              title: Text(title),
+              children: [
+                if (title == 'General')
+                  ListTile(
+                    title: const Text('Appearance'),
+                    trailing: DropdownButton<ThemeMode>(
+                      value: ThemeMode.values.byName(
+                        widget.store.get<String>('theme') ?? 'system',
+                      ),
+                      onChanged: (mode) async {
+                        if (mode == null) return;
+                        try {
+                          await widget.store.change(
+                            (data) => data['theme'] = mode.name,
+                          );
+                        } catch (_) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Could not save appearance.'),
+                              ),
+                            );
+                          }
+                        }
+                      },
+                      items: [
+                        for (final (mode, label) in [
+                          (ThemeMode.system, 'System'),
+                          (ThemeMode.light, 'Light'),
+                          (ThemeMode.dark, 'Dark'),
+                        ])
+                          DropdownMenuItem(value: mode, child: Text(label)),
+                      ],
+                    ),
+                  )
+                else
+                  ListTile(title: Text(description)),
+              ],
+            ),
+          ),
+      ],
+    ),
   );
 }
