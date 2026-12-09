@@ -6,6 +6,7 @@ import '../features/accounts/accounts.dart';
 import '../features/accounts/accounts_page.dart';
 import '../features/repositories/repositories.dart';
 import '../features/repositories/repositories_page.dart';
+import '../features/settings/settings_page.dart';
 import '../platform/storage/workspace_store.dart';
 import '../routes/app_routes.dart';
 
@@ -40,7 +41,7 @@ class _WorkspaceAppState extends State<WorkspaceApp> {
             )
           : tab == WorkspaceTab.repositories
           ? RepositoriesPage(repositories: repositories)
-          : Center(child: Text(tab.label)),
+          : SettingsPage(store: store),
     ),
     dialogs: [
       RouteDefiner<void>.simple(
