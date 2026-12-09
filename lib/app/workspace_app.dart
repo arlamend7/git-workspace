@@ -6,6 +6,7 @@ import '../features/accounts/accounts.dart';
 import '../features/accounts/accounts_page.dart';
 import '../features/repositories/repositories.dart';
 import '../features/repositories/repositories_page.dart';
+import '../features/settings/folders_section.dart';
 import '../features/settings/settings_page.dart';
 import '../platform/storage/workspace_store.dart';
 import '../routes/app_routes.dart';
@@ -13,11 +14,13 @@ import '../routes/app_routes.dart';
 class WorkspaceApp extends StatefulWidget {
   const WorkspaceApp({
     this.storage,
+    this.chooseDirectory,
     this.discovery = const MemoryDiscovery(),
     super.key,
   });
 
   final WorkspaceStorage? storage;
+  final ChooseDirectory? chooseDirectory;
   final RepositoryDiscovery discovery;
 
   @override
@@ -28,7 +31,13 @@ class _WorkspaceAppState extends State<WorkspaceApp> {
   late final store = WorkspaceStore(widget.storage ?? MemoryWorkspaceStorage());
   late final accounts = Accounts(store);
   late final repositories = Repositories(store, widget.discovery);
-  late final _load = store.load();
+  late final _load = _initialize();
+
+  Future<void> _initialize() async {
+    await store.load();
+    await repositories.refresh();
+  }
+
   late final RouteDefinerRouter _router = buildRoutes(
     (_, tab) => WorkspaceShell(
       tab: tab,
@@ -41,7 +50,11 @@ class _WorkspaceAppState extends State<WorkspaceApp> {
             )
           : tab == WorkspaceTab.repositories
           ? RepositoriesPage(repositories: repositories)
-          : SettingsPage(store: store),
+          : SettingsPage(
+              store: store,
+              chooseDirectory: widget.chooseDirectory,
+              onFoldersChanged: repositories.refresh,
+            ),
     ),
     dialogs: [
       RouteDefiner<void>.simple(

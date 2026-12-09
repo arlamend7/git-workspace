@@ -10,6 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   route_definer: ^4.0.0
+  file_selector: ^1.1.0
   material_ui: ^1.12.0
 
 dev_dependencies:

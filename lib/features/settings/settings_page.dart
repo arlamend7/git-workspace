@@ -1,10 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../platform/storage/workspace_store.dart';
+import 'folders_section.dart';
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({required this.store, super.key});
+  const SettingsPage({
+    required this.store,
+    this.chooseDirectory,
+    this.onFoldersChanged,
+    super.key,
+  });
   final WorkspaceStore store;
+  final ChooseDirectory? chooseDirectory;
+  final Future<void> Function()? onFoldersChanged;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -73,6 +81,12 @@ class _SettingsPageState extends State<SettingsPage> {
                           DropdownMenuItem(value: mode, child: Text(label)),
                       ],
                     ),
+                  )
+                else if (title == 'Repository discovery')
+                  FoldersSection(
+                    store: widget.store,
+                    onChanged: widget.onFoldersChanged ?? () async {},
+                    chooseDirectory: widget.chooseDirectory,
                   )
                 else
                   ListTile(title: Text(description)),
