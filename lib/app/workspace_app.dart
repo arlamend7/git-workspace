@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:route_definer/material.dart';
 
+import '../features/accounts/accounts.dart';
+import '../features/accounts/accounts_page.dart';
 import '../platform/storage/workspace_store.dart';
 import '../routes/app_routes.dart';
 
@@ -15,11 +17,14 @@ class WorkspaceApp extends StatefulWidget {
 
 class _WorkspaceAppState extends State<WorkspaceApp> {
   late final store = WorkspaceStore(widget.storage ?? MemoryWorkspaceStorage());
+  late final accounts = Accounts(store);
   late final _load = store.load();
   late final _router = buildRoutes(
     (_, tab) => WorkspaceShell(
       tab: tab,
-      child: Center(child: Text(tab.label)),
+      child: tab == WorkspaceTab.accounts
+          ? AccountsPage(accounts: accounts)
+          : Center(child: Text(tab.label)),
     ),
   );
 
