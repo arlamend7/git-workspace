@@ -67,4 +67,24 @@ void main() {
       );
     },
   );
+
+  test(
+    'pull advances a tracked branch and refuses to merge diverged history',
+    () async {
+      await commit(other, 'remote 2');
+      await run(other, ['push', 'origin', 'main']);
+      final checkout = (await const LocalDiscovery(git).inspect(local.path))!;
+      await sync.pull(checkout);
+      expect(
+        (await run(local, ['rev-parse', 'HEAD'])).trim(),
+        (await run(other, ['rev-parse', 'HEAD'])).trim(),
+      );
+      await commit(local, 'local 3');
+      await commit(other, 'remote 3');
+      await run(other, ['push', 'origin', 'main']);
+      final before = await run(local, ['rev-parse', 'HEAD']);
+      await expectLater(sync.pull(checkout), throwsA(isA<GitFailure>()));
+      expect(await run(local, ['rev-parse', 'HEAD']), before);
+    },
+  );
 }

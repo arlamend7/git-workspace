@@ -40,4 +40,37 @@ class LocalSynchronize implements SynchronizeOperations {
         }
         return outcomes;
       });
+
+  @override
+  Future<void> pull(Checkout checkout) =>
+      git.withWorktreeLock(checkout.path, () async {
+        final current = await LocalDiscovery(git).inspect(checkout.path);
+        if (current == null) {
+          throw const GitFailure('The repository is unavailable.');
+        }
+        if (current.branch == null) {
+          throw const GitFailure('Checkout a branch before pulling.');
+        }
+        if (current.ahead == null || current.behind == null) {
+          throw const GitFailure('The current branch has no upstream.');
+        }
+        final remote = await git.require(
+          ['config', '--get', 'branch.${current.branch}.remote'],
+          directory: checkout.path,
+          failure: 'Could not read the upstream remote.',
+        );
+        if (current.remotes.any(
+          (candidate) =>
+              candidate.name == remote.trim() && candidate.url.isEmpty,
+        )) {
+          throw const GitFailure(
+            'Remove embedded credentials from the upstream remote URL before pulling.',
+          );
+        }
+        await git.require(
+          ['pull', '--ff-only', '--no-rebase'],
+          directory: checkout.path,
+          failure: 'Fast-forward pull failed. Check for divergence, local changes, or an offline upstream.',
+        );
+      });
 }
