@@ -49,4 +49,29 @@ void main() {
     );
     expect((await run(['branch', '--show-current'])).trim(), 'main');
   });
+
+  test('creates without checkout, optionally switches, rejects duplicate and invalid names', () async {
+    await branches.createBranch(
+      root.path,
+      'feature/new',
+      'refs/heads/main',
+      checkout: false,
+    );
+    expect((await run(['branch', '--show-current'])).trim(), 'main');
+    await branches.createBranch(
+      root.path,
+      'feature/next',
+      'refs/heads/feature/new',
+      checkout: true,
+    );
+    expect((await run(['branch', '--show-current'])).trim(), 'feature/next');
+    await expectLater(
+      branches.createBranch(root.path, 'feature/new', 'HEAD', checkout: true),
+      throwsA(isA<GitFailure>()),
+    );
+    await expectLater(
+      branches.createBranch(root.path, 'bad..name', 'HEAD', checkout: false),
+      throwsA(isA<GitFailure>()),
+    );
+  });
 }

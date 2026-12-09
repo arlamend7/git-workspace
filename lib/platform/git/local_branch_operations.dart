@@ -100,4 +100,37 @@ class LocalBranchOperations implements BranchOperations {
       failure: 'Could not create the local tracking branch. Check local changes and other worktrees.',
     );
   }
+
+  @override
+  Future<void> createBranch(
+    String path,
+    String name,
+    String base, {
+    required bool checkout,
+  }) => git.withWorktreeLock(path, () async {
+    if (name.isEmpty || name.contains('\u0000') || name.startsWith('-')) {
+      throw const GitFailure('Enter a valid new Git branch name.');
+    }
+    final normalized = await git.require(
+      ['check-ref-format', '--branch', name],
+      directory: path,
+      failure: 'Enter a valid new Git branch name.',
+    );
+    if (normalized.trim() != name) {
+      throw const GitFailure('Enter a literal Git branch name.');
+    }
+    if (base != 'HEAD' &&
+        !(await listBranches(path)).any((ref) => ref.fullName == base)) {
+      throw const GitFailure(
+        'The selected base no longer exists. Reload the branch list.',
+      );
+    }
+    await git.require(
+      checkout
+          ? ['switch', '-c', name, '--', base]
+          : ['branch', '--', name, base],
+      directory: path,
+      failure: 'Could not create the branch. Check for a duplicate name, missing base commit, or conflicting local changes.',
+    );
+  });
 }
