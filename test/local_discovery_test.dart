@@ -1,0 +1,58 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:git_workspace/platform/git/git_cli.dart';
+import 'package:git_workspace/platform/git/local_discovery.dart';
+
+void main() {
+  test('finds linked worktrees, nested roots, dirty state and reports missing folders', () async {
+    final root = await Directory.systemTemp.createTemp('git-workspace-test-');
+    addTearDown(() => root.delete(recursive: true));
+    final primary = Directory('${root.path}/nested/répo');
+    await primary.create(recursive: true);
+    const git = GitCli();
+    Future<void> run(List<String> args) async => git.require(
+      args,
+      directory: primary.path,
+      failure: 'Fixture Git command failed.',
+    );
+    await run(['init', '-b', 'main']);
+    await run([
+      '-c',
+      'user.email=test@example.invalid',
+      '-c',
+      'user.name=Test',
+      'commit',
+      '--no-gpg-sign',
+      '--allow-empty',
+      '-m',
+      'Start',
+    ]);
+    await File('${primary.path}/new file').writeAsString('example');
+    await run(['remote', 'add', 'origin', 'https://example.invalid/repo.git']);
+    final linked = '${root.path}/linked';
+    await run(['worktree', 'add', '--detach', linked]);
+    final discovery = LocalDiscovery(git);
+    final result = await discovery.discover(
+      [root.path, primary.path, '${root.path}/missing'],
+      recursive: true,
+      excludes: [],
+    );
+    expect(result.checkouts, hasLength(2));
+    final first = result.checkouts.singleWhere((repo) => repo.name == 'répo');
+    expect(first.branch, 'main');
+    expect(first.changedFiles, 1);
+    expect(first.remotes.single.name, 'origin');
+    expect(
+      result.checkouts.singleWhere((repo) => repo.name == 'linked').branch,
+      isNull,
+    );
+    expect(result.warnings, hasLength(1));
+    final shallow = await discovery.discover(
+      [root.path],
+      recursive: false,
+      excludes: ['linked'],
+    );
+    expect(shallow.checkouts, isEmpty);
+  });
+}
