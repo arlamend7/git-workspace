@@ -1,16 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:route_definer/material.dart';
 
+import '../platform/storage/workspace_store.dart';
 import '../routes/app_routes.dart';
 
 class WorkspaceApp extends StatefulWidget {
-  const WorkspaceApp({super.key});
+  const WorkspaceApp({this.storage, super.key});
+
+  final WorkspaceStorage? storage;
 
   @override
   State<WorkspaceApp> createState() => _WorkspaceAppState();
 }
 
 class _WorkspaceAppState extends State<WorkspaceApp> {
+  late final store = WorkspaceStore(widget.storage ?? MemoryWorkspaceStorage());
+  late final _load = store.load();
   late final _router = buildRoutes(
     (_, tab) => WorkspaceShell(
       tab: tab,
@@ -21,11 +26,35 @@ class _WorkspaceAppState extends State<WorkspaceApp> {
   @override
   void dispose() {
     _router.dispose();
+    store.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp.router(
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _load,
+    builder: (context, loading) {
+      if (loading.hasError) {
+        return const MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: Text(
+                'Could not load workspace data. Check the app data folder and restart.',
+              ),
+            ),
+          ),
+        );
+      }
+      if (loading.connectionState != ConnectionState.done) {
+        return const MaterialApp(
+          home: Scaffold(body: Center(child: CircularProgressIndicator())),
+        );
+      }
+      return _buildApp();
+    },
+  );
+
+  Widget _buildApp() => MaterialApp.router(
     title: 'Git Workspace',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
