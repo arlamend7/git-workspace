@@ -68,6 +68,21 @@ class Repositories extends ChangeNotifier {
 
   List<String> get roots =>
       (store.get<List<dynamic>>('roots') ?? []).cast<String>();
+  Future<void> register(Checkout repo) async {
+    try {
+      await store.change((data) {
+        final paths = (data['registeredCheckouts'] as List<dynamic>?) ?? [];
+        data['registeredCheckouts'] = {...paths, repo.path}.toList();
+      });
+    } catch (_) {
+      throw StateError(
+        'Clone finished at ${repo.path}. Add it as a monitored folder and refresh to register it.',
+      );
+    }
+    checkouts = [...checkouts.where((item) => item.path != repo.path), repo];
+    if (!_disposed) notifyListeners();
+  }
+
   List<Checkout> checkouts = [];
   List<CatalogRepository> catalog = [];
   List<String> warnings = [];
@@ -80,7 +95,11 @@ class Repositories extends ChangeNotifier {
     notifyListeners();
     try {
       final result = await discovery.discover(
-        roots,
+        [
+          ...roots,
+          ...(store.get<List<dynamic>>('registeredCheckouts') ?? [])
+              .cast<String>(),
+        ],
         recursive: store.get<bool>('recursive') ?? true,
         excludes: (store.get<List<dynamic>>('excludes') ?? []).cast<String>(),
       );

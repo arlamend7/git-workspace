@@ -5,8 +5,9 @@ import 'repositories.dart';
 enum _Filter { all, downloaded, clonable }
 
 class RepositoriesPage extends StatefulWidget {
-  const RepositoriesPage({required this.repositories, super.key});
+  const RepositoriesPage({required this.repositories, this.onClone, super.key});
   final Repositories repositories;
+  final VoidCallback? onClone;
 
   @override
   State<RepositoriesPage> createState() => _RepositoriesPageState();
@@ -42,6 +43,12 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
               ),
+              if (widget.onClone != null)
+                FilledButton.icon(
+                  onPressed: widget.onClone,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Clone'),
+                ),
               IconButton(
                 tooltip: 'Refresh repositories',
                 onPressed: repositories.refreshing

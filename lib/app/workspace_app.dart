@@ -4,6 +4,8 @@ import 'package:route_definer/material.dart';
 import '../features/accounts/account_editor.dart';
 import '../features/accounts/accounts.dart';
 import '../features/accounts/accounts_page.dart';
+import '../features/repositories/clone.dart';
+import '../features/repositories/clone_dialog.dart';
 import '../features/repositories/repositories.dart';
 import '../features/repositories/repositories_page.dart';
 import '../features/settings/folders_section.dart';
@@ -14,12 +16,14 @@ import '../routes/app_routes.dart';
 class WorkspaceApp extends StatefulWidget {
   const WorkspaceApp({
     this.storage,
+    this.clone,
     this.chooseDirectory,
     this.discovery = const MemoryDiscovery(),
     super.key,
   });
 
   final WorkspaceStorage? storage;
+  final CloneRepository? clone;
   final ChooseDirectory? chooseDirectory;
   final RepositoryDiscovery discovery;
 
@@ -39,7 +43,7 @@ class _WorkspaceAppState extends State<WorkspaceApp> {
   }
 
   late final RouteDefinerRouter _router = buildRoutes(
-    (_, tab) => WorkspaceShell(
+    (context, tab) => WorkspaceShell(
       tab: tab,
       child: tab == WorkspaceTab.accounts
           ? AccountsPage(
@@ -49,7 +53,12 @@ class _WorkspaceAppState extends State<WorkspaceApp> {
                   _router.push<void>('/accounts/${account.id}/edit'),
             )
           : tab == WorkspaceTab.repositories
-          ? RepositoriesPage(repositories: repositories)
+          ? RepositoriesPage(
+              repositories: repositories,
+              onClone: widget.clone == null
+                  ? null
+                  : () => _router.push<void>('/repositories/clone'),
+            )
           : SettingsPage(
               store: store,
               chooseDirectory: widget.chooseDirectory,
@@ -57,6 +66,23 @@ class _WorkspaceAppState extends State<WorkspaceApp> {
             ),
     ),
     dialogs: [
+      if (widget.clone != null)
+        RouteDefiner<void>.simple(
+          path: '/repositories/clone',
+          builder: (_) => Scaffold(
+            body: Center(
+              child: CloneDialog(
+                clone: (request) async {
+                  final result = await widget.clone!(request);
+                  await repositories.register(result);
+                  return result;
+                },
+                chooseDirectory: widget.chooseDirectory,
+                initialDestination: store.get<String>('cloneDestination'),
+              ),
+            ),
+          ),
+        ),
       RouteDefiner<void>.simple(
         path: '/accounts/new',
         builder: (_) => AccountEditor(accounts: accounts),
