@@ -4,13 +4,20 @@ import 'package:route_definer/material.dart';
 import '../features/accounts/account_editor.dart';
 import '../features/accounts/accounts.dart';
 import '../features/accounts/accounts_page.dart';
+import '../features/repositories/repositories.dart';
+import '../features/repositories/repositories_page.dart';
 import '../platform/storage/workspace_store.dart';
 import '../routes/app_routes.dart';
 
 class WorkspaceApp extends StatefulWidget {
-  const WorkspaceApp({this.storage, super.key});
+  const WorkspaceApp({
+    this.storage,
+    this.discovery = const MemoryDiscovery(),
+    super.key,
+  });
 
   final WorkspaceStorage? storage;
+  final RepositoryDiscovery discovery;
 
   @override
   State<WorkspaceApp> createState() => _WorkspaceAppState();
@@ -19,6 +26,7 @@ class WorkspaceApp extends StatefulWidget {
 class _WorkspaceAppState extends State<WorkspaceApp> {
   late final store = WorkspaceStore(widget.storage ?? MemoryWorkspaceStorage());
   late final accounts = Accounts(store);
+  late final repositories = Repositories(store, widget.discovery);
   late final _load = store.load();
   late final RouteDefinerRouter _router = buildRoutes(
     (_, tab) => WorkspaceShell(
@@ -30,6 +38,8 @@ class _WorkspaceAppState extends State<WorkspaceApp> {
               onEdit: (account) =>
                   _router.push<void>('/accounts/${account.id}/edit'),
             )
+          : tab == WorkspaceTab.repositories
+          ? RepositoriesPage(repositories: repositories)
           : Center(child: Text(tab.label)),
     ),
     dialogs: [
@@ -60,6 +70,7 @@ class _WorkspaceAppState extends State<WorkspaceApp> {
   @override
   void dispose() {
     _router.dispose();
+    repositories.dispose();
     store.dispose();
     super.dispose();
   }
