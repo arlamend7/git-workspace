@@ -13,6 +13,30 @@ class GitCli {
   const GitCli({this.executable = 'git'});
   final String executable;
 
+  static final _queues = <String, Future<void>>{};
+
+  Future<T> withWorktreeLock<T>(
+    String path,
+    Future<T> Function() runJob,
+  ) async {
+    final raw = await require(
+      ['rev-parse', '--path-format=absolute', '--git-common-dir'],
+      directory: path,
+      failure: 'The Git worktree is unavailable.',
+    );
+    final resolved = await Directory(raw.trimRight()).resolveSymbolicLinks();
+    final key = Platform.isWindows ? resolved.toLowerCase() : resolved;
+    final previous = _queues[key] ?? Future.value();
+    final job = previous.then((_) => runJob());
+    final end = job.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    _queues[key] = end;
+    try {
+      return await job;
+    } finally {
+      if (identical(_queues[key], end)) _queues.remove(key);
+    }
+  }
+
   Future<ProcessResult> run(List<String> args, {String? directory}) async {
     try {
       return await Process.run(
