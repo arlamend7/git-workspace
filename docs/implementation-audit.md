@@ -5,7 +5,7 @@ See the [implementation checklist](implementation-steps.md) for acceptance check
 | Steps | Status | Evidence and remaining work |
 | --- | --- | --- |
 | 01–07 | Implemented | Repository, landing page, Flutter targets, persistent navigation, workspace storage, account list, and account editor. |
-| 08 | Partial | GitHub.com HTTPS browser sign-in uses Git Credential Manager. Personal access token entry with protected storage, explicit SSH key selection, other hosted providers, and live GitHub sign-in/SSO validation remain. |
+| 08 | Partial | GitHub.com HTTPS supports OAuth through Git Credential Manager and managed access tokens through the OS credential store. Explicit SSH key selection, hosted catalogs for other providers, and live GitHub sign-in/SSO validation remain. |
 | 09–11 | Implemented for GitHub.com HTTPS | Workspace-scoped per-host defaults, connection test and retry, and confirmed removal are available. Removing a profile clears its workspace defaults and remote bindings and preserves system Git and SSH credentials. |
 | 12–14 | Implemented | Local worktree discovery and authenticated GitHub listing are wired into Repositories. Live pagination and organization SSO verification remain. |
 | 15–19 | Implemented for GitHub.com HTTPS | Clone can use a compatible saved account. Auto-discover searches accessible folders for Git working trees. The Link action on a clonable row verifies the selected checkout has a matching remote. Fetch and pull use an exact checkout/remote/URL mapping, then the host default. System Git and SSH handle other transports and hosts. A clone-specific account can be assigned to the new checkout's remote from its action menu. |

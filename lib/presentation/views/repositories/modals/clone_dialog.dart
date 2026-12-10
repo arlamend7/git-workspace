@@ -4,6 +4,8 @@ import '../../../../domains/accounts/contracts/account_repository.dart';
 import '../../../../domains/accounts/models/git_account.dart';
 import '../../../../domains/repositories/contracts/clone_repository.dart';
 import '../../../../domains/repositories/models/clone_request.dart';
+import '../../../../domains/repositories/models/git_remote.dart';
+import '../../../../domains/repositories/services/repositories.dart';
 import '../../../../features/settings/folders_section.dart';
 import '../../../../shared/themes/workspace_theme.dart';
 import '../../../../shared/widgets/workspace_dropdown.dart';
@@ -15,13 +17,16 @@ class CloneDialog extends StatefulWidget {
     this.initialDestination,
     this.initialUrl,
     this.accounts,
+    this.repositories,
     super.key,
   });
+
   final CloneRepository clone;
   final ChooseDirectory? chooseDirectory;
   final String? initialDestination;
   final String? initialUrl;
   final AccountRepository? accounts;
+  final Repositories? repositories;
 
   @override
   State<CloneDialog> createState() => _CloneDialogState();
@@ -31,6 +36,12 @@ class _CloneDialogState extends State<CloneDialog> {
   final _form = GlobalKey<FormState>();
   late final _url = TextEditingController(text: widget.initialUrl);
   late final _folder = TextEditingController(text: widget.initialDestination);
+  late bool _manual =
+      widget.initialUrl != null &&
+      !(widget.repositories?.clonable.any(
+            (repo) => repo.url == widget.initialUrl,
+          ) ??
+          false);
   bool _busy = false;
   String? _error;
   String? _accountId;
@@ -42,19 +53,20 @@ class _CloneDialogState extends State<CloneDialog> {
     super.dispose();
   }
 
-  Future<void> _clone() async {
+  Future<void> _clone(String url, String? accountId) async {
     if (!_form.currentState!.validate()) return;
-    final request = CloneRequest(
-      url: _url.text.trim(),
-      destination: _folder.text.trim(),
-      accountId: _accountId,
-    );
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await widget.clone(request);
+      await widget.clone(
+        CloneRequest(
+          url: url,
+          destination: _folder.text.trim(),
+          accountId: accountId,
+        ),
+      );
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -64,20 +76,49 @@ class _CloneDialogState extends State<CloneDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final layout = WorkspaceLayout.of(context);
-    final url = _url.text.trim();
-    final name = CloneRequest.checkoutName(url);
-    final accounts = widget.accounts;
-    final useGitHubAccounts =
-        accounts != null && GitAccount.isGitHubHttpsRemote(url);
-    return PopScope(
-      canPop: !_busy,
-      child: AlertDialog(
-        title: const Text('Clone from URL'),
-        content: SizedBox(
-          width: layout.formWidth,
-          child: SingleChildScrollView(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([widget.accounts, widget.repositories]),
+    builder: (context, _) {
+      final repositories = widget.repositories;
+      final all = repositories?.clonable ?? [];
+      final accounts = widget.accounts;
+      final defaultAccount = accounts?.defaultForHost('github.com');
+      final defaultId = defaultAccount?.id;
+      final compatible = {
+        for (final account in accounts?.all ?? const <GitAccount>[])
+          if (account.usesGitHubHttps && account.hasValidGitHubUsername)
+            account.id: account.label,
+      };
+      final manual = _manual || repositories == null;
+      final catalog = [
+        for (final repo in all)
+          if (_accountId == null || repo.accountIds.contains(_accountId)) repo,
+      ];
+      final selected = catalog
+          .where(
+            (repo) =>
+                identifyRemote(repo.url) == identifyRemote(_url.text.trim()),
+          )
+          .firstOrNull;
+      final url = manual ? _url.text.trim() : selected?.url ?? '';
+      final name = CloneRequest.checkoutName(url);
+      final candidates =
+          selected?.accountIds.where(compatible.containsKey).toList() ?? [];
+      final accountId =
+          _accountId ??
+          (!manual && candidates.isNotEmpty
+              ? candidates.contains(defaultId)
+                    ? defaultId
+                    : candidates.first
+              : null);
+      final layout = WorkspaceLayout.of(context);
+      return PopScope(
+        canPop: !_busy,
+        child: AlertDialog(
+          title: const Text('Clone repository'),
+          scrollable: true,
+          content: SizedBox(
+            width: layout.formWidth,
             child: Form(
               key: _form,
               child: Column(
@@ -85,75 +126,6 @@ class _CloneDialogState extends State<CloneDialog> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: layout.md,
                 children: [
-                  TextFormField(
-                    controller: _url,
-                    style: workspaceMono,
-                    autofocus: true,
-                    enabled: !_busy,
-                    decoration: const InputDecoration(
-                      labelText: 'Repository URL',
-                      hintText: 'https://github.com/owner/repository.git',
-                    ),
-                    onChanged: (value) => setState(() {
-                      if (!GitAccount.isGitHubHttpsRemote(value.trim())) {
-                        _accountId = null;
-                      }
-                    }),
-                    validator: (value) => name == null
-                        ? 'Enter a valid HTTPS or SSH Git URL.'
-                        : null,
-                  ),
-                  if (useGitHubAccounts)
-                    ListenableBuilder(
-                      listenable: accounts,
-                      builder: (context, _) {
-                        final compatible = {
-                          for (final account in accounts.all)
-                            if (account.usesGitHubHttps &&
-                                account.hasValidGitHubUsername)
-                              account.id: account.label,
-                        };
-                        final defaultAccount = accounts.defaultForHost(
-                          'github.com',
-                        );
-                        return WorkspaceDropdown<String>(
-                          key: ValueKey((
-                            _accountId,
-                            defaultAccount?.id,
-                            compatible.keys.join(),
-                          )),
-                          value: compatible.containsKey(_accountId)
-                              ? _accountId!
-                              : '',
-                          label: 'Credential',
-                          options: {
-                            '': defaultAccount == null
-                                ? 'System Git configuration'
-                                : 'Host default · ${defaultAccount.label}',
-                            ...compatible,
-                          },
-                          onChanged: _busy
-                              ? null
-                              : (id) => setState(
-                                  () => _accountId = id == '' ? null : id,
-                                ),
-                        );
-                      },
-                    )
-                  else
-                    InputDecorator(
-                      decoration: const InputDecoration(
-                        labelText: 'Credential',
-                      ),
-                      child: Text(
-                        name != null &&
-                                Uri.tryParse(_url.text.trim())?.scheme !=
-                                    'https'
-                            ? 'System SSH configuration'
-                            : 'System Git configuration',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
                   TextFormField(
                     controller: _folder,
                     style: workspaceMono,
@@ -176,43 +148,127 @@ class _CloneDialogState extends State<CloneDialog> {
                               icon: const Icon(Icons.folder_open),
                             ),
                     ),
-                    onChanged: (_) => setState(() {}),
                     validator: (value) => value == null || value.trim().isEmpty
                         ? 'Choose a destination.'
                         : null,
                   ),
+                  if (accounts != null)
+                    WorkspaceDropdown<String>(
+                      key: ValueKey((
+                        _accountId,
+                        defaultId,
+                        compatible.keys.join(','),
+                      )),
+                      value: compatible.containsKey(_accountId)
+                          ? _accountId!
+                          : '',
+                      label: 'Credential',
+                      options: {
+                        '': defaultAccount == null
+                            ? 'Automatic / system Git'
+                            : 'Automatic · default ${defaultAccount.label}',
+                        ...compatible,
+                      },
+                      onChanged: _busy
+                          ? null
+                          : (id) => setState(
+                              () => _accountId = id == '' ? null : id,
+                            ),
+                    )
+                  else
+                    InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'Credential',
+                      ),
+                      child: Text(
+                        Uri.tryParse(url)?.scheme == 'https'
+                            ? 'System Git configuration'
+                            : 'System Git or SSH configuration',
+                      ),
+                    ),
+                  if (!manual)
+                    WorkspaceDropdown<String>(
+                      key: ValueKey((
+                        selected?.url,
+                        _accountId,
+                        catalog.length,
+                      )),
+                      label: 'Repository',
+                      value: selected?.url ?? '',
+                      options: {
+                        '': catalog.isEmpty
+                            ? 'No repositories for this credential'
+                            : 'Choose a repository',
+                        for (final repo in catalog) repo.url: repo.name,
+                      },
+                      onChanged: _busy || catalog.isEmpty
+                          ? null
+                          : (value) => setState(() => _url.text = value ?? ''),
+                    )
+                  else
+                    TextFormField(
+                      controller: _url,
+                      style: workspaceMono,
+                      enabled: !_busy,
+                      decoration: const InputDecoration(
+                        labelText: 'Repository URL',
+                        hintText: 'https://github.com/owner/repository.git',
+                      ),
+                      onChanged: (value) => setState(() {
+                        if (!GitAccount.isGitHubHttpsRemote(value.trim())) {
+                          _accountId = null;
+                        }
+                      }),
+                      validator: (_) => name == null
+                          ? 'Enter a valid HTTPS or SSH Git URL.'
+                          : null,
+                    ),
+                  if (repositories != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() => _manual = !_manual),
+                        child: Text(
+                          manual
+                              ? 'Choose from repositories'
+                              : 'Enter URL manually',
+                        ),
+                      ),
+                    ),
+                  if (all.isEmpty && accounts?.all.isNotEmpty == true)
+                    Text(
+                      repositories?.refreshing == true
+                          ? 'Loading hosted repositories…'
+                          : 'No clonable repositories were loaded. Check the saved credential in Accounts and refresh Repositories.',
+                    ),
                   if (_folder.text.trim().isNotEmpty && name != null)
                     Text('New folder: $name in ${_folder.text.trim()}'),
                   if (_busy)
                     const LinearProgressIndicator(
                       semanticsLabel: 'Cloning repository',
                     ),
-                  if (_error != null)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        _error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ),
+                  if (_error case final error?)
+                    Semantics(liveRegion: true, child: Text(error)),
                 ],
               ),
             ),
           ),
+          actions: [
+            OutlinedButton(
+              onPressed: _busy ? null : () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: _busy || (!manual && selected == null)
+                  ? null
+                  : () => _clone(url, accountId),
+              child: const Text('Clone'),
+            ),
+          ],
         ),
-        actions: [
-          OutlinedButton(
-            onPressed: _busy ? null : () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: _busy ? null : _clone,
-            child: const Text('Clone'),
-          ),
-        ],
-      ),
-    );
-  }
+      );
+    },
+  );
 }

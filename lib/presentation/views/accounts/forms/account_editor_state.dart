@@ -11,12 +11,19 @@ class AccountEditorState extends State<AccountEditor> {
   late final _host = TextEditingController(
     text: widget.account?.host ?? 'github.com',
   );
-  late final _label = TextEditingController(text: widget.account?.label ?? '');
+  final _token = TextEditingController();
   late final _username = TextEditingController(
     text: widget.account?.username ?? '',
   );
   late String _provider = widget.account?.provider ?? 'GitHub';
-  late String _method = widget.account?.method ?? 'System Git';
+  late String _method =
+      widget.account?.method ??
+      (_managedTokens == null ? 'System Git' : 'Access Token');
+
+  ManagedTokenAccess? get _managedTokens =>
+      widget.hostedAccess is ManagedTokenAccess
+      ? widget.hostedAccess as ManagedTokenAccess
+      : null;
   bool _saving = false;
   bool _signingIn = false;
   bool get _busy => _saving || _signingIn;
@@ -36,7 +43,7 @@ class AccountEditorState extends State<AccountEditor> {
     id: _id,
     provider: _provider,
     host: _host.text.trim().toLowerCase(),
-    label: _label.text.trim(),
+    label: widget.account?.label ?? _username.text.trim(),
     username: _username.text.trim(),
     method: _method,
   );
@@ -45,7 +52,7 @@ class AccountEditorState extends State<AccountEditor> {
   @override
   void dispose() {
     _host.dispose();
-    _label.dispose();
+    _token.dispose();
     _username.dispose();
     super.dispose();
   }
@@ -71,15 +78,40 @@ class AccountEditorState extends State<AccountEditor> {
       _saving = true;
       _error = null;
     });
+    final account = _draft;
     try {
+      if (account.usesAccessToken && _token.text.trim().isNotEmpty) {
+        await _managedTokens!.storeToken(account, _token.text.trim());
+      }
       await widget.accounts.save(
-        _draft,
+        account,
         asDefault: widget.hostedAccess?.supports(_draft) == true
             ? _asDefault
             : false,
       );
+      if (widget.account case final old?
+          when old.usesAccessToken &&
+              (!account.usesAccessToken ||
+                  old.username.toLowerCase() !=
+                      account.username.toLowerCase())) {
+        try {
+          await _managedTokens?.removeToken(old);
+        } on HostedAccountFailure catch (_) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Profile saved. The previous token could not be removed from the OS credential store.',
+                ),
+              ),
+            );
+          }
+        }
+      }
       widget.onSaved?.call();
       if (mounted) Navigator.of(context).pop();
+    } on HostedAccountFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
     } on StateError catch (error) {
       if (mounted) setState(() => _error = error.message.toString());
     } catch (_) {
@@ -124,9 +156,15 @@ class AccountEditorState extends State<AccountEditor> {
 
   static const _providers = {
     'GitHub': 'github.com',
+    'GitHub Enterprise': '',
     'Azure DevOps': 'dev.azure.com',
     'GitLab': 'gitlab.com',
+    'GitLab Self-Managed': '',
     'Bitbucket': 'bitbucket.org',
+    'Bitbucket Data Center': '',
+    'Codeberg': 'codeberg.org',
+    'Gitea': '',
+    'Forgejo': '',
     'Custom Git': '',
   };
 
@@ -135,6 +173,14 @@ class AccountEditorState extends State<AccountEditor> {
     final theme = Theme.of(context);
     final layout = WorkspaceLayout.of(context);
     final wide = MediaQuery.sizeOf(context).width >= 560;
+    Widget labeled(String name, Widget control) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: layout.xs,
+      children: [
+        Text(name, style: theme.textTheme.labelLarge),
+        Semantics(label: name, child: control),
+      ],
+    );
     Widget fieldPair(Widget first, Widget second) => wide
         ? Row(
             spacing: layout.md,
@@ -152,8 +198,10 @@ class AccountEditorState extends State<AccountEditor> {
     final title = widget.account == null ? 'Add credential' : 'Edit credential';
     final provider = WorkspaceDropdown<String>(
       value: _provider,
-      label: 'Provider',
-      options: {for (final name in _providers.keys) name: name},
+      options: {
+        for (final name in _providers.keys) name: name,
+        if (!_providers.containsKey(_provider)) _provider: _provider,
+      },
       onChanged: _busy
           ? null
           : (value) {
@@ -162,24 +210,19 @@ class AccountEditorState extends State<AccountEditor> {
                 _provider = value;
                 _asDefault = null;
                 _signedIn = false;
-                _host.text = _providers[value]!;
+                _host.text = _providers[value] ?? '';
+                if (_method == 'Access Token' && value != 'GitHub') {
+                  _method = 'System Git';
+                  _token.clear();
+                }
               });
             },
-    );
-    final label = TextFormField(
-      controller: _label,
-      enabled: !_busy,
-      decoration: const InputDecoration(
-        labelText: 'Account label',
-        hintText: 'e.g. Personal GitHub',
-      ),
-      validator: _required,
     );
     final host = TextFormField(
       controller: _host,
       enabled: !_busy,
       style: workspaceMono,
-      decoration: const InputDecoration(labelText: 'Host'),
+      decoration: const InputDecoration(),
       validator: _validateHost,
       onChanged: (_) => setState(() {
         _signedIn = false;
@@ -190,7 +233,7 @@ class AccountEditorState extends State<AccountEditor> {
       controller: _username,
       enabled: !_busy,
       style: workspaceMono,
-      decoration: const InputDecoration(labelText: 'Username'),
+      decoration: const InputDecoration(),
       onChanged: (_) => setState(() => _signedIn = false),
       validator: (value) {
         final required = _required(value);
@@ -213,7 +256,9 @@ class AccountEditorState extends State<AccountEditor> {
                 children: [
                   Text(title),
                   Text(
-                    'Saved locally. Authentication uses your system Git settings.',
+                    _draft.usesAccessToken
+                        ? 'Access tokens are saved in your OS credential store.'
+                        : 'Profile settings are saved on this device.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -238,22 +283,37 @@ class AccountEditorState extends State<AccountEditor> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: layout.md,
               children: [
-                fieldPair(provider, label),
-                fieldPair(host, username),
+                labeled('Provider', provider),
+                fieldPair(labeled('Host', host), labeled('Username', username)),
                 Text(
                   'Authentication method',
                   style: theme.textTheme.labelMedium,
                 ),
                 SegmentedButton<String>(
                   showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(
-                      value: 'System Git',
-                      label: Text('System Git'),
+                  expandedInsets: EdgeInsets.zero,
+                  style: SegmentedButton.styleFrom(
+                    backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                    selectedBackgroundColor: theme.colorScheme.surface,
+                    selectedForegroundColor: theme.colorScheme.primary,
+                    side: BorderSide.none,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(layout.sm),
                     ),
-                    ButtonSegment(
+                  ),
+                  segments: [
+                    if (_provider == 'GitHub' && _managedTokens != null)
+                      const ButtonSegment(
+                        value: 'Access Token',
+                        label: Text('Access Token'),
+                      ),
+                    const ButtonSegment(
+                      value: 'System Git',
+                      label: Text('OAuth (GCM)'),
+                    ),
+                    const ButtonSegment(
                       value: 'Existing SSH identity',
-                      label: Text('Existing SSH identity'),
+                      label: Text('SSH Key'),
                     ),
                   ],
                   selected: {_method},
@@ -262,18 +322,48 @@ class AccountEditorState extends State<AccountEditor> {
                       : (selection) {
                           setState(() {
                             _method = selection.single;
+                            _token.clear();
                             _asDefault = null;
                             _signedIn = false;
                           });
                         },
                 ),
-                Text(
-                  _method == 'System Git'
-                      ? 'HTTPS remotes use Git’s configured credential helper.'
-                      : 'SSH remotes use your SSH configuration and agent.',
-                  style: theme.textTheme.bodySmall,
-                ),
-                if (widget.hostedAccess?.supports(_draft) ?? false)
+                if (_draft.usesAccessToken)
+                  labeled(
+                    'Personal access token',
+                    TextFormField(
+                      controller: _token,
+                      obscureText: true,
+                      enableSuggestions: false,
+                      autocorrect: false,
+                      enabled: !_busy,
+                      decoration: const InputDecoration(),
+                      validator: (value) {
+                        if (_managedTokens == null || !_draft.usesGitHubHttps) {
+                          return 'Access token storage is available for GitHub.com.';
+                        }
+                        final existing = widget.account;
+                        if (existing?.usesAccessToken == true &&
+                            existing!.username.toLowerCase() ==
+                                _draft.username.toLowerCase() &&
+                            existing.host == _draft.host) {
+                          return null;
+                        }
+                        return _required(value);
+                      },
+                    ),
+                  )
+                else
+                  Text(
+                    _method == 'System Git'
+                        ? (_provider == 'GitHub'
+                              ? 'Sign in in your browser or use credentials already configured in Git.'
+                              : 'Uses your existing Git Credential Manager configuration. Hosted listing is currently supported for GitHub.com.')
+                        : 'Uses keys from your SSH configuration and agent.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                if (!_draft.usesAccessToken &&
+                    (widget.hostedAccess?.supports(_draft) ?? false))
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: OutlinedButton.icon(
@@ -293,7 +383,7 @@ class AccountEditorState extends State<AccountEditor> {
                     contentPadding: EdgeInsets.zero,
                     controlAffinity: ListTileControlAffinity.leading,
                     title: const Text(
-                      'Use by default for this host in Git Workspace',
+                      'Set as default for this host in Git Workspace',
                     ),
                     value: _asDefault ?? _isSavedDefault,
                     onChanged: _busy

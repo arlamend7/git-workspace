@@ -28,7 +28,9 @@ class GitAccount {
   bool get usesGitHubHttps =>
       provider == 'GitHub' &&
       host.toLowerCase() == 'github.com' &&
-      method == 'System Git';
+      (method == 'System Git' || usesAccessToken);
+
+  bool get usesAccessToken => method == 'Access Token';
 
   bool get hasValidGitHubUsername =>
       RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$').hasMatch(username);

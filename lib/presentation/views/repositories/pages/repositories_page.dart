@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../domains/accounts/contracts/account_repository.dart';
 import '../../../../domains/repositories/models/catalog_repository.dart';
 import '../../../../domains/repositories/models/checkout.dart';
-import '../../../../domains/repositories/models/git_remote.dart';
 import '../../../../domains/repositories/services/repositories.dart';
 import '../../../../shared/themes/workspace_theme.dart';
 import '../../../../shared/widgets/workspace_page.dart';
@@ -56,12 +55,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                 repo.path.toLowerCase().contains(_query),
           )
           .toList();
-      final downloaded = {
-        for (final checkout in repositories.checkouts)
-          for (final remote in checkout.remotes) ?identifyRemote(remote.url),
-      };
-      final catalog = repositories.catalog
-          .where((repo) => !downloaded.contains(identifyRemote(repo.url)))
+      final catalog = repositories.clonable
           .where((repo) => repo.name.toLowerCase().contains(_query))
           .toList();
       return WorkspacePage(
@@ -142,53 +136,118 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ListTile(
-                      leading: const WorkspaceItemIcon(Icons.folder_outlined),
-                      title: Text(repo.name),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    Padding(
+                      padding: EdgeInsets.all(layout.md),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        spacing: layout.sm,
                         children: [
-                          Text(repo.path, style: workspaceMono),
-                          Wrap(
-                            spacing: layout.sm,
-                            children: [
-                              Text(
-                                repo.branch ?? 'Detached HEAD',
-                                style: workspaceMono,
-                              ),
-                              if (repo.changedFiles > 0)
+                          const WorkspaceItemIcon(Icons.folder_outlined),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: layout.xs,
+                              children: [
                                 Text(
-                                  '${repo.changedFiles} ${repo.changedFiles == 1 ? 'change' : 'changes'}',
-                                  style: TextStyle(color: colors.tertiary),
+                                  repo.name,
+                                  style: theme.textTheme.titleSmall,
                                 ),
-                              if ((repo.ahead ?? 0) > 0)
-                                Text('${repo.ahead} outgoing'),
-                              if ((repo.behind ?? 0) > 0)
-                                Text(
-                                  '${repo.behind} incoming',
-                                  style: TextStyle(color: colors.primary),
+                                Row(
+                                  spacing: layout.xs,
+                                  children: [
+                                    const Tooltip(
+                                      message: 'Folder path',
+                                      child: Icon(Icons.folder_open, size: 14),
+                                    ),
+                                    Expanded(
+                                      child: Text(
+                                        repo.path,
+                                        style: workspaceMono,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              if (repo.ahead == null) const Text('No upstream'),
-                            ],
+                                Wrap(
+                                  spacing: layout.sm,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      spacing: layout.xs,
+                                      children: [
+                                        const Tooltip(
+                                          message: 'Current branch',
+                                          child: Icon(
+                                            Icons.alt_route,
+                                            size: 14,
+                                          ),
+                                        ),
+                                        Flexible(
+                                          child: Text(
+                                            repo.branch ?? 'Detached HEAD',
+                                            style: workspaceMono,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (repo.changedFiles > 0)
+                                      Text(
+                                        '${repo.changedFiles} ${repo.changedFiles == 1 ? 'change' : 'changes'}',
+                                        style: TextStyle(
+                                          color: colors.tertiary,
+                                        ),
+                                      ),
+                                    if ((repo.ahead ?? 0) > 0)
+                                      Text('${repo.ahead} outgoing'),
+                                    if ((repo.behind ?? 0) > 0)
+                                      Text(
+                                        '${repo.behind} incoming',
+                                        style: TextStyle(color: colors.primary),
+                                      ),
+                                    if (repo.ahead == null)
+                                      const Text('No upstream'),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (widget.actions[RepositoryAction.synchronize]
+                              case final synchronize?
+                              when _expandedPath == repo.path)
+                            IconButton(
+                              tooltip: 'Synchronize ${repo.name}',
+                              onPressed:
+                                  RepositoryAction.synchronize
+                                          .unavailableReason(repo) !=
+                                      null
+                                  ? null
+                                  : () => synchronize(repo),
+                              icon: const Icon(Icons.sync),
+                            ),
+                          if (widget.actions[RepositoryAction.openFolder]
+                              case final open? when _expandedPath == repo.path)
+                            IconButton(
+                              tooltip: 'Open folder for ${repo.name}',
+                              onPressed: () => open(repo),
+                              icon: const Icon(Icons.folder_open),
+                            ),
+                          IconButton(
+                            tooltip: _expandedPath == repo.path
+                                ? 'Hide actions for ${repo.name}'
+                                : 'Show actions for ${repo.name}',
+                            isSelected: _expandedPath == repo.path,
+                            icon: Icon(
+                              theme.platform == TargetPlatform.macOS
+                                  ? Icons.more_horiz
+                                  : Icons.more_vert,
+                            ),
+                            onPressed: () => setState(() {
+                              _expandedPath = _expandedPath == repo.path
+                                  ? null
+                                  : repo.path;
+                            }),
                           ),
                         ],
-                      ),
-                      isThreeLine: true,
-                      trailing: IconButton(
-                        tooltip: _expandedPath == repo.path
-                            ? 'Hide actions for ${repo.name}'
-                            : 'Show actions for ${repo.name}',
-                        isSelected: _expandedPath == repo.path,
-                        icon: Icon(
-                          theme.platform == TargetPlatform.macOS
-                              ? Icons.more_horiz
-                              : Icons.more_vert,
-                        ),
-                        onPressed: () => setState(() {
-                          _expandedPath = _expandedPath == repo.path
-                              ? null
-                              : repo.path;
-                        }),
                       ),
                     ),
                     if (_expandedPath == repo.path)
@@ -233,6 +292,16 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                   ),
                 ),
               ),
+          if (_filter == _Filter.clonable &&
+              _query.isEmpty &&
+              repositories.clonable.isEmpty &&
+              !repositories.refreshing &&
+              repositories.catalog.isEmpty &&
+              repositories.hostedWarnings.isEmpty &&
+              widget.accounts != null)
+            const Text(
+              'Sign in to a GitHub.com account in Accounts, then refresh Repositories.',
+            ),
           if ((_filter == _Filter.clonable || checkouts.isEmpty) &&
               (_filter == _Filter.downloaded || catalog.isEmpty))
             Padding(

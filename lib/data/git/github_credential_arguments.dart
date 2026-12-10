@@ -1,6 +1,7 @@
 import '../../domains/accounts/contracts/account_repository.dart';
 import '../../domains/accounts/models/git_account.dart';
 import '../../domains/repositories/models/git_failure.dart';
+import 'git_cli.dart';
 
 class GitHubCredentialArguments {
   const GitHubCredentialArguments(this.accounts);
@@ -34,6 +35,8 @@ class GitHubCredentialArguments {
       'credential.helper=',
       '-c',
       'credential.helper=manager',
+      if (account.usesAccessToken)
+        ...GitCli.protectedCredentialOptions(account.id),
       '-c',
       'credential.https://github.com.username=${account.username}',
     ];

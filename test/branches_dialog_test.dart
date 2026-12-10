@@ -108,6 +108,8 @@ Future<void> _openBranches(WidgetTester tester, _Branches branches) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('Branches'));
   await tester.pumpAndSettle();
+  expect(find.byType(AlertDialog), findsNothing);
+  expect(find.text('Accounts'), findsNothing);
 }
 
 void main() {
@@ -161,7 +163,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(branches.loads, 4);
       expect(find.text('This repository has no branches yet.'), findsOneWidget);
-      await tester.tap(find.text('Close'));
+      await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
     },

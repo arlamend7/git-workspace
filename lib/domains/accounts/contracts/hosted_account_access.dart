@@ -12,6 +12,11 @@ abstract interface class HostedAccountAccess {
   listRepositories(GitAccount account);
 }
 
+abstract interface class ManagedTokenAccess {
+  Future<void> storeToken(GitAccount account, String token);
+  Future<void> removeToken(GitAccount account);
+}
+
 class HostedAccountFailure implements Exception {
   const HostedAccountFailure(this.message);
   final String message;

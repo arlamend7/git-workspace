@@ -103,11 +103,11 @@ void main() {
     expect(find.textContaining('Detached HEAD'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'alpha');
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(ListTile, 'alpha'), findsOneWidget);
+    expect(find.widgetWithText(Card, 'alpha'), findsOneWidget);
     expect(find.text('beta'), findsNothing);
     await tester.tap(find.text('Clonable (0)'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(ListTile, 'alpha'), findsNothing);
+    expect(find.widgetWithText(Card, 'alpha'), findsNothing);
   });
   testWidgets(
     'repository actions are keyboard accessible and scoped to one row',
@@ -157,7 +157,8 @@ void main() {
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
-      expect(find.text('origin · System SSH configuration'), findsOneWidget);
+      expect(find.text('System SSH configuration'), findsOneWidget);
+      expect(find.text('origin'), findsOneWidget);
       for (final action in RepositoryAction.values) {
         await tester.tap(find.text(action.label));
         expect(selected.last, (action, alpha));

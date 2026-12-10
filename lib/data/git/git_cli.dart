@@ -9,6 +9,10 @@ class GitCli {
   final String executable;
   final String Function()? resolveExecutable;
 
+  // Finder-launched apps may start without Homebrew on PATH.
+  static String get _macPath =>
+      '${Platform.environment['PATH'] ?? '/usr/bin:/bin'}:/opt/homebrew/bin:/usr/local/bin';
+
   String get _binary => resolveExecutable?.call() ?? executable;
 
   static Future<String> checkExecutable(String path) async {
@@ -94,6 +98,7 @@ class GitCli {
         ],
         workingDirectory: directory,
         environment: {
+          if (Platform.isMacOS) 'PATH': _macPath,
           'GIT_TERMINAL_PROMPT': '0',
           'GCM_INTERACTIVE': 'Never',
           'LC_ALL': 'C',
@@ -121,39 +126,88 @@ class GitCli {
     return result.exitCode == 0;
   }
 
+  static List<String> protectedCredentialOptions(String accountId) {
+    if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(accountId)) {
+      throw const GitFailure('Invalid Git Workspace account identifier.');
+    }
+    final store = Platform.isMacOS
+        ? 'keychain'
+        : Platform.isWindows
+        ? 'wincredman'
+        : 'secretservice';
+    return [
+      '-c',
+      'credential.credentialStore=$store',
+      '-c',
+      'credential.namespace=git-workspace-$accountId',
+    ];
+  }
+
+  Future<ProcessResult> writeProtectedCredential(
+    String input,
+    String accountId, {
+    bool erase = false,
+  }) => _runCredentialCommand(
+    [
+      ...protectedCredentialOptions(accountId),
+      'credential-manager',
+      erase ? 'erase' : 'store',
+    ],
+    input: input,
+    protectedAccount: accountId,
+  );
+
   Future<ProcessResult> readCredential(
     String input, {
     bool managerOnly = false,
-  }) => _runCredentialCommand([
-    '-c',
-    'core.askPass=',
-    '-c',
-    'credential.interactive=false',
-    if (managerOnly) ...[
+    String? protectedAccount,
+  }) => _runCredentialCommand(
+    [
       '-c',
-      'credential.helper=',
+      'core.askPass=',
       '-c',
-      'credential.helper=manager',
+      'credential.interactive=false',
+      if (managerOnly) ...[
+        '-c',
+        'credential.helper=',
+        '-c',
+        'credential.helper=manager',
+      ],
+      if (protectedAccount != null)
+        ...protectedCredentialOptions(protectedAccount),
+      'credential',
+      'fill',
     ],
-    'credential',
-    'fill',
-  ], input: input);
+    input: input,
+    protectedAccount: protectedAccount,
+  );
 
   Future<ProcessResult> _runCredentialCommand(
     List<String> args, {
     String? input,
     bool browser = false,
+    String? protectedAccount,
   }) async {
     final process = await Process.start(
       _binary,
       args,
       workingDirectory: Directory.systemTemp.path,
       environment: {
+        if (Platform.isMacOS) 'PATH': _macPath,
         'GIT_TERMINAL_PROMPT': '0',
         'GIT_ASKPASS': '',
         'SSH_ASKPASS': '',
         'GCM_INTERACTIVE': browser ? 'true' : 'false',
         if (browser) 'GCM_GITHUB_AUTHMODES': 'browser',
+        if (protectedAccount != null) ...{
+          'GCM_NAMESPACE': 'git-workspace-$protectedAccount',
+          'GCM_TRACE_SECRETS': 'false',
+          'GCM_CREDENTIAL_STORE': Platform.isMacOS
+              ? 'keychain'
+              : Platform.isWindows
+              ? 'wincredman'
+              : 'secretservice',
+        },
       },
     );
     final stdout = const Utf8Codec(allowMalformed: true).decoder

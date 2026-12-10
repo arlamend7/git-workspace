@@ -1,11 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domains/accounts/contracts/account_repository.dart';
-import '../../../../domains/accounts/models/git_account.dart';
 import '../../../../domains/repositories/models/checkout.dart';
 import '../../../../domains/repositories/models/git_remote.dart';
 import '../../../../shared/themes/workspace_theme.dart';
-import '../../../../shared/widgets/workspace_dropdown.dart';
 
 enum RepositoryAction {
   synchronize('Synchronize', Icons.sync),
@@ -80,46 +78,88 @@ class RepositoryActionMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final layout = WorkspaceLayout.of(context);
+    final theme = Theme.of(context);
+    final systemActions = RepositoryAction.values.where(
+      (action) => action.isLaunch && actions.containsKey(action),
+    );
+    Widget section(String title, Iterable<RepositoryAction> group) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: theme.textTheme.labelMedium),
+        SizedBox(height: layout.xs),
+        for (final action in group) _actionButton(action),
+      ],
+    );
     return Padding(
       padding: EdgeInsets.fromLTRB(layout.md, 0, layout.md, layout.md),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: layout.sm,
         children: [
           const Divider(),
-          Text(
-            'Git operations',
-            style: Theme.of(context).textTheme.labelMedium,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final git = section(
+                'Git operations',
+                RepositoryAction.values.where((action) => !action.isLaunch),
+              );
+              if (systemActions.isEmpty) return git;
+              final system = section('System operations', systemActions);
+              return constraints.maxWidth >= 410
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: layout.md,
+                      children: [
+                        Expanded(child: git),
+                        Expanded(child: system),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: layout.md,
+                      children: [git, system],
+                    );
+            },
           ),
-          SizedBox(height: layout.xs),
-          Wrap(
-            spacing: layout.sm,
-            runSpacing: layout.xs,
-            children: [
-              for (final action in RepositoryAction.values)
-                if (!action.isLaunch || actions.containsKey(action))
-                  _actionButton(action),
-            ],
-          ),
-          if (checkout.remotes.isNotEmpty) ...[
-            const Divider(),
-            Text(
-              'Associated credentials',
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-            for (final remote in checkout.remotes)
-              if (accounts != null &&
-                  GitAccount.isGitHubHttpsRemote(remote.url))
-                _RemoteAccountPicker(
-                  accounts: accounts!,
-                  remote: (
-                    path: checkout.path,
-                    name: remote.name,
-                    url: remote.url,
+          if (checkout.remotes.isNotEmpty)
+            ListenableBuilder(
+              listenable: Listenable.merge([accounts]),
+              builder: (context, _) => DecoratedBox(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(layout.sm),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.all(layout.sm),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: layout.xs,
+                    children: [
+                      Text(
+                        'Associated credentials',
+                        style: theme.textTheme.labelLarge,
+                      ),
+                      for (final remote in checkout.remotes)
+                        Row(
+                          spacing: layout.md,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                remoteCredentialLabel(
+                                  remote,
+                                  accounts: accounts,
+                                  path: checkout.path,
+                                ),
+                              ),
+                            ),
+                            Text(remote.name, style: workspaceMono),
+                          ],
+                        ),
+                    ],
                   ),
-                )
-              else
-                Text('${remote.name} · ${remoteCredentialLabel(remote)}'),
-          ],
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -143,53 +183,4 @@ class RepositoryActionMenu extends StatelessWidget {
       ],
     );
   }
-}
-
-class _RemoteAccountPicker extends StatelessWidget {
-  const _RemoteAccountPicker({required this.accounts, required this.remote});
-
-  final AccountRepository accounts;
-  final CredentialRemote remote;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: accounts,
-    builder: (context, _) {
-      final choices = {
-        for (final item in accounts.all)
-          if (item.usesGitHubHttps && item.hasValidGitHubUsername)
-            item.id: item.label,
-      };
-      final assigned = accounts.assignedAccountId(remote);
-      final defaultAccount = accounts.defaultForHost('github.com');
-      return Padding(
-        padding: EdgeInsets.only(top: WorkspaceLayout.of(context).sm),
-        child: WorkspaceDropdown<String>(
-          key: ValueKey(assigned),
-          value: choices.containsKey(assigned) ? assigned! : '',
-          label: 'Credential for ${remote.name}',
-          options: {
-            '': defaultAccount == null
-                ? 'System Git configuration'
-                : 'Host default · ${defaultAccount.label}',
-            ...choices,
-          },
-          onChanged: (id) async {
-            if (id == null) return;
-            try {
-              await accounts.assignAccount(remote, id.isEmpty ? null : id);
-            } catch (_) {
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Could not save the remote credential.'),
-                  ),
-                );
-              }
-            }
-          },
-        ),
-      );
-    },
-  );
 }

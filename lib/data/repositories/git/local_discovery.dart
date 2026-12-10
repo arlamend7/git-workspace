@@ -81,22 +81,6 @@ class LocalDiscovery implements RepositoryDiscovery {
   }) async {
     await git.require(['--version'], failure: 'Git is unavailable.');
     final roots = [...monitoredFolders, ...?scanRoots];
-    if (scanRoots == null) {
-      final home =
-          Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'];
-      if (home != null) roots.add(home);
-      if (Platform.isWindows) {
-        for (var letter = 65; letter <= 90 && !cancelled(); ++letter) {
-          final drive = '${String.fromCharCode(letter)}:\\';
-          if (await Directory(drive).exists()) roots.add(drive);
-        }
-      } else {
-        if (Platform.isLinux && await Directory('/run/media').exists()) {
-          roots.add('/run/media');
-        }
-        roots.add('/');
-      }
-    }
     final pending = Queue<Directory>();
     for (final path in roots.reversed) {
       if (cancelled()) break;

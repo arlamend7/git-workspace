@@ -80,6 +80,7 @@ void main() {
       expect(repositories.warnings, [
         'expired: Sign in again.',
         contains('work: Some organization repositories require GitHub SSO'),
+        contains('other: Hosted listing is unavailable'),
       ]);
     },
   );

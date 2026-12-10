@@ -147,7 +147,7 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
                 _stopRequested && _scanning
                     ? 'Stopping the scan…'
                     : _scanning
-                    ? 'Searching available drives and monitored folders. $_checked folders checked.'
+                    ? 'Searching the selected folder and its subfolders. $_checked folders checked.'
                     : _found.isEmpty
                     ? 'No additional Git working trees found.'
                     : 'Select the repositories to link.',

@@ -165,9 +165,14 @@ void main() {
 
   testWidgets('auto-discover links only selected results', (tester) async {
     final storage = MemoryWorkspaceStorage();
+    var picked = false;
     await tester.pumpWidget(
       WorkspaceApp(
         storage: storage,
+        chooseDirectory: () async {
+          picked = true;
+          return '/projects';
+        },
         scanCheckoutFolders:
             ({
               required monitoredFolders,
@@ -175,6 +180,8 @@ void main() {
               required cancelled,
               required onProgress,
             }) async {
+              expect(picked, isTrue);
+              expect(monitoredFolders, ['/projects']);
               onProgress(9);
               return (
                 folders: ['/projects/first', '/projects/second'],

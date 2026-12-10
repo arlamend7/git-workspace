@@ -7,7 +7,7 @@ import '../../../domains/accounts/models/git_account.dart';
 import '../../../domains/repositories/models/catalog_repository.dart';
 import '../../git/git_cli.dart';
 
-class GitHubAccountAccess implements HostedAccountAccess {
+class GitHubAccountAccess implements HostedAccountAccess, ManagedTokenAccess {
   const GitHubAccountAccess(this.git);
   final GitCli git;
 
@@ -25,6 +25,49 @@ class GitHubAccountAccess implements HostedAccountAccess {
       );
     }
     await _verifySaved(account, managerOnly: true);
+  }
+
+  String _credentialInput(GitAccount account) =>
+      'protocol=https\nhost=github.com\nusername=${account.username}\n';
+
+  @override
+  Future<void> storeToken(GitAccount account, String token) async {
+    _validate(account);
+    if (!account.usesAccessToken ||
+        token.isEmpty ||
+        RegExp(r'[\r\n\x00]').hasMatch(token)) {
+      throw const HostedAccountFailure('Enter a valid personal access token.');
+    }
+    final client = HttpClient()..connectionTimeout = _networkTimeout;
+    try {
+      await _verify(client, token, account);
+      final result = await git.writeProtectedCredential(
+        '${_credentialInput(account)}password=$token\n\n',
+        account.id,
+      );
+      if (result.exitCode != 0) {
+        throw const HostedAccountFailure(
+          'Could not save the token in the OS credential store. Check Git Credential Manager and try again.',
+        );
+      }
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  @override
+  Future<void> removeToken(GitAccount account) async {
+    _validate(account);
+    final result = await git.writeProtectedCredential(
+      '${_credentialInput(account)}\n',
+      account.id,
+      erase: true,
+    );
+    if (result.exitCode != 0) {
+      throw const HostedAccountFailure(
+        'Could not remove the token from the OS credential store.',
+      );
+    }
   }
 
   @override
@@ -100,10 +143,13 @@ class GitHubAccountAccess implements HostedAccountAccess {
     bool managerOnly = false,
   }) async {
     _validate(account);
-    final input =
-        'protocol=https\nhost=github.com\nusername=${account.username}\n\n';
-    var result = await git.readCredential(input, managerOnly: true);
-    if (!managerOnly && result.exitCode != 0) {
+    final input = '${_credentialInput(account)}\n';
+    var result = await git.readCredential(
+      input,
+      managerOnly: true,
+      protectedAccount: account.usesAccessToken ? account.id : null,
+    );
+    if (!managerOnly && !account.usesAccessToken && result.exitCode != 0) {
       result = await git.readCredential(input);
     }
     if (result.exitCode == 0) {
@@ -115,8 +161,10 @@ class GitHubAccountAccess implements HostedAccountAccess {
         }
       }
     }
-    throw const HostedAccountFailure(
-      'No GitHub credential is available. Use Sign in with GitHub.',
+    throw HostedAccountFailure(
+      account.usesAccessToken
+          ? 'No saved GitHub token was found. Edit the credential and enter a token.'
+          : 'No GitHub credential is available. Use Sign in with GitHub.',
     );
   }
 

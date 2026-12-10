@@ -5,7 +5,9 @@ import '../../accounts/contracts/hosted_account_access.dart';
 import '../../storage/services/workspace_store.dart';
 import '../contracts/repository_discovery.dart';
 import '../models/catalog_repository.dart';
+import '../../accounts/models/git_account.dart';
 import '../models/checkout.dart';
+import '../models/git_remote.dart';
 
 class Repositories extends ChangeNotifier {
   Repositories(
@@ -24,9 +26,13 @@ class Repositories extends ChangeNotifier {
 
   List<String> get roots =>
       (store.get<List<dynamic>>('roots') ?? []).cast<String>();
-  Future<void> register(Checkout repo) => registerAll([repo]);
+  Future<void> register(Checkout repo, {String? accountId}) =>
+      registerAll([repo], accountId: accountId);
 
-  Future<void> registerAll(List<Checkout> repositories) async {
+  Future<void> registerAll(
+    List<Checkout> repositories, {
+    String? accountId,
+  }) async {
     if (repositories.isEmpty) return;
     try {
       await store.change((data) {
@@ -35,6 +41,32 @@ class Repositories extends ChangeNotifier {
           ...paths,
           for (final checkout in repositories) checkout.path,
         }.toList();
+        if (accountId != null &&
+            (data['accounts'] as List<dynamic>? ?? []).any(
+              (item) => item['id'] == accountId,
+            )) {
+          final bindings = (data['remoteAccounts'] as List<dynamic>?) ?? [];
+          for (final checkout in repositories) {
+            for (final remote in checkout.remotes) {
+              if (remote.name != 'origin' ||
+                  !GitAccount.isGitHubHttpsRemote(remote.url)) {
+                continue;
+              }
+              bindings.removeWhere(
+                (item) =>
+                    item['path'] == checkout.path &&
+                    item['remote'] == remote.name,
+              );
+              bindings.add({
+                'path': checkout.path,
+                'remote': remote.name,
+                'url': remote.url,
+                'accountId': accountId,
+              });
+            }
+          }
+          data['remoteAccounts'] = bindings;
+        }
       });
     } catch (_) {
       throw StateError('Could not save the repository links.');
@@ -50,6 +82,17 @@ class Repositories extends ChangeNotifier {
 
   List<Checkout> checkouts = [];
   List<CatalogRepository> catalog = [];
+  List<CatalogRepository> get clonable {
+    final downloaded = {
+      for (final checkout in checkouts)
+        for (final remote in checkout.remotes) ?identifyRemote(remote.url),
+    };
+    return catalog
+        .where((repo) => !downloaded.contains(identifyRemote(repo.url)))
+        .toList();
+  }
+
+  List<String> hostedWarnings = [];
   List<String> warnings = [];
   Future<void>? _activeRefresh;
   Future<List<String>>? _activeLocalScan;
@@ -73,12 +116,23 @@ class Repositories extends ChangeNotifier {
   Future<void> _discover() async {
     try {
       if (_disposed) return;
+      var localWarnings = <String>[];
+      void updateWarnings() {
+        warnings = [...localWarnings, ...hostedWarnings];
+        if (!_disposed) notifyListeners();
+      }
+
       final local = _activeLocalScan = _discoverLocal();
-      final hosted = _discoverHosted();
-      final localWarnings = await local;
-      _activeLocalScan = null;
-      if (!_disposed) notifyListeners();
-      warnings = [...localWarnings, ...await hosted];
+      final hosted = _discoverHosted().then((result) {
+        hostedWarnings = result;
+        updateWarnings();
+      });
+      await local.then((result) {
+        localWarnings = result;
+        _activeLocalScan = null;
+        updateWarnings();
+      });
+      await hosted;
     } finally {
       _activeRefresh = null;
       if (!_disposed) notifyListeners();
@@ -112,7 +166,6 @@ class Repositories extends ChangeNotifier {
       }
       checkouts = found.values.toList()
         ..sort((a, b) => a.path.compareTo(b.path));
-      warnings = scanWarnings;
       return scanWarnings;
     } catch (_) {
       return [
@@ -128,7 +181,13 @@ class Repositories extends ChangeNotifier {
     final repositories = <String, CatalogRepository>{};
     final verified = <String>{};
     final warnings = <String>[];
-    for (final account in accountRepository.all.where(access.supports)) {
+    for (final account in accountRepository.all) {
+      if (!access.supports(account)) {
+        warnings.add(
+          '${account.label}: Hosted listing is unavailable for this provider or authentication method.',
+        );
+        continue;
+      }
       try {
         final result = await access.listRepositories(account);
         verified.add(account.id);

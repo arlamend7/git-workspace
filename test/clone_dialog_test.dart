@@ -6,15 +6,23 @@ import 'package:git_workspace/domains/accounts/models/git_account.dart';
 import 'package:git_workspace/domains/storage/services/workspace_store.dart';
 import 'package:git_workspace/domains/repositories/models/checkout.dart';
 import 'package:git_workspace/presentation/views/repositories/modals/clone_dialog.dart';
+import 'package:git_workspace/data/repositories/memory_discovery.dart';
+import 'package:git_workspace/domains/repositories/models/catalog_repository.dart';
+import 'package:git_workspace/domains/repositories/models/git_remote.dart';
+import 'package:git_workspace/domains/repositories/services/repositories.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets(
-    'clone validates input, previews its name, and registers the checkout',
+    'clone opens the destination picker first, validates input, and registers the checkout',
     (tester) async {
+      var folderSelections = 0;
       await tester.pumpWidget(
         WorkspaceApp(
-          chooseDirectory: () async => '/demo',
+          chooseDirectory: () async {
+            folderSelections++;
+            return '/demo';
+          },
           clone: (request) async => Checkout(
             path: '${request.destination}/tool',
             name: 'tool',
@@ -28,6 +36,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Clone'));
       await tester.pumpAndSettle();
+      expect(folderSelections, 1);
+      await tester.tap(find.text('Enter URL manually'));
+      await tester.pumpAndSettle();
       final submit = find.descendant(
         of: find.byType(CloneDialog),
         matching: find.widgetWithText(FilledButton, 'Clone'),
@@ -36,7 +47,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Enter a valid HTTPS or SSH Git URL.'), findsOneWidget);
       await tester.enterText(
-        find.byType(TextFormField).first,
+        find.byType(TextFormField).last,
         'https://example.invalid/team/tool.git',
       );
       await tester.tap(find.byTooltip('Choose destination folder'));
@@ -88,7 +99,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Host default · Personal'), findsOneWidget);
+    expect(find.text('Automatic · default Personal'), findsOneWidget);
     await tester.tap(find.byType(DropdownButton<String>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Work').last);
@@ -97,4 +108,74 @@ void main() {
     await tester.pumpAndSettle();
     expect(selected, 'Work');
   });
+
+  testWidgets(
+    'catalog excludes downloaded repositories and uses the selected repository account',
+    (tester) async {
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      final accounts = WorkspaceAccountRepository(store);
+      final repo = Repositories(store, const MemoryDiscovery());
+      addTearDown(repo.dispose);
+      addTearDown(store.dispose);
+      await accounts.save(
+        const GitAccount(
+          id: 'team',
+          provider: 'GitHub',
+          host: 'github.com',
+          label: 'Team',
+          username: 'team-user',
+          method: 'System Git',
+        ),
+      );
+      repo.catalog = const [
+        CatalogRepository(
+          'team/existing',
+          'https://github.com/team/existing.git',
+          ['team'],
+        ),
+        CatalogRepository(
+          'team/new-project',
+          'https://github.com/team/new-project.git',
+          ['team'],
+        ),
+      ];
+      repo.checkouts = const [
+        Checkout(
+          path: '/demo/existing',
+          name: 'existing',
+          branch: 'main',
+          changedFiles: 0,
+          remotes: [GitRemote('origin', 'git@github.com:team/existing.git')],
+        ),
+      ];
+      String? selectedId;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CloneDialog(
+            accounts: accounts,
+            repositories: repo,
+            initialDestination: '/demo',
+            clone: (request) async {
+              selectedId = request.accountId;
+              return const Checkout(
+                path: '/demo/new-project',
+                name: 'new-project',
+                branch: 'main',
+                changedFiles: 0,
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choose a repository'));
+      await tester.pumpAndSettle();
+      expect(find.text('team/existing'), findsNothing);
+      await tester.tap(find.text('team/new-project').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Clone'));
+      await tester.pumpAndSettle();
+      expect(selectedId, 'team');
+    },
+  );
 }

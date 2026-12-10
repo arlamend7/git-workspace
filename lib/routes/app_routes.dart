@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:route_definer/material.dart';
 
 import '../app/workspace_dependencies.dart';
+import '../domains/accounts/contracts/hosted_account_access.dart';
 import '../domains/accounts/models/git_account.dart';
 import '../domains/repositories/contracts/clone_repository.dart';
 import '../domains/repositories/contracts/repository_launcher.dart';
@@ -16,7 +17,7 @@ import '../presentation/views/accounts/forms/account_editor.dart';
 import '../presentation/views/accounts/modals/account_connection_dialog.dart';
 import '../presentation/views/accounts/pages/accounts_page.dart';
 import '../presentation/views/repositories/modals/auto_discover_dialog.dart';
-import '../presentation/views/repositories/modals/branches_dialog.dart';
+import '../presentation/views/repositories/pages/branches_page.dart';
 import '../presentation/views/repositories/modals/clone_dialog.dart';
 import '../presentation/views/repositories/modals/link_repository_dialog.dart';
 import '../presentation/views/repositories/modals/synchronize_dialog.dart';
@@ -121,6 +122,10 @@ class WorkspaceNavigation {
     );
     if (confirmed != true || !context.mounted) return;
     try {
+      if (dependencies.hostedAccountAccess case final ManagedTokenAccess access
+          when account.usesAccessToken) {
+        await access.removeToken(account);
+      }
       await dependencies.accounts.remove(account.id);
       if (context.mounted && dependencies.hostedAccountAccess != null) {
         unawaited(dependencies.repositories.refreshAfterGitOperation());
@@ -174,39 +179,36 @@ class WorkspaceNavigation {
       dependencies.scanCheckoutFolders,
       dependencies.validateCheckout,
     )) {
-      (final scan?, final validate?) => () => showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => AutoDiscoverDialog(
-          scan: scan,
-          validate: validate,
-          register: dependencies.repositories.registerAll,
-          monitoredFolders: dependencies.repositories.roots,
-          excludes: (dependencies.store.get<List<dynamic>>('excludes') ?? [])
-              .cast<String>(),
-          knownFolders: {
-            for (final checkout in dependencies.repositories.checkouts)
-              checkout.path,
-          },
-          linkOne: _canLink ? () => _openLink(context) : null,
-        ),
-      ),
+      (final scan?, final validate?) => () async {
+        final choose = dependencies.chooseDirectory;
+        final folder = choose == null ? null : await choose();
+        if (!context.mounted || (choose != null && folder == null)) return;
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => AutoDiscoverDialog(
+            scan: scan,
+            validate: validate,
+            register: dependencies.repositories.registerAll,
+            monitoredFolders: [?folder],
+            excludes: (dependencies.store.get<List<dynamic>>('excludes') ?? [])
+                .cast<String>(),
+            knownFolders: {
+              for (final checkout in dependencies.repositories.checkouts)
+                checkout.path,
+            },
+            linkOne: _canLink ? () => _openLink(context) : null,
+          ),
+        );
+      },
       _ => null,
     },
     onClone: switch (dependencies.clone) {
-      final clone? => () => showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => _buildClone(clone),
-      ),
+      final clone? => () => _openClone(context, clone),
       null => null,
     },
     onCloneUrl: switch (dependencies.clone) {
-      final clone? => (url) => showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => _buildClone(clone, url),
-      ),
+      final clone? => (url) => _openClone(context, clone, url),
       null => null,
     },
     actions: {
@@ -260,19 +262,40 @@ class WorkspaceNavigation {
     }
   }
 
-  Widget _buildClone(CloneRepository clone, [String? url]) => CloneDialog(
-    initialUrl: url,
-    accounts: dependencies.hostedAccountAccess == null
-        ? null
-        : dependencies.accounts,
-    clone: (request) async {
-      final result = await clone(request);
-      await dependencies.repositories.register(result);
-      return result;
-    },
-    chooseDirectory: dependencies.chooseDirectory,
-    initialDestination: dependencies.store.get<String>('cloneDestination'),
-  );
+  Future<void> _openClone(
+    BuildContext context,
+    CloneRepository clone, [
+    String? url,
+  ]) async {
+    final choose = dependencies.chooseDirectory;
+    final folder = choose == null ? null : await choose();
+    if (!context.mounted || (choose != null && folder == null)) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _buildClone(clone, url, folder),
+    );
+  }
+
+  Widget _buildClone(CloneRepository clone, [String? url, String? folder]) =>
+      CloneDialog(
+        initialUrl: url,
+        repositories: dependencies.repositories,
+        accounts: dependencies.hostedAccountAccess == null
+            ? null
+            : dependencies.accounts,
+        clone: (request) async {
+          final result = await clone(request);
+          await dependencies.repositories.register(
+            result,
+            accountId: request.accountId,
+          );
+          return result;
+        },
+        chooseDirectory: dependencies.chooseDirectory,
+        initialDestination:
+            folder ?? dependencies.store.get<String>('cloneDestination'),
+      );
 
   void _openSynchronize(
     BuildContext context,
@@ -299,13 +322,13 @@ class WorkspaceNavigation {
   void _openBranches(BuildContext context, Checkout checkout) {
     final operations = dependencies.branches;
     if (operations == null) return;
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => BranchesDialog(
-        checkout: checkout,
-        operations: operations,
-        onChanged: dependencies.repositories.refreshAfterGitOperation,
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BranchesPage(
+          checkout: checkout,
+          operations: operations,
+          onChanged: dependencies.repositories.refreshAfterGitOperation,
+        ),
       ),
     );
   }
