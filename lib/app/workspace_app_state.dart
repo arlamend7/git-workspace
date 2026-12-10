@@ -8,6 +8,7 @@ import 'workspace_dependencies.dart';
 class WorkspaceAppState extends State<WorkspaceApp> {
   late final _dependencies = WorkspaceDependencies(
     storage: widget.storage,
+    readGlobalGitIdentity: widget.readGlobalGitIdentity,
     discovery: widget.discovery,
     clone: widget.clone,
     chooseDirectory: widget.chooseDirectory,

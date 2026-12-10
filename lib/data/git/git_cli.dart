@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../../domains/accounts/models/git_identity.dart';
 import '../../domains/repositories/models/git_failure.dart';
 
 class GitCli {
@@ -8,6 +9,31 @@ class GitCli {
   final String executable;
 
   static final _queues = <String, Future<void>>{};
+
+  Future<GitIdentity?> readGlobalIdentity() async {
+    try {
+      final values = await Future.wait([
+        _readGlobalConfig('user.name'),
+        _readGlobalConfig('user.email'),
+      ]);
+      final [name, email] = values;
+      return name == null && email == null ? null : (name: name, email: email);
+    } on GitFailure {
+      return null;
+    }
+  }
+
+  Future<String?> _readGlobalConfig(String key) async {
+    final result = await run([
+      'config',
+      '--global',
+      '--includes',
+      '--get',
+      key,
+    ]);
+    final value = (result.stdout as String).trim();
+    return result.exitCode == 0 && value.isNotEmpty ? value : null;
+  }
 
   Future<T> withWorktreeLock<T>(
     String path,

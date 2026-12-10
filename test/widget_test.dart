@@ -4,6 +4,26 @@ import 'package:git_workspace/app/workspace_app.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('shows the global Git identity when the app starts', (
+    tester,
+  ) async {
+    var reads = 0;
+    await tester.pumpWidget(
+      WorkspaceApp(
+        readGlobalGitIdentity: () async {
+          reads++;
+          return (name: 'Local Developer', email: 'developer@example.com');
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Global Git identity'), findsOneWidget);
+    expect(find.text('Local Developer\ndeveloper@example.com'), findsOneWidget);
+    expect(find.text('No Git accounts added.'), findsOneWidget);
+    expect(reads, 1);
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets(
       'visits workspace tabs in ${brightness.name} mode',

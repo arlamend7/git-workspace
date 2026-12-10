@@ -1,6 +1,7 @@
 import '../data/accounts/workspace_account_repository.dart';
 import '../data/storage/memory_workspace_storage.dart';
 import '../domains/accounts/contracts/account_repository.dart';
+import '../domains/accounts/models/git_identity.dart';
 import '../domains/repositories/contracts/branch_operations.dart';
 import '../domains/repositories/contracts/clone_repository.dart';
 import '../domains/repositories/contracts/repository_discovery.dart';
@@ -15,6 +16,7 @@ final class WorkspaceDependencies {
   WorkspaceDependencies({
     WorkspaceStorage? storage,
     required RepositoryDiscovery discovery,
+    this.readGlobalGitIdentity,
     this.clone,
     this.chooseDirectory,
     this.synchronize,
@@ -27,6 +29,8 @@ final class WorkspaceDependencies {
   final WorkspaceStore store;
   late final AccountRepository accounts;
   late final Repositories repositories;
+  final Future<GitIdentity?> Function()? readGlobalGitIdentity;
+  GitIdentity? globalGitIdentity;
   final CloneRepository? clone;
   final ChooseDirectory? chooseDirectory;
   final SynchronizeOperations? synchronize;
@@ -34,7 +38,13 @@ final class WorkspaceDependencies {
 
   Future<void> initialize() async {
     await store.load();
-    await repositories.refresh();
+    await Future.wait([
+      repositories.refresh(),
+      if (readGlobalGitIdentity case final read?)
+        read().then<void>((identity) {
+          globalGitIdentity = identity;
+        }),
+    ]);
   }
 
   void dispose() {

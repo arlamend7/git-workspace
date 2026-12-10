@@ -54,6 +54,7 @@ class WorkspaceNavigation {
     child: switch (tab) {
       WorkspaceTab.accounts => AccountsPage(
         accounts: dependencies.accounts,
+        globalGitIdentity: dependencies.globalGitIdentity,
         onAdd: () => router.push<void>('/accounts/new'),
         onEdit: _openAccount,
       ),

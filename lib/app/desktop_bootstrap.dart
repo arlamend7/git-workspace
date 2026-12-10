@@ -12,6 +12,7 @@ WorkspaceApp buildDesktopApp() {
   const git = GitCli();
   return WorkspaceApp(
     storage: FileWorkspaceStorage.forDesktop(),
+    readGlobalGitIdentity: git.readGlobalIdentity,
     chooseDirectory: getDirectoryPath,
     clone: const LocalClone(git).call,
     discovery: const LocalDiscovery(git),
