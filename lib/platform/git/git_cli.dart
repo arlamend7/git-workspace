@@ -1,13 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-class GitFailure implements Exception {
-  const GitFailure(this.message);
-  final String message;
+import '../../features/git_operations/git_failure.dart';
 
-  @override
-  String toString() => message;
-}
+export '../../features/git_operations/git_failure.dart';
 
 class GitCli {
   const GitCli({this.executable = 'git'});

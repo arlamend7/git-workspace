@@ -67,6 +67,7 @@ class LocalDiscovery implements RepositoryDiscovery {
     ], directory: path);
     if (status.exitCode != 0) return null;
     String? branch;
+    String? upstream;
     int? ahead;
     int? behind;
     var changed = 0;
@@ -79,6 +80,8 @@ class LocalDiscovery implements RepositoryDiscovery {
       if (entry.startsWith('# branch.head ')) {
         final name = entry.substring('# branch.head '.length);
         if (name != '(detached)') branch = name;
+      } else if (entry.startsWith('# branch.upstream ')) {
+        upstream = entry.substring('# branch.upstream '.length);
       } else if (entry.startsWith('# branch.ab ')) {
         final numbers = RegExp(r'^# branch\.ab \+(\d+) -(\d+)$')
             .firstMatch(entry);
@@ -115,6 +118,17 @@ class LocalDiscovery implements RepositoryDiscovery {
         remotes.add(GitRemote(name, url));
       }
     }
+    String? upstreamRemote;
+    if (branch != null && upstream != null) {
+      final config = await git.run([
+        'config',
+        '--get',
+        'branch.$branch.remote',
+      ], directory: path);
+      if (config.exitCode == 0) {
+        upstreamRemote = (config.stdout as String).trimRight();
+      }
+    }
     return Checkout(
       path: path,
       name: Directory(path).uri.pathSegments
@@ -124,6 +138,8 @@ class LocalDiscovery implements RepositoryDiscovery {
       changedFiles: changed,
       ahead: ahead,
       behind: behind,
+      upstream: upstream,
+      upstreamRemote: upstreamRemote,
       remotes: remotes,
     );
   }

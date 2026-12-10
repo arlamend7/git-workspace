@@ -19,6 +19,12 @@ enum RepositoryAction {
     pull when checkout.branch == null => 'Checkout a branch before pulling.',
     pull when checkout.ahead == null || checkout.behind == null =>
       'The current branch has no upstream.',
+    pull
+        when checkout.remotes.any(
+          (remote) =>
+              remote.name == checkout.upstreamRemote && remote.url.isEmpty,
+        ) =>
+      'Remove embedded credentials from the upstream remote URL.',
     _ => null,
   };
 }

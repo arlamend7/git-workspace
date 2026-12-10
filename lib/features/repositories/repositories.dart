@@ -16,6 +16,8 @@ class Checkout {
     required this.changedFiles,
     this.ahead,
     this.behind,
+    this.upstream,
+    this.upstreamRemote,
     this.remotes = const [],
   });
 
@@ -25,6 +27,8 @@ class Checkout {
   final int changedFiles;
   final int? ahead;
   final int? behind;
+  final String? upstream;
+  final String? upstreamRemote;
   final List<GitRemote> remotes;
 }
 
