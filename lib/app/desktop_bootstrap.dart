@@ -11,13 +11,15 @@ import 'workspace_app.dart';
 
 WorkspaceApp buildDesktopApp() {
   const git = GitCli();
+  const discovery = LocalDiscovery(git);
   return WorkspaceApp(
     storage: FileWorkspaceStorage.forDesktop(),
     hostedAccountAccess: const GitHubAccountAccess(git),
     readGlobalGitIdentity: git.readGlobalIdentity,
     chooseDirectory: getDirectoryPath,
     clone: const LocalClone(git).call,
-    discovery: const LocalDiscovery(git),
+    discovery: discovery,
+    validateCheckout: discovery.validateCheckout,
     synchronize: const LocalSynchronize(git),
     branches: const LocalBranchOperations(git),
   );

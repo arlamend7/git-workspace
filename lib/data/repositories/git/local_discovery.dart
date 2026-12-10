@@ -72,6 +72,47 @@ class LocalDiscovery implements RepositoryDiscovery {
     return DiscoveryResult(checkouts, warnings: warnings);
   }
 
+  Future<Checkout> validateCheckout(String selection) async {
+    late final String path;
+    try {
+      final directory = Directory(selection);
+      if (!directory.isAbsolute || !await directory.exists()) {
+        throw const GitFailure('Choose an existing folder.');
+      }
+      path = await directory.resolveSymbolicLinks();
+    } on FileSystemException {
+      throw const GitFailure('Could not read the selected folder.');
+    }
+
+    final result = await git.run([
+      'rev-parse',
+      '--show-toplevel',
+    ], directory: path);
+    if (result.exitCode != 0) {
+      throw const GitFailure(
+        'Select a folder that contains a Git working tree.',
+      );
+    }
+    try {
+      final top = (result.stdout as String).replaceFirst(RegExp(r'\r?\n$'), '');
+      final root = await Directory(top).resolveSymbolicLinks();
+      if (Platform.isWindows
+          ? path.toLowerCase() != root.toLowerCase()
+          : path != root) {
+        throw const GitFailure(
+          'Select the repository root folder, rather than one of its subfolders.',
+        );
+      }
+    } on FileSystemException {
+      throw const GitFailure('Could not read the Git working tree.');
+    }
+    final checkout = await inspect(path);
+    if (checkout == null) {
+      throw const GitFailure('Could not read the Git working tree.');
+    }
+    return checkout;
+  }
+
   Future<Checkout?> inspect(String path) async {
     final status = await git.run([
       'status',

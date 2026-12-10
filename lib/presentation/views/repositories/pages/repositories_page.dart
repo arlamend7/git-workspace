@@ -12,12 +12,14 @@ class RepositoriesPage extends StatefulWidget {
   const RepositoriesPage({
     required this.repositories,
     this.onClone,
+    this.onLink,
     this.onCloneUrl,
     this.actions = const {},
     super.key,
   });
   final Repositories repositories;
   final VoidCallback? onClone;
+  final VoidCallback? onLink;
   final ValueChanged<String>? onCloneUrl;
   final Map<RepositoryAction, ValueChanged<Checkout>> actions;
 
@@ -75,6 +77,12 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                     : repositories.refresh,
                 icon: const Icon(Icons.refresh),
               ),
+              if (widget.onLink != null)
+                OutlinedButton.icon(
+                  onPressed: widget.onLink,
+                  icon: const Icon(Icons.folder_open),
+                  label: const Text('Link existing folder'),
+                ),
               if (widget.onClone != null)
                 FilledButton.icon(
                   onPressed: widget.onClone,
@@ -207,7 +215,9 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                 _query.isEmpty &&
                         repositories.roots.isEmpty &&
                         _filter != _Filter.clonable
-                    ? 'Add monitored folders in Settings to discover local repositories.'
+                    ? widget.onLink != null
+                          ? 'Link an existing folder or add monitored folders in Settings.'
+                          : 'Add monitored folders in Settings to discover local repositories.'
                     : 'No repositories match this view.',
               ),
             ),

@@ -23,6 +23,7 @@ final class WorkspaceDependencies {
     this.hostedAccountAccess,
     this.clone,
     this.chooseDirectory,
+    this.validateCheckout,
     this.synchronize,
     this.branches,
   }) : store = WorkspaceStore(storage ?? MemoryWorkspaceStorage()) {
@@ -32,6 +33,7 @@ final class WorkspaceDependencies {
       discovery,
       accounts: accounts,
       hostedAccess: hostedAccountAccess,
+      validateCheckout: validateCheckout,
     );
   }
 
@@ -43,6 +45,7 @@ final class WorkspaceDependencies {
   GitIdentity? globalGitIdentity;
   final CloneRepository? clone;
   final ChooseDirectory? chooseDirectory;
+  final ValidateCheckout? validateCheckout;
   final SynchronizeOperations? synchronize;
   final BranchOperations? branches;
 

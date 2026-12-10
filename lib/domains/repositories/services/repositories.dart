@@ -8,11 +8,18 @@ import '../models/catalog_repository.dart';
 import '../models/checkout.dart';
 
 class Repositories extends ChangeNotifier {
-  Repositories(this.store, this.discovery, {this.accounts, this.hostedAccess});
+  Repositories(
+    this.store,
+    this.discovery, {
+    this.accounts,
+    this.hostedAccess,
+    this.validateCheckout,
+  });
   final WorkspaceStore store;
   final RepositoryDiscovery discovery;
   final AccountRepository? accounts;
   final HostedAccountAccess? hostedAccess;
+  final ValidateCheckout? validateCheckout;
   Set<String> verifiedAccounts = {};
 
   List<String> get roots =>
@@ -24,10 +31,9 @@ class Repositories extends ChangeNotifier {
         data['registeredCheckouts'] = {...paths, repo.path}.toList();
       });
     } catch (_) {
-      throw StateError(
-        'Clone finished at ${repo.path}. Add it as a monitored folder and refresh to register it.',
-      );
+      throw StateError('Could not save the repository link for ${repo.path}.');
     }
+    await _activeLocalScan;
     checkouts = [...checkouts.where((item) => item.path != repo.path), repo];
     if (!_disposed) notifyListeners();
   }
@@ -36,6 +42,7 @@ class Repositories extends ChangeNotifier {
   List<CatalogRepository> catalog = [];
   List<String> warnings = [];
   Future<void>? _activeRefresh;
+  Future<List<String>>? _activeLocalScan;
   bool _disposed = false;
 
   bool get refreshing => _activeRefresh != null;
@@ -56,9 +63,10 @@ class Repositories extends ChangeNotifier {
   Future<void> _discover() async {
     try {
       if (_disposed) return;
-      final local = _discoverLocal();
+      final local = _activeLocalScan = _discoverLocal();
       final hosted = _discoverHosted();
       final localWarnings = await local;
+      _activeLocalScan = null;
       if (!_disposed) notifyListeners();
       warnings = [...localWarnings, ...await hosted];
     } finally {
@@ -69,18 +77,33 @@ class Repositories extends ChangeNotifier {
 
   Future<List<String>> _discoverLocal() async {
     try {
+      final linked = (store.get<List<dynamic>>('registeredCheckouts') ?? [])
+          .cast<String>();
+      final validate = validateCheckout;
       final result = await discovery.discover(
-        [
-          ...roots,
-          ...(store.get<List<dynamic>>('registeredCheckouts') ?? [])
-              .cast<String>(),
-        ],
+        [...roots, if (validate == null) ...linked],
         recursive: store.get<bool>('recursive') ?? true,
         excludes: (store.get<List<dynamic>>('excludes') ?? []).cast<String>(),
       );
-      checkouts = result.checkouts;
-      warnings = result.warnings;
-      return result.warnings;
+      final found = {
+        for (final checkout in result.checkouts) checkout.path: checkout,
+      };
+      final scanWarnings = [...result.warnings];
+      if (validate != null) {
+        for (final path in linked) {
+          if (found.containsKey(path)) continue;
+          try {
+            final checkout = await validate(path);
+            found[checkout.path] = checkout;
+          } catch (_) {
+            scanWarnings.add('Could not read linked repository at $path.');
+          }
+        }
+      }
+      checkouts = found.values.toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
+      warnings = scanWarnings;
+      return scanWarnings;
     } catch (_) {
       return [
         'Could not refresh local repositories. Check Git and your monitored folders.',

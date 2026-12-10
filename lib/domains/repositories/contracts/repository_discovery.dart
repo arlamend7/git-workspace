@@ -1,3 +1,4 @@
+import '../models/checkout.dart';
 import '../models/discovery_result.dart';
 
 abstract interface class RepositoryDiscovery {
@@ -7,3 +8,5 @@ abstract interface class RepositoryDiscovery {
     required List<String> excludes,
   });
 }
+
+typedef ValidateCheckout = Future<Checkout> Function(String path);

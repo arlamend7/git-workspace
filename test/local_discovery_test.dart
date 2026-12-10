@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/data/git/git_cli.dart';
 import 'package:git_workspace/data/repositories/git/local_discovery.dart';
+import 'package:git_workspace/domains/repositories/models/git_failure.dart';
 
 void main() {
   test('finds linked worktrees, nested roots, dirty state and reports missing folders', () async {
@@ -33,6 +34,18 @@ void main() {
     final linked = '${root.path}/linked';
     await run(['worktree', 'add', '--detach', linked]);
     final discovery = LocalDiscovery(git);
+    expect((await discovery.validateCheckout(primary.path)).name, 'répo');
+    expect((await discovery.validateCheckout(linked)).name, 'linked');
+    await expectLater(
+      discovery.validateCheckout(root.path),
+      throwsA(isA<GitFailure>()),
+    );
+    final child = await Directory('${primary.path}/subfolder').create();
+    await expectLater(
+      discovery.validateCheckout(child.path),
+      throwsA(isA<GitFailure>()),
+    );
+
     final result = await discovery.discover(
       [root.path, primary.path, '${root.path}/missing'],
       recursive: true,

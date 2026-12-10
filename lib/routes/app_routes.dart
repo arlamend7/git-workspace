@@ -13,6 +13,7 @@ import '../presentation/views/accounts/forms/account_editor.dart';
 import '../presentation/views/accounts/pages/accounts_page.dart';
 import '../presentation/views/repositories/modals/branches_dialog.dart';
 import '../presentation/views/repositories/modals/clone_dialog.dart';
+import '../presentation/views/repositories/modals/link_repository_dialog.dart';
 import '../presentation/views/repositories/modals/synchronize_dialog.dart';
 import '../presentation/views/repositories/pages/repositories_page.dart';
 import '../presentation/views/repositories/widgets/repository_action_menu.dart';
@@ -106,6 +107,20 @@ class WorkspaceNavigation {
 
   Widget _buildRepositories(BuildContext context) => RepositoriesPage(
     repositories: dependencies.repositories,
+    onLink: switch ((
+      dependencies.chooseDirectory,
+      dependencies.validateCheckout,
+    )) {
+      (final choose?, final validate?) => () => showDialog<void>(
+        context: context,
+        builder: (_) => LinkRepositoryDialog(
+          chooseDirectory: choose,
+          validate: validate,
+          register: dependencies.repositories.register,
+        ),
+      ),
+      _ => null,
+    },
     onClone: switch (dependencies.clone) {
       final clone? => () => showDialog<void>(
         context: context,

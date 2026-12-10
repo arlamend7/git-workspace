@@ -18,6 +18,7 @@ class WorkspaceApp extends StatefulWidget {
     this.hostedAccountAccess,
     this.clone,
     this.chooseDirectory,
+    this.validateCheckout,
     this.synchronize,
     this.branches,
     this.discovery = const MemoryDiscovery(),
@@ -29,6 +30,7 @@ class WorkspaceApp extends StatefulWidget {
   final HostedAccountAccess? hostedAccountAccess;
   final CloneRepository? clone;
   final ChooseDirectory? chooseDirectory;
+  final ValidateCheckout? validateCheckout;
   final SynchronizeOperations? synchronize;
   final BranchOperations? branches;
   final RepositoryDiscovery discovery;
