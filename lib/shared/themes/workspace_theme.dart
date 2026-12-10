@@ -1,3 +1,5 @@
+import 'dart:ui' show FontVariation;
+
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
@@ -54,25 +56,32 @@ ThemeData workspaceTheme(Brightness brightness) {
   const layout = WorkspaceLayout();
   final platform = defaultTargetPlatform;
   final segmentedTabs = platform == TargetPlatform.macOS;
-  // Use the native desktop UI family when installed, with Flutter's fallback
-  // on platforms without the reference design's fonts.
-  final family = switch (platform) {
-    TargetPlatform.windows => 'Segoe UI',
-    TargetPlatform.macOS => 'Helvetica Neue',
-    _ => null,
-  };
-  final base = ThemeData(colorScheme: colors, fontFamily: family);
+  final base = ThemeData(colorScheme: colors, fontFamily: 'Geist');
   final defaults = base.textTheme.apply(
     bodyColor: colors.onSurface,
     displayColor: colors.onSurface,
   );
-  final text = defaults.copyWith(
-    headlineSmall: defaults.headlineSmall?.copyWith(
-      fontWeight: FontWeight.w600,
-    ),
-    titleMedium: defaults.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-  );
-  final controlRadius = BorderRadius.circular(layout.xs);
+  final text = defaults
+      .copyWith(
+        headlineSmall: workspaceType(
+          18,
+          26,
+          600,
+          heading: true,
+          tracking: -.15,
+        ),
+        titleLarge: workspaceType(18, 26, 600, heading: true, tracking: -.15),
+        titleMedium: workspaceType(16, 24, 600),
+        titleSmall: workspaceType(14, 20, 500),
+        bodyLarge: workspaceType(15, 22, 400),
+        bodyMedium: workspaceType(14, 20, 400),
+        bodySmall: workspaceType(12, 18, 400),
+        labelLarge: workspaceType(14, 20, 500),
+        labelMedium: workspaceType(12, 16, 500, tracking: .25),
+        labelSmall: workspaceType(11, 14, 500, tracking: .3),
+      )
+      .apply(bodyColor: colors.onSurface, displayColor: colors.onSurface);
+  final controlRadius = BorderRadius.circular(8);
   final control = RoundedRectangleBorder(borderRadius: controlRadius);
   final outline = BorderSide(color: colors.outlineVariant);
   final panel = layout.panelShape(outline);
@@ -105,7 +114,7 @@ ThemeData workspaceTheme(Brightness brightness) {
     tabBarTheme: TabBarThemeData(
       labelColor: colors.primary,
       unselectedLabelColor: colors.onSurfaceVariant,
-      labelStyle: text.labelLarge,
+      labelStyle: segmentedTabs ? text.labelMedium : text.labelLarge,
       indicatorColor: colors.primary,
       dividerColor: colors.outlineVariant,
       indicator: segmentedTabs
@@ -227,13 +236,13 @@ class WorkspaceLayout extends ThemeExtension<WorkspaceLayout> {
   double get branchListHeight => 250;
   double get iconSize => 18;
   double get iconFrameSize => 36;
-  double get controlHeight => 36;
-  double get toolbarHeight => 48;
-  double get segmentedTabHeight => 32;
+  double get controlHeight => 32;
+  double get toolbarHeight => 44;
+  double get segmentedTabHeight => 24;
   double get segmentedBarWidth => 384;
 
   RoundedRectangleBorder panelShape(BorderSide side) => RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(sm),
+    borderRadius: BorderRadius.circular(12),
     side: side,
   );
 
@@ -246,3 +255,23 @@ class WorkspaceLayout extends ThemeExtension<WorkspaceLayout> {
   @override
   WorkspaceLayout lerp(WorkspaceLayout? other, double t) => this;
 }
+
+TextStyle workspaceType(
+  double size,
+  double lineHeight,
+  double weight, {
+  bool heading = false,
+  double tracking = 0,
+}) => TextStyle(
+  fontFamily: heading ? 'Space Grotesk' : 'Geist',
+  fontSize: size,
+  height: lineHeight / size,
+  letterSpacing: tracking,
+  fontVariations: [FontVariation.weight(weight)],
+);
+
+const workspaceMono = TextStyle(
+  fontFamily: 'Space Mono',
+  fontSize: 12,
+  height: 16 / 12,
+);
