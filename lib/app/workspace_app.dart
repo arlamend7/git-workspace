@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/repositories/memory_discovery.dart';
 import '../domains/accounts/contracts/hosted_account_access.dart';
-import '../domains/accounts/models/git_identity.dart';
 import '../domains/repositories/contracts/branch_operations.dart';
 import '../domains/repositories/contracts/clone_repository.dart';
 import '../domains/repositories/contracts/repository_discovery.dart';
@@ -13,18 +12,19 @@ import '../domains/storage/services/workspace_store.dart';
 import '../features/settings/about_section.dart';
 import '../features/settings/folders_section.dart';
 import '../features/settings/git_executable_setting.dart';
+import '../features/setup/setup_tools.dart';
 import 'workspace_app_state.dart';
 
 class WorkspaceApp extends StatefulWidget {
   const WorkspaceApp({
     this.storage,
     this.store,
-    this.readGlobalGitIdentity,
     this.hostedAccountAccess,
     this.clone,
     this.chooseDirectory,
     this.latestRelease,
     this.checkGitExecutable,
+    this.setupTools,
     this.openSupportLink,
     this.validateCheckout,
     this.scanCheckoutFolders,
@@ -39,12 +39,12 @@ class WorkspaceApp extends StatefulWidget {
 
   final WorkspaceStorage? storage;
   final WorkspaceStore? store;
-  final Future<GitIdentity?> Function()? readGlobalGitIdentity;
   final HostedAccountAccess? hostedAccountAccess;
   final CloneRepository? clone;
   final ChooseDirectory? chooseDirectory;
   final LatestWorkspaceRelease? latestRelease;
   final CheckGitExecutable? checkGitExecutable;
+  final SetupTools? setupTools;
   final OpenSupportLink? openSupportLink;
   final ValidateCheckout? validateCheckout;
   final ScanCheckoutFolders? scanCheckoutFolders;

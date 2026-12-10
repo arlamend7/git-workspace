@@ -12,6 +12,7 @@ import '../domains/repositories/models/catalog_repository.dart';
 import '../domains/repositories/models/checkout.dart';
 import '../domains/repositories/models/git_failure.dart';
 import '../features/settings/settings_page.dart';
+import '../features/setup/setup_page.dart';
 import '../presentation/containers/main/workspace_shell.dart';
 import '../presentation/views/accounts/forms/account_editor.dart';
 import '../presentation/views/accounts/modals/account_connection_dialog.dart';
@@ -62,7 +63,6 @@ class WorkspaceNavigation {
     pages: {
       WorkspaceTab.accounts: (context) => AccountsPage(
         accounts: dependencies.accounts,
-        globalGitIdentity: dependencies.globalGitIdentity,
         repositories: dependencies.repositories,
         onAdd: () => _openAccount(context),
         onEdit: (account) => _openAccount(context, account),
@@ -77,7 +77,7 @@ class WorkspaceNavigation {
         },
       ),
       WorkspaceTab.repositories: _buildRepositories,
-      WorkspaceTab.settings: (_) => SettingsPage(
+      WorkspaceTab.settings: (context) => SettingsPage(
         store: dependencies.store,
         chooseDirectory: dependencies.chooseDirectory,
         onFoldersChanged: dependencies.repositories.refresh,
@@ -87,6 +87,23 @@ class WorkspaceNavigation {
         latestRelease: dependencies.latestRelease,
         checkGitExecutable: dependencies.checkGitExecutable,
         openSupportLink: dependencies.openSupportLink,
+        openDesktopSetup: switch (dependencies.setupTools) {
+          final tools? => () async {
+            await Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SetupPage(
+                  tools: tools,
+                  store: dependencies.store,
+                  checkGitExecutable: dependencies.checkGitExecutable,
+                ),
+              ),
+            );
+            if (context.mounted) {
+              await dependencies.repositories.refreshAfterGitOperation();
+            }
+          },
+          null => null,
+        },
       ),
     },
   );

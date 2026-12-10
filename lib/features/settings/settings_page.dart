@@ -15,6 +15,7 @@ class SettingsPage extends StatefulWidget {
     this.latestRelease,
     this.checkGitExecutable,
     this.openSupportLink,
+    this.openDesktopSetup,
     this.onFoldersChanged,
     this.backgroundFetchAvailable = false,
     super.key,
@@ -25,6 +26,7 @@ class SettingsPage extends StatefulWidget {
   final LatestWorkspaceRelease? latestRelease;
   final CheckGitExecutable? checkGitExecutable;
   final OpenSupportLink? openSupportLink;
+  final VoidCallback? openDesktopSetup;
   final Future<void> Function()? onFoldersChanged;
 
   @override
@@ -140,6 +142,17 @@ class _SettingsPageState extends State<SettingsPage> {
                     trailing: Text('Fast-forward only'),
                   ),
                 ] else if (title == 'Git & Authentication') ...[
+                  if (widget.openDesktopSetup case final open?)
+                    ListTile(
+                      title: const Text('Desktop setup'),
+                      subtitle: const Text(
+                        'Check Git and Git Credential Manager.',
+                      ),
+                      trailing: OutlinedButton(
+                        onPressed: open,
+                        child: const Text('Open setup'),
+                      ),
+                    ),
                   if (widget.checkGitExecutable case final check?)
                     GitExecutableSetting(store: widget.store, check: check),
                   const ListTile(

@@ -45,6 +45,10 @@ Future<void> openWorkspaceSupportLink(Uri uri) async {
       uri.hasFragment) {
     throw ArgumentError('Unsupported workspace URL.');
   }
+  await openDesktopUrl(uri);
+}
+
+Future<void> openDesktopUrl(Uri uri) async {
   if (Platform.isMacOS) {
     final result = await Process.run('/usr/bin/open', [uri.toString()]);
     if (result.exitCode != 0) throw StateError('Could not open URL.');

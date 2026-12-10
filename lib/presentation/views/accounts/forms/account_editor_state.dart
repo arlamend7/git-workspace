@@ -357,7 +357,7 @@ class AccountEditorState extends State<AccountEditor> {
                   Text(
                     _method == 'System Git'
                         ? (_provider == 'GitHub'
-                              ? 'Sign in in your browser or use credentials already configured in Git.'
+                              ? 'Sign in with GitHub in your browser to find the repositories your account can access.'
                               : 'Uses your existing Git Credential Manager configuration. Hosted listing is currently supported for GitHub.com.')
                         : 'Uses keys from your SSH configuration and agent.',
                     style: theme.textTheme.bodySmall,

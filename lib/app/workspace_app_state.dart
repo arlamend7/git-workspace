@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/setup/setup_page.dart';
 import '../routes/app_routes.dart';
 import '../routes/workspace_tab.dart';
 import '../shared/themes/workspace_theme.dart';
@@ -14,13 +15,13 @@ class WorkspaceAppState extends State<WorkspaceApp> {
   late final _dependencies = WorkspaceDependencies(
     storage: widget.storage,
     workspaceStore: widget.store,
-    readGlobalGitIdentity: widget.readGlobalGitIdentity,
     discovery: widget.discovery,
     hostedAccountAccess: widget.hostedAccountAccess,
     clone: widget.clone,
     chooseDirectory: widget.chooseDirectory,
     latestRelease: widget.latestRelease,
     checkGitExecutable: widget.checkGitExecutable,
+    setupTools: widget.setupTools,
     openSupportLink: widget.openSupportLink,
     validateCheckout: widget.validateCheckout,
     scanCheckoutFolders: widget.scanCheckoutFolders,
@@ -42,7 +43,7 @@ class WorkspaceAppState extends State<WorkspaceApp> {
     if (widget.nativeDesktopCommands) {
       _desktop.setMethodCallHandler((command) async {
         await _load;
-        if (!mounted) return;
+        if (!mounted || _dependencies.needsSetup) return;
         switch (command.method) {
           case 'settings':
             _navigation.router.go(WorkspaceTab.settings.path);
@@ -93,9 +94,27 @@ class WorkspaceAppState extends State<WorkspaceApp> {
       }
       return ListenableBuilder(
         listenable: _dependencies.store,
-        builder: (_, _) => _buildApp(),
+        builder: (_, _) => _dependencies.needsSetup
+            ? MaterialApp(
+                title: _title,
+                debugShowCheckedModeBanner: false,
+                theme: workspaceTheme(Brightness.light),
+                darkTheme: workspaceTheme(Brightness.dark),
+                themeMode: _themeMode,
+                home: SetupPage(
+                  tools: _dependencies.setupTools!,
+                  store: _dependencies.store,
+                  checkGitExecutable: _dependencies.checkGitExecutable,
+                  complete: _dependencies.completeSetup,
+                ),
+              )
+            : _buildApp(),
       );
     },
+  );
+
+  ThemeMode get _themeMode => ThemeMode.values.byName(
+    _dependencies.store.get<String>('theme') ?? 'system',
   );
 
   Widget _buildApp() => MaterialApp.router(
@@ -103,9 +122,7 @@ class WorkspaceAppState extends State<WorkspaceApp> {
     debugShowCheckedModeBanner: false,
     theme: workspaceTheme(Brightness.light),
     darkTheme: workspaceTheme(Brightness.dark),
-    themeMode: ThemeMode.values.byName(
-      _dependencies.store.get<String>('theme') ?? 'system',
-    ),
+    themeMode: _themeMode,
     builder: widget.demo
         ? (context, child) => Column(
             children: [

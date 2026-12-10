@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../domains/accounts/contracts/account_repository.dart';
 import '../../../../domains/accounts/models/git_account.dart';
-import '../../../../domains/accounts/models/git_identity.dart';
 import '../../../../domains/repositories/services/repositories.dart';
 import '../../../../shared/themes/workspace_theme.dart';
 import '../../../../shared/widgets/workspace_page.dart';
@@ -10,7 +9,6 @@ import '../../../../shared/widgets/workspace_page.dart';
 class AccountsPage extends StatelessWidget {
   const AccountsPage({
     required this.accounts,
-    this.globalGitIdentity,
     this.repositories,
     this.onAdd,
     this.onEdit,
@@ -20,7 +18,6 @@ class AccountsPage extends StatelessWidget {
   });
 
   final AccountRepository accounts;
-  final GitIdentity? globalGitIdentity;
   final Repositories? repositories;
   final VoidCallback? onAdd;
   final ValueChanged<GitAccount>? onEdit;
@@ -38,8 +35,7 @@ class AccountsPage extends StatelessWidget {
         children: [
           WorkspacePageHeading(
             title: 'Accounts & Credentials',
-            description:
-                'Manage your Git accounts and view your global Git identity.',
+            description: 'Connect a GitHub account to see the repositories it can access.',
             actions: [
               if (onAdd != null)
                 FilledButton.icon(
@@ -49,15 +45,6 @@ class AccountsPage extends StatelessWidget {
                 ),
             ],
           ),
-          if (globalGitIdentity case final identity?)
-            Card(
-              child: ListTile(
-                leading: const WorkspaceItemIcon(Icons.computer),
-                title: const Text('Global Git identity'),
-                subtitle: Text([?identity.name, ?identity.email].join('\n')),
-                isThreeLine: identity.name != null && identity.email != null,
-              ),
-            ),
           if (items.isEmpty)
             Padding(
               padding: layout.emptyPadding,

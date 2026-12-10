@@ -1,29 +1,52 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/app/workspace_app.dart';
+import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
+import 'package:git_workspace/features/setup/setup_tools.dart';
 import 'package:git_workspace/presentation/containers/main/workspace_shell.dart';
 import 'package:git_workspace/shared/widgets/workspace_dropdown.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('shows the global Git identity when the app starts', (
+  testWidgets('checks startup tools, rechecks after install, and opens once', (
     tester,
   ) async {
-    var reads = 0;
-    await tester.pumpWidget(
-      WorkspaceApp(
-        readGlobalGitIdentity: () async {
-          reads++;
-          return (name: 'Local Developer', email: 'developer@example.com');
-        },
-      ),
-    );
+    final storage = MemoryWorkspaceStorage();
+    final tools = _SetupTools();
+    await tester.pumpWidget(WorkspaceApp(storage: storage, setupTools: tools));
     await tester.pumpAndSettle();
 
-    expect(find.text('Global Git identity'), findsOneWidget);
-    expect(find.text('Local Developer\ndeveloper@example.com'), findsOneWidget);
+    expect(find.text('Desktop setup'), findsOneWidget);
+    expect(find.text('Accounts & Credentials'), findsNothing);
+    expect(find.textContaining('Not detected'), findsOneWidget);
+    await tester.tap(find.text('Install'));
+    await tester.pumpAndSettle();
+
+    expect(tools.installs, [SetupTool.manager]);
+    expect(find.textContaining('GCM 2.7'), findsOneWidget);
+    await tester.tap(find.text('Continue to workspace'));
+    await tester.pumpAndSettle();
+
     expect(find.text('No Git accounts added.'), findsOneWidget);
-    expect(reads, 1);
+    expect(find.text('Global Git identity'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(WorkspaceApp(storage: storage, setupTools: tools));
+    await tester.pumpAndSettle();
+
+    expect(tools.checks, 2);
+    expect(find.text('Desktop setup'), findsNothing);
+    await tester.tap(find.widgetWithText(Tab, 'Settings'));
+    await tester.pumpAndSettle();
+    final gitSettings = find.text('Git & Authentication');
+    await tester.ensureVisible(gitSettings);
+    await tester.tap(gitSettings);
+    await tester.pumpAndSettle();
+    final openSetup = find.text('Open setup');
+    await tester.ensureVisible(openSetup);
+    await tester.tap(openSetup);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('GCM 2.7'), findsOneWidget);
+    expect(tools.checks, 3);
   });
 
   for (final brightness in Brightness.values) {
@@ -89,4 +112,29 @@ void main() {
       },
     );
   }
+}
+
+class _SetupTools implements SetupTools {
+  final installs = <SetupTool>[];
+  int checks = 0;
+
+  @override
+  Future<SetupStatus> check() async {
+    checks++;
+    return {
+      SetupTool.git: 'git version 2.54',
+      SetupTool.manager: installs.contains(SetupTool.manager)
+          ? 'GCM 2.7'
+          : null,
+    };
+  }
+
+  @override
+  bool canInstall(SetupTool tool) => true;
+
+  @override
+  Future<void> install(SetupTool tool) async => installs.add(tool);
+
+  @override
+  Future<void> openInstructions(SetupTool tool) async {}
 }

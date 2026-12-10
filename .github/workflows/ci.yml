@@ -28,3 +28,20 @@ jobs:
           name: git-workspace-web-preview
           path: build/web/
           if-no-files-found: error
+
+  desktop-setup:
+    name: Verify desktop setup on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace-flutter
+      - run: flutter pub get --enforce-lockfile
+      - name: Run desktop setup tests
+        run: flutter test --no-pub test/widget_test.dart test/setup_release_installer_test.dart test/desktop_setup_tools_test.dart test/github_account_access_test.dart

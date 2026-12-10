@@ -1,19 +1,114 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import '../../domains/accounts/models/git_identity.dart';
 import '../../domains/repositories/models/git_failure.dart';
+import '../storage/file_workspace_storage.dart';
 
 class GitCli {
   const GitCli({this.executable = 'git', this.resolveExecutable});
   final String executable;
   final String Function()? resolveExecutable;
 
-  // Finder-launched apps may start without Homebrew on PATH.
-  static String get _macPath =>
-      '${Platform.environment['PATH'] ?? '/usr/bin:/bin'}:/opt/homebrew/bin:/usr/local/bin';
+  static Directory get managedCredentialManagerDirectory => Directory(
+    '${FileWorkspaceStorage.forDesktop().file.parent.path}/credential-manager',
+  );
 
-  String get _binary => resolveExecutable?.call() ?? executable;
+  static String get _path {
+    final env = Platform.environment;
+    final path = env['PATH'] ?? '';
+    if (Platform.isMacOS) {
+      // Finder-launched apps may start without Homebrew on PATH.
+      return '$path:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin';
+    }
+    if (env['HOME'] case final home? when Platform.isLinux) {
+      return '$path:$home/.dotnet/tools:${managedCredentialManagerDirectory.path}';
+    }
+    return path;
+  }
+
+  String get _binary {
+    final configured = resolveExecutable?.call() ?? executable;
+    if (configured != 'git') return configured;
+    if (Platform.isMacOS) {
+      for (final path in ['/opt/homebrew/bin/git', '/usr/local/bin/git']) {
+        if (File(path).existsSync()) return path;
+      }
+    }
+    if (!Platform.isWindows) return configured;
+
+    // A running Windows app retains its original PATH after installation.
+    final env = Platform.environment;
+    for (final folder in [
+      ..._path.split(';').where((folder) => folder.isNotEmpty),
+      if (env['ProgramFiles'] case final root?) '$root/Git/cmd',
+      if (env['ProgramFiles(x86)'] case final root?) '$root/Git/cmd',
+      if (env['LOCALAPPDATA'] case final root?) '$root/Programs/Git/cmd',
+    ]) {
+      final candidate = File('${folder.replaceAll('"', '')}/git.exe');
+      if (candidate.isAbsolute && candidate.existsSync()) return candidate.path;
+    }
+    return configured;
+  }
+
+  Future<String?> installedVersion() async {
+    try {
+      final result = await _runCredentialCommand(['--version']);
+      final output = (result.stdout as String).trim();
+      return result.exitCode == 0 &&
+              RegExp(r'^git version [0-9]').hasMatch(output)
+          ? output
+          : null;
+    } on ProcessException {
+      return null;
+    } on TimeoutException {
+      return null;
+    }
+  }
+
+  Future<String?> credentialManagerVersion() async {
+    try {
+      final result = await _runCredentialCommand([
+        'credential-manager',
+        '--version',
+      ]);
+      final output = (result.stdout as String).trim();
+      return result.exitCode == 0 && output.isNotEmpty ? output : null;
+    } on ProcessException {
+      return null;
+    } on TimeoutException {
+      return null;
+    }
+  }
+
+  Future<String?> credentialStore() async {
+    final override = Platform.environment['GCM_CREDENTIAL_STORE'];
+    if (override != null && override.isNotEmpty) return override;
+    try {
+      final result = await _runCredentialCommand([
+        'config',
+        '--get-urlmatch',
+        'credential.credentialStore',
+        'https://github.com',
+      ]);
+      final output = (result.stdout as String).trim();
+      return result.exitCode == 0 && output.isNotEmpty ? output : null;
+    } on ProcessException {
+      return null;
+    } on TimeoutException {
+      return null;
+    }
+  }
+
+  Future<void> configureLinuxCredentialStore() async {
+    if (await credentialStore() != null) return;
+    await require([
+      'config',
+      '--global',
+      'credential.https://github.com.credentialStore',
+      'secretservice',
+    ], failure: 'Could not configure the Linux credential store for GitHub.');
+  }
 
   static Future<String> checkExecutable(String path) async {
     if (path.isNotEmpty &&
@@ -37,31 +132,6 @@ class GitCli {
   }
 
   static final _queues = <String, Future<void>>{};
-
-  Future<GitIdentity?> readGlobalIdentity() async {
-    try {
-      final values = await Future.wait([
-        _readGlobalConfig('user.name'),
-        _readGlobalConfig('user.email'),
-      ]);
-      final [name, email] = values;
-      return name == null && email == null ? null : (name: name, email: email);
-    } on GitFailure {
-      return null;
-    }
-  }
-
-  Future<String?> _readGlobalConfig(String key) async {
-    final result = await run([
-      'config',
-      '--global',
-      '--includes',
-      '--get',
-      key,
-    ]);
-    final value = (result.stdout as String).trim();
-    return result.exitCode == 0 && value.isNotEmpty ? value : null;
-  }
 
   Future<T> withWorktreeLock<T>(
     String path,
@@ -98,7 +168,7 @@ class GitCli {
         ],
         workingDirectory: directory,
         environment: {
-          if (Platform.isMacOS) 'PATH': _macPath,
+          if (!Platform.isWindows) 'PATH': _path,
           'GIT_TERMINAL_PROMPT': '0',
           'GCM_INTERACTIVE': 'Never',
           'LC_ALL': 'C',
@@ -193,7 +263,7 @@ class GitCli {
       args,
       workingDirectory: Directory.systemTemp.path,
       environment: {
-        if (Platform.isMacOS) 'PATH': _macPath,
+        if (!Platform.isWindows) 'PATH': _path,
         'GIT_TERMINAL_PROMPT': '0',
         'GIT_ASKPASS': '',
         'SSH_ASKPASS': '',

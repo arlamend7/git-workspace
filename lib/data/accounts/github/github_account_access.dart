@@ -19,12 +19,41 @@ class GitHubAccountAccess implements HostedAccountAccess, ManagedTokenAccess {
   @override
   Future<void> signIn(GitAccount account) async {
     _validate(account);
-    if (!await git.signInWithGitHub(account.username)) {
+    await _requireCredentialManager();
+    if (Platform.isLinux && await git.credentialStore() == null) {
       throw const HostedAccountFailure(
-        'GitHub sign-in did not complete. Check that Git Credential Manager is installed and try again.',
+        'Set up a Linux credential store in Settings → Git & Authentication → Desktop setup.',
+      );
+    }
+    try {
+      if (!await git.signInWithGitHub(account.username)) {
+        throw const HostedAccountFailure(
+          'Git Credential Manager could not complete browser sign-in. Check the browser for a GitHub authorization prompt and try again.',
+        );
+      }
+    } on TimeoutException {
+      throw const HostedAccountFailure(
+        'GitHub sign-in timed out. Try again and complete the authorization in your browser.',
+      );
+    } on ProcessException {
+      throw const HostedAccountFailure(
+        'Could not launch Git Credential Manager. Recheck it in Desktop setup.',
       );
     }
     await _verifySaved(account, managerOnly: true);
+  }
+
+  Future<void> _requireCredentialManager() async {
+    if (await git.installedVersion() == null) {
+      throw const HostedAccountFailure(
+        'Git is unavailable. Check it in Settings → Git & Authentication → Desktop setup.',
+      );
+    }
+    if (await git.credentialManagerVersion() == null) {
+      throw const HostedAccountFailure(
+        'Git Credential Manager is unavailable. Install it in Settings → Git & Authentication → Desktop setup.',
+      );
+    }
   }
 
   String _credentialInput(GitAccount account) =>
@@ -38,6 +67,7 @@ class GitHubAccountAccess implements HostedAccountAccess, ManagedTokenAccess {
         RegExp(r'[\r\n\x00]').hasMatch(token)) {
       throw const HostedAccountFailure('Enter a valid personal access token.');
     }
+    await _requireCredentialManager();
     final client = HttpClient()..connectionTimeout = _networkTimeout;
     try {
       await _verify(client, token, account);
@@ -164,7 +194,7 @@ class GitHubAccountAccess implements HostedAccountAccess, ManagedTokenAccess {
     throw HostedAccountFailure(
       account.usesAccessToken
           ? 'No saved GitHub token was found. Edit the credential and enter a token.'
-          : 'No GitHub credential is available. Use Sign in with GitHub.',
+          : 'No saved GitHub credential was found for this username. Sign in with GitHub to connect the account.',
     );
   }
 

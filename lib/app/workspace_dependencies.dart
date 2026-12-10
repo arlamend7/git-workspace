@@ -4,7 +4,6 @@ import '../domains/accounts/contracts/hosted_account_access.dart';
 import '../data/accounts/workspace_account_repository.dart';
 import '../data/storage/memory_workspace_storage.dart';
 import '../domains/accounts/contracts/account_repository.dart';
-import '../domains/accounts/models/git_identity.dart';
 import '../domains/repositories/contracts/branch_operations.dart';
 import '../domains/repositories/contracts/clone_repository.dart';
 import '../domains/repositories/contracts/repository_discovery.dart';
@@ -17,6 +16,7 @@ import '../domains/storage/services/workspace_store.dart';
 import '../features/settings/about_section.dart';
 import '../features/settings/folders_section.dart';
 import '../features/settings/git_executable_setting.dart';
+import '../features/setup/setup_tools.dart';
 
 /// Owns the application services and the adapters supplied to each entry point.
 final class WorkspaceDependencies {
@@ -24,12 +24,12 @@ final class WorkspaceDependencies {
     WorkspaceStorage? storage,
     WorkspaceStore? workspaceStore,
     required RepositoryDiscovery discovery,
-    this.readGlobalGitIdentity,
     this.hostedAccountAccess,
     this.clone,
     this.chooseDirectory,
     this.latestRelease,
     this.checkGitExecutable,
+    this.setupTools,
     this.openSupportLink,
     this.validateCheckout,
     this.scanCheckoutFolders,
@@ -54,13 +54,12 @@ final class WorkspaceDependencies {
   BackgroundFetch? _backgroundFetch;
   late final AccountRepository accounts;
   late final Repositories repositories;
-  final Future<GitIdentity?> Function()? readGlobalGitIdentity;
   final HostedAccountAccess? hostedAccountAccess;
-  GitIdentity? globalGitIdentity;
   final CloneRepository? clone;
   final ChooseDirectory? chooseDirectory;
   final LatestWorkspaceRelease? latestRelease;
   final CheckGitExecutable? checkGitExecutable;
+  final SetupTools? setupTools;
   final OpenSupportLink? openSupportLink;
   final ValidateCheckout? validateCheckout;
   final ScanCheckoutFolders? scanCheckoutFolders;
@@ -69,11 +68,20 @@ final class WorkspaceDependencies {
   final BranchOperations? branches;
   final bool backgroundFetchAvailable;
 
+  bool get needsSetup =>
+      setupTools != null && store.get<bool>('desktopSetupCompleted') != true;
+
   Future<void> initialize() async {
     await store.load();
-    if (readGlobalGitIdentity case final read?) {
-      globalGitIdentity = await read();
-    }
+    if (!needsSetup) _startWorkspace();
+  }
+
+  Future<void> completeSetup() async {
+    await store.change((data) => data['desktopSetupCompleted'] = true);
+    _startWorkspace();
+  }
+
+  void _startWorkspace() {
     unawaited(repositories.refresh());
     if (synchronize case final operations? when backgroundFetchAvailable) {
       _backgroundFetch = BackgroundFetch(store, repositories, operations)
