@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/features/repositories/repositories.dart';
@@ -6,7 +8,55 @@ import 'package:git_workspace/features/repositories/repository_action_menu.dart'
 import 'package:git_workspace/platform/storage/workspace_store.dart';
 import 'package:material_ui/material_ui.dart';
 
+class _DeferredDiscovery implements RepositoryDiscovery {
+  final requests = <Completer<DiscoveryResult>>[];
+
+  @override
+  Future<DiscoveryResult> discover(
+    List<String> roots, {
+    required bool recursive,
+    required List<String> excludes,
+  }) {
+    final request = Completer<DiscoveryResult>();
+    requests.add(request);
+    return request.future;
+  }
+}
+
 void main() {
+  test(
+    'an in-flight discovery cannot hide a completed Git operation',
+    () async {
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      final discovery = _DeferredDiscovery();
+      final repositories = Repositories(store, discovery);
+      addTearDown(repositories.dispose);
+      addTearDown(store.dispose);
+
+      final first = repositories.refresh();
+      expect(repositories.refresh(), same(first));
+      final afterGit = repositories.refreshAfterGitOperation();
+      await Future<void>.delayed(Duration.zero);
+      expect(discovery.requests, hasLength(1));
+      discovery.requests.first.complete(const DiscoveryResult([]));
+      await first;
+      await Future<void>.delayed(Duration.zero);
+      expect(discovery.requests, hasLength(2));
+      expect(repositories.refreshing, isTrue);
+
+      const updated = Checkout(
+        path: '/demo/alpha',
+        name: 'alpha',
+        branch: 'new-branch',
+        changedFiles: 0,
+      );
+      discovery.requests.last.complete(const DiscoveryResult([updated]));
+      await afterGit;
+      expect(repositories.refreshing, isFalse);
+      expect(repositories.checkouts.single, same(updated));
+    },
+  );
+
   testWidgets('refresh loads checkouts and search and filter narrow them', (
     tester,
   ) async {

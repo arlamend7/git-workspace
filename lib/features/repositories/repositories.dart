@@ -90,14 +90,27 @@ class Repositories extends ChangeNotifier {
   List<Checkout> checkouts = [];
   List<CatalogRepository> catalog = [];
   List<String> warnings = [];
-  bool refreshing = false;
+  Future<void>? _activeRefresh;
   bool _disposed = false;
 
-  Future<void> refresh() async {
-    if (refreshing) return;
-    refreshing = true;
+  bool get refreshing => _activeRefresh != null;
+
+  Future<void> refresh() {
+    if (_disposed) return Future.value();
+    if (_activeRefresh case final active?) return active;
+    final refresh = _activeRefresh = Future<void>.microtask(_discover);
     notifyListeners();
+    return refresh;
+  }
+
+  Future<void> refreshAfterGitOperation() async {
+    await _activeRefresh;
+    await refresh();
+  }
+
+  Future<void> _discover() async {
     try {
+      if (_disposed) return;
       final result = await discovery.discover(
         [
           ...roots,
@@ -114,7 +127,7 @@ class Repositories extends ChangeNotifier {
         'Could not refresh local repositories. Check Git and your monitored folders.',
       ];
     } finally {
-      refreshing = false;
+      _activeRefresh = null;
       if (!_disposed) notifyListeners();
     }
   }

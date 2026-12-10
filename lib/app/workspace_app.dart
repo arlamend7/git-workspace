@@ -62,7 +62,7 @@ class _WorkspaceAppState extends State<WorkspaceApp> {
       builder: (_) => SynchronizeDialog(
         checkout: checkout,
         operations: widget.synchronize!,
-        onCompleted: repositories.refresh,
+        onCompleted: repositories.refreshAfterGitOperation,
         initialMode: mode,
       ),
     );
@@ -75,7 +75,7 @@ class _WorkspaceAppState extends State<WorkspaceApp> {
       builder: (_) => BranchesDialog(
         checkout: checkout,
         operations: widget.branches!,
-        onChanged: repositories.refresh,
+        onChanged: repositories.refreshAfterGitOperation,
       ),
     );
   }
