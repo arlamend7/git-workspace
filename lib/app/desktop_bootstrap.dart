@@ -15,19 +15,22 @@ import '../domains/storage/services/workspace_store.dart';
 import 'workspace_app.dart';
 
 WorkspaceApp buildDesktopApp() {
-  const git = GitCli();
-  const discovery = LocalDiscovery(git);
   final store = WorkspaceStore(FileWorkspaceStorage.forDesktop());
+  final git = GitCli(
+    resolveExecutable: () => store.get<String>('gitExecutable') ?? 'git',
+  );
+  final discovery = LocalDiscovery(git);
   final credentials = GitHubCredentialArguments(
     WorkspaceAccountRepository(store),
   );
   return WorkspaceApp(
     store: store,
     nativeDesktopCommands: true,
-    hostedAccountAccess: const GitHubAccountAccess(git),
+    hostedAccountAccess: GitHubAccountAccess(git),
     readGlobalGitIdentity: git.readGlobalIdentity,
     chooseDirectory: getDirectoryPath,
     latestRelease: latestStableWorkspaceRelease,
+    checkGitExecutable: GitCli.checkExecutable,
     openSupportLink: openWorkspaceSupportLink,
     clone: LocalClone(git, credentialArguments: credentials.forUrl).call,
     discovery: discovery,
@@ -37,6 +40,6 @@ WorkspaceApp buildDesktopApp() {
       git,
       credentialArguments: credentials.forRemote,
     ),
-    branches: const LocalBranchOperations(git),
+    branches: LocalBranchOperations(git),
   );
 }

@@ -6,12 +6,14 @@ import '../../shared/widgets/workspace_dropdown.dart';
 import '../../shared/widgets/workspace_page.dart';
 import 'about_section.dart';
 import 'folders_section.dart';
+import 'git_executable_setting.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
     required this.store,
     this.chooseDirectory,
     this.latestRelease,
+    this.checkGitExecutable,
     this.openSupportLink,
     this.onFoldersChanged,
     this.backgroundFetchAvailable = false,
@@ -21,6 +23,7 @@ class SettingsPage extends StatefulWidget {
   final bool backgroundFetchAvailable;
   final ChooseDirectory? chooseDirectory;
   final LatestWorkspaceRelease? latestRelease;
+  final CheckGitExecutable? checkGitExecutable;
   final OpenSupportLink? openSupportLink;
   final Future<void> Function()? onFoldersChanged;
 
@@ -136,12 +139,14 @@ class _SettingsPageState extends State<SettingsPage> {
                     title: Text('Pull strategy'),
                     trailing: Text('Fast-forward only'),
                   ),
-                ] else if (title == 'Git & Authentication')
+                ] else if (title == 'Git & Authentication') ...[
+                  if (widget.checkGitExecutable case final check?)
+                    GitExecutableSetting(store: widget.store, check: check),
                   const ListTile(
                     title: Text('Credential helper'),
                     trailing: Text('System Git configuration'),
-                  )
-                else if (title == 'Integrations')
+                  ),
+                ] else if (title == 'Integrations')
                   const ListTile(
                     title: Text('Terminal and IDE integrations'),
                     subtitle: Text('No integrations configured.'),

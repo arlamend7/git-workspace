@@ -5,8 +5,32 @@ import '../../domains/accounts/models/git_identity.dart';
 import '../../domains/repositories/models/git_failure.dart';
 
 class GitCli {
-  const GitCli({this.executable = 'git'});
+  const GitCli({this.executable = 'git', this.resolveExecutable});
   final String executable;
+  final String Function()? resolveExecutable;
+
+  String get _binary => resolveExecutable?.call() ?? executable;
+
+  static Future<String> checkExecutable(String path) async {
+    if (path.isNotEmpty &&
+        (!File(path).isAbsolute || !await File(path).exists())) {
+      throw const GitFailure(
+        'Enter the absolute path to an existing Git executable.',
+      );
+    }
+    final output = await GitCli(executable: path.isEmpty ? 'git' : path)
+        .require(
+          ['--version'],
+          failure: 'Could not read a version from the selected Git executable.',
+        );
+    final version = output.trim();
+    if (!RegExp(r'^git version [0-9]').hasMatch(version)) {
+      throw const GitFailure(
+        'The selected executable did not report a Git version.',
+      );
+    }
+    return version;
+  }
 
   static final _queues = <String, Future<void>>{};
 
@@ -60,7 +84,7 @@ class GitCli {
   Future<ProcessResult> run(List<String> args, {String? directory}) async {
     try {
       return await Process.run(
-        executable,
+        _binary,
         [
           '-c',
           'core.quotepath=false',
@@ -121,7 +145,7 @@ class GitCli {
     bool browser = false,
   }) async {
     final process = await Process.start(
-      executable,
+      _binary,
       args,
       workingDirectory: Directory.systemTemp.path,
       environment: {

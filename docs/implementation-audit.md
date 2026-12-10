@@ -11,7 +11,7 @@ See the [implementation checklist](implementation-steps.md) for acceptance check
 | 15–19 | Implemented for GitHub.com HTTPS | Clone can use a compatible saved account. Existing working trees can be selected, validated, and linked. Fetch and pull use an exact checkout/remote/URL mapping, then the host default. System Git and SSH handle other transports and hosts. A clone-specific account can be assigned to the new checkout's remote from its action menu. |
 | 20–28 | Implemented | Fetch, fast-forward-only pull, branch browsing/checkout/creation, appearance settings, monitored folders, exclusions, and clone destination. Folder changes still refresh discovery as a whole. |
 | 29 | Implemented | Background fetch is opt-in, retries failures, and uses the same worktree lock as manual operations. |
-| 30 | Missing | Git executable selection, author configuration editing, and restore previews/conflict handling. |
+| 30 | Partial | Settings validates and saves the Git executable used by Git Workspace. Author configuration editing, restore previews, and conflict handling remain. |
 | 31 | Implemented | The repository menu opens the system file manager, a platform terminal, and VS Code. Platform-specific behavior needs native smoke tests. |
 | 32 | Implemented in runners | macOS menu bar and Windows tray provide reopen, refresh, settings, and quit commands. Windows duplicate launches target the running app. Linux tray integration and native lifecycle verification remain. |
 | 33 | Implemented | About shows the installed build, checks the latest stable release, and opens release notes and support. |

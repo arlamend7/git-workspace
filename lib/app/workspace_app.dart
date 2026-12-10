@@ -12,6 +12,7 @@ import '../domains/storage/contracts/workspace_storage.dart';
 import '../domains/storage/services/workspace_store.dart';
 import '../features/settings/about_section.dart';
 import '../features/settings/folders_section.dart';
+import '../features/settings/git_executable_setting.dart';
 import 'workspace_app_state.dart';
 
 class WorkspaceApp extends StatefulWidget {
@@ -23,6 +24,7 @@ class WorkspaceApp extends StatefulWidget {
     this.clone,
     this.chooseDirectory,
     this.latestRelease,
+    this.checkGitExecutable,
     this.openSupportLink,
     this.validateCheckout,
     this.launchRepository,
@@ -41,6 +43,7 @@ class WorkspaceApp extends StatefulWidget {
   final CloneRepository? clone;
   final ChooseDirectory? chooseDirectory;
   final LatestWorkspaceRelease? latestRelease;
+  final CheckGitExecutable? checkGitExecutable;
   final OpenSupportLink? openSupportLink;
   final ValidateCheckout? validateCheckout;
   final RepositoryLauncher? launchRepository;
