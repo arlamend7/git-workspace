@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../domains/repositories/models/checkout.dart';
-import '../../domains/repositories/services/repositories.dart';
-import 'repository_action_menu.dart';
+import '../../../../domains/repositories/models/checkout.dart';
+import '../../../../domains/repositories/services/repositories.dart';
+import '../widgets/repository_action_menu.dart';
 
 enum _Filter { all, downloaded, clonable }
 

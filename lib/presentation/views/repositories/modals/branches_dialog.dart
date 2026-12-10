@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../domains/repositories/models/checkout.dart';
-import 'branches.dart';
+import '../../../../domains/repositories/contracts/branch_operations.dart';
+import '../../../../domains/repositories/models/branch_ref.dart';
+import '../../../../domains/repositories/models/checkout.dart';
+import '../../../../domains/repositories/models/git_failure.dart';
 import 'create_branch_dialog.dart';
-import 'git_failure.dart';
 
 class BranchesDialog extends StatefulWidget {
   const BranchesDialog({

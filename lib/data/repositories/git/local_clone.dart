@@ -1,8 +1,9 @@
 import 'dart:io';
 
-import '../../features/repositories/clone.dart';
-import '../../domains/repositories/models/checkout.dart';
-import 'git_cli.dart';
+import '../../../domains/repositories/models/checkout.dart';
+import '../../../domains/repositories/models/clone_request.dart';
+import '../../../domains/repositories/models/git_failure.dart';
+import '../../git/git_cli.dart';
 import 'local_discovery.dart';
 
 class LocalClone {

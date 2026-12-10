@@ -1,5 +1,3 @@
-import '../../domains/repositories/models/checkout.dart';
-
 class CloneRequest {
   const CloneRequest({
     required this.url,
@@ -50,5 +48,3 @@ class CloneRequest {
     return name;
   }
 }
-
-typedef CloneRepository = Future<Checkout> Function(CloneRequest request);

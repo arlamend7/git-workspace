@@ -3,17 +3,17 @@ import 'package:route_definer/material.dart';
 
 import '../app/workspace_dependencies.dart';
 import '../domains/accounts/models/git_account.dart';
-import '../features/git_operations/branches_dialog.dart';
-import '../features/git_operations/synchronize_dialog.dart';
-import '../features/repositories/clone.dart';
-import '../features/repositories/clone_dialog.dart';
+import '../domains/repositories/contracts/clone_repository.dart';
 import '../domains/repositories/models/checkout.dart';
-import '../features/repositories/repositories_page.dart';
-import '../features/repositories/repository_action_menu.dart';
 import '../features/settings/settings_page.dart';
 import '../presentation/containers/main/workspace_shell.dart';
 import '../presentation/views/accounts/forms/account_editor.dart';
 import '../presentation/views/accounts/pages/accounts_page.dart';
+import '../presentation/views/repositories/modals/branches_dialog.dart';
+import '../presentation/views/repositories/modals/clone_dialog.dart';
+import '../presentation/views/repositories/modals/synchronize_dialog.dart';
+import '../presentation/views/repositories/pages/repositories_page.dart';
+import '../presentation/views/repositories/widgets/repository_action_menu.dart';
 import 'workspace_tab.dart';
 
 class WorkspaceNavigation {

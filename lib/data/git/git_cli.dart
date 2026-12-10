@@ -1,9 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import '../../features/git_operations/git_failure.dart';
-
-export '../../features/git_operations/git_failure.dart';
+import '../../domains/repositories/models/git_failure.dart';
 
 class GitCli {
   const GitCli({this.executable = 'git'});

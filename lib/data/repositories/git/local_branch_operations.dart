@@ -1,5 +1,7 @@
-import '../../features/git_operations/branches.dart';
-import 'git_cli.dart';
+import '../../../domains/repositories/contracts/branch_operations.dart';
+import '../../../domains/repositories/models/branch_ref.dart';
+import '../../../domains/repositories/models/git_failure.dart';
+import '../../git/git_cli.dart';
 
 class LocalBranchOperations implements BranchOperations {
   const LocalBranchOperations(this.git);

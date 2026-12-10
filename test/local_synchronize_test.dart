@@ -1,9 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:git_workspace/platform/git/git_cli.dart';
-import 'package:git_workspace/platform/git/local_discovery.dart';
-import 'package:git_workspace/platform/git/local_synchronize.dart';
+import 'package:git_workspace/data/git/git_cli.dart';
+import 'package:git_workspace/data/repositories/git/local_discovery.dart';
+import 'package:git_workspace/data/repositories/git/local_synchronize.dart';
+import 'package:git_workspace/domains/repositories/models/git_failure.dart';
 
 void main() {
   const git = GitCli();

@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:git_workspace/platform/git/git_cli.dart';
-import 'package:git_workspace/platform/git/local_discovery.dart';
+import 'package:git_workspace/data/git/git_cli.dart';
+import 'package:git_workspace/data/repositories/git/local_discovery.dart';
 
 void main() {
   test('finds linked worktrees, nested roots, dirty state and reports missing folders', () async {

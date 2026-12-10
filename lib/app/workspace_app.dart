@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../features/git_operations/branches.dart';
-import '../features/git_operations/synchronize.dart';
-import '../features/repositories/clone.dart';
 import '../data/repositories/memory_discovery.dart';
+import '../domains/repositories/contracts/branch_operations.dart';
+import '../domains/repositories/contracts/clone_repository.dart';
 import '../domains/repositories/contracts/repository_discovery.dart';
-import '../features/settings/folders_section.dart';
+import '../domains/repositories/contracts/synchronize_operations.dart';
 import '../domains/storage/contracts/workspace_storage.dart';
+import '../features/settings/folders_section.dart';
 import 'workspace_app_state.dart';
 
 class WorkspaceApp extends StatefulWidget {

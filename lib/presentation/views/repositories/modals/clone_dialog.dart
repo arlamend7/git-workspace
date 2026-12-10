@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../settings/folders_section.dart';
-import 'clone.dart';
+import '../../../../domains/repositories/contracts/clone_repository.dart';
+import '../../../../domains/repositories/models/clone_request.dart';
+import '../../../../features/settings/folders_section.dart';
 
 class CloneDialog extends StatefulWidget {
   const CloneDialog({

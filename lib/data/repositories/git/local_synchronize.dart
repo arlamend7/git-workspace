@@ -1,6 +1,8 @@
-import '../../features/git_operations/synchronize.dart';
-import '../../domains/repositories/models/checkout.dart';
-import 'git_cli.dart';
+import '../../../domains/repositories/contracts/synchronize_operations.dart';
+import '../../../domains/repositories/models/checkout.dart';
+import '../../../domains/repositories/models/git_failure.dart';
+import '../../../domains/repositories/models/remote_outcome.dart';
+import '../../git/git_cli.dart';
 import 'local_discovery.dart';
 
 class LocalSynchronize implements SynchronizeOperations {

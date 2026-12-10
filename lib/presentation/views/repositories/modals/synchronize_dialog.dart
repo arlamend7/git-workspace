@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../domains/repositories/models/checkout.dart';
-import '../../domains/repositories/models/git_remote.dart';
-import '../repositories/repository_action_menu.dart';
-import 'git_failure.dart';
-import 'synchronize.dart';
+import '../../../../domains/repositories/contracts/synchronize_operations.dart';
+import '../../../../domains/repositories/models/checkout.dart';
+import '../../../../domains/repositories/models/git_failure.dart';
+import '../../../../domains/repositories/models/git_remote.dart';
+import '../../../../domains/repositories/models/remote_outcome.dart';
+import '../widgets/repository_action_menu.dart';
 
 enum SyncMode { fetch, pull }
 

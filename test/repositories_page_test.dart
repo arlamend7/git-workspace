@@ -2,16 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
 import 'package:git_workspace/data/repositories/memory_discovery.dart';
+import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
 import 'package:git_workspace/domains/repositories/contracts/repository_discovery.dart';
 import 'package:git_workspace/domains/repositories/models/checkout.dart';
 import 'package:git_workspace/domains/repositories/models/discovery_result.dart';
 import 'package:git_workspace/domains/repositories/models/git_remote.dart';
 import 'package:git_workspace/domains/repositories/services/repositories.dart';
-import 'package:git_workspace/features/repositories/repositories_page.dart';
-import 'package:git_workspace/features/repositories/repository_action_menu.dart';
 import 'package:git_workspace/domains/storage/services/workspace_store.dart';
+import 'package:git_workspace/presentation/views/repositories/pages/repositories_page.dart';
+import 'package:git_workspace/presentation/views/repositories/widgets/repository_action_menu.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _DeferredDiscovery implements RepositoryDiscovery {

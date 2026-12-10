@@ -1,16 +1,4 @@
-class BranchRef {
-  const BranchRef(
-    this.fullName,
-    this.name,
-    this.remote, {
-    this.isCurrent = false,
-  });
-
-  final String fullName;
-  final String name;
-  final String? remote;
-  final bool isCurrent;
-}
+import '../models/branch_ref.dart';
 
 abstract interface class BranchOperations {
   Future<List<BranchRef>> listBranches(String path);

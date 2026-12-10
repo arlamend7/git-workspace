@@ -1,8 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:git_workspace/platform/git/git_cli.dart';
-import 'package:git_workspace/platform/git/local_branch_operations.dart';
+import 'package:git_workspace/data/git/git_cli.dart';
+import 'package:git_workspace/data/repositories/git/local_branch_operations.dart';
+import 'package:git_workspace/domains/repositories/models/git_failure.dart';
 
 void main() {
   late Directory root;
