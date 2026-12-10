@@ -5,7 +5,6 @@ import '../../accounts/contracts/hosted_account_access.dart';
 import '../../storage/services/workspace_store.dart';
 import '../contracts/repository_discovery.dart';
 import '../models/catalog_repository.dart';
-import '../../accounts/models/git_account.dart';
 import '../models/checkout.dart';
 import '../models/git_remote.dart';
 
@@ -46,10 +45,11 @@ class Repositories extends ChangeNotifier {
               (item) => item['id'] == accountId,
             )) {
           final bindings = (data['remoteAccounts'] as List<dynamic>?) ?? [];
+          final selected = accounts?.find(accountId);
           for (final checkout in repositories) {
             for (final remote in checkout.remotes) {
               if (remote.name != 'origin' ||
-                  !GitAccount.isGitHubHttpsRemote(remote.url)) {
+                  selected?.matchesGitRemote(remote.url) != true) {
                 continue;
               }
               bindings.removeWhere(
@@ -192,7 +192,9 @@ class Repositories extends ChangeNotifier {
         final result = await access.listRepositories(account);
         verified.add(account.id);
         for (final repo in result.repositories) {
-          final key = repo.url.toLowerCase();
+          final key = account.usesGitHubHttps
+              ? repo.url.toLowerCase()
+              : repo.url;
           final existing = repositories[key];
           repositories[key] = CatalogRepository(
             repo.name,
@@ -209,7 +211,7 @@ class Repositories extends ChangeNotifier {
         warnings.add('${account.label}: ${error.message}');
       } catch (_) {
         warnings.add(
-          '${account.label}: Could not verify the GitHub account or load its repositories.',
+          '${account.label}: Could not verify the account or load its repositories.',
         );
       }
     }

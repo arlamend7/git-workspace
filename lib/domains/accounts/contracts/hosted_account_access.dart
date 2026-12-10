@@ -12,6 +12,18 @@ abstract interface class HostedAccountAccess {
   listRepositories(GitAccount account);
 }
 
+/// Optional capabilities for profiles tested against a specific repository.
+abstract interface class RepositoryAccountConnection {
+  bool canSignIn(GitAccount account);
+}
+
+extension AccountSignInSupport on HostedAccountAccess {
+  bool canStartSignIn(GitAccount account) => switch (this) {
+    final RepositoryAccountConnection access => access.canSignIn(account),
+    _ => supports(account) && !account.usesSsh,
+  };
+}
+
 abstract interface class ManagedTokenAccess {
   Future<void> storeToken(GitAccount account, String token);
   Future<void> removeToken(GitAccount account);

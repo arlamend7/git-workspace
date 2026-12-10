@@ -202,6 +202,37 @@ class GitCli {
     return result.exitCode == 0;
   }
 
+  Future<ProcessResult> checkRemote(
+    String url, {
+    required List<String> credentialArguments,
+    bool interactive = false,
+  }) => _runCredentialCommand(
+    [
+      '-c',
+      'protocol.allow=never',
+      '-c',
+      'protocol.https.allow=always',
+      '-c',
+      'protocol.ssh.allow=always',
+      ...credentialArguments,
+      if (interactive) ...[
+        '-c',
+        'credential.helper=',
+        '-c',
+        'credential.helper=manager',
+      ],
+      'ls-remote',
+      '--',
+      url,
+      'HEAD',
+    ],
+    browser: interactive,
+    captureStderr: true,
+    timeout: interactive
+        ? const Duration(minutes: 3)
+        : const Duration(seconds: 30),
+  );
+
   static List<String> protectedCredentialOptions(String accountId) {
     if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(accountId)) {
       throw const GitFailure('Invalid Git Workspace account identifier.');
@@ -263,6 +294,8 @@ class GitCli {
     String? input,
     bool browser = false,
     String? protectedAccount,
+    Duration? timeout,
+    bool captureStderr = false,
   }) async {
     final process = await Process.start(
       _binary,
@@ -274,10 +307,10 @@ class GitCli {
         'GIT_ASKPASS': '',
         'SSH_ASKPASS': '',
         'GCM_INTERACTIVE': browser ? 'true' : 'false',
+        'GCM_TRACE_SECRETS': 'false',
         if (browser) 'GCM_GITHUB_AUTHMODES': 'browser',
         if (protectedAccount != null) ...{
           'GCM_NAMESPACE': 'git-workspace-$protectedAccount',
-          'GCM_TRACE_SECRETS': 'false',
           'GCM_CREDENTIAL_STORE': Platform.isMacOS
               ? 'keychain'
               : Platform.isWindows
@@ -289,15 +322,21 @@ class GitCli {
     final stdout = const Utf8Codec(allowMalformed: true).decoder
         .bind(process.stdout)
         .join();
-    final stderr = process.stderr.drain<void>();
+    final stderr = captureStderr
+        ? const Utf8Codec(allowMalformed: true).decoder
+              .bind(process.stderr)
+              .join()
+        : process.stderr.drain<void>().then((_) => '');
     try {
       if (input != null) process.stdin.write(input);
       await process.stdin.close();
       final code = await process.exitCode.timeout(
-        browser ? const Duration(minutes: 3) : const Duration(seconds: 10),
+        timeout ??
+            (browser
+                ? const Duration(minutes: 3)
+                : const Duration(seconds: 10)),
       );
-      await stderr;
-      return ProcessResult(process.pid, code, await stdout, '');
+      return ProcessResult(process.pid, code, await stdout, await stderr);
     } finally {
       process.kill();
     }

@@ -56,15 +56,12 @@ final class WorkspaceAccountRepository implements AccountRepository {
       _store.change((data) {
         final items = (data['accounts'] as List<dynamic>?) ?? [];
         if (accountId != null &&
-            (!GitAccount.isGitHubHttpsRemote(remote.url) ||
-                !items
-                    .map((item) => _decode(item as Map<String, dynamic>))
-                    .any(
-                      (item) =>
-                          item.id == accountId &&
-                          item.usesGitHubHttps &&
-                          item.hasValidGitHubUsername,
-                    ))) {
+            !items
+                .map((item) => _decode(item as Map<String, dynamic>))
+                .any(
+                  (item) =>
+                      item.id == accountId && item.matchesGitRemote(remote.url),
+                )) {
           throw StateError(
             'Choose a saved account compatible with this remote.',
           );
@@ -113,11 +110,11 @@ final class WorkspaceAccountRepository implements AccountRepository {
           value == account.id && (key != host || asDefault == false),
     );
     if (asDefault == true) defaults[host] = account.id;
-    if (!account.usesGitHubHttps || !account.hasValidGitHubUsername) {
-      (data['remoteAccounts'] as List<dynamic>?)?.removeWhere(
-        (item) => item['accountId'] == account.id,
-      );
-    }
+    (data['remoteAccounts'] as List<dynamic>?)?.removeWhere(
+      (item) =>
+          item['accountId'] == account.id &&
+          !account.matchesGitRemote(item['url'] as String),
+    );
     if (defaults.isNotEmpty || data.containsKey('accountDefaults')) {
       data['accountDefaults'] = defaults;
     }
@@ -143,6 +140,7 @@ final class WorkspaceAccountRepository implements AccountRepository {
     label: json['label'] as String,
     username: json['username'] as String,
     method: json['method'] as String,
+    repositoryUrl: json['repositoryUrl'] as String?,
   );
 
   static Map<String, dynamic> _encode(GitAccount account) => {
@@ -152,5 +150,6 @@ final class WorkspaceAccountRepository implements AccountRepository {
     'label': account.label,
     'username': account.username,
     'method': account.method,
+    'repositoryUrl': ?account.repositoryUrl,
   };
 }

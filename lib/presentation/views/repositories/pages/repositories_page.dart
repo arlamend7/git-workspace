@@ -358,7 +358,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
               repositories.hostedWarnings.isEmpty &&
               widget.accounts != null)
             const Text(
-              'Sign in to a GitHub.com account in Accounts, then refresh Repositories.',
+              'Connect a credential in Accounts, then refresh Repositories.',
             ),
           if ((_filter == _Filter.clonable || checkouts.isEmpty) &&
               (_filter == _Filter.downloaded || catalog.isEmpty))

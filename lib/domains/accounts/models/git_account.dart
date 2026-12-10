@@ -1,3 +1,7 @@
+import '../../repositories/models/clone_request.dart';
+import '../../repositories/models/git_remote.dart';
+import 'git_provider.dart';
+
 class GitAccount {
   const GitAccount({
     required this.id,
@@ -6,6 +10,7 @@ class GitAccount {
     required this.label,
     required this.username,
     required this.method,
+    this.repositoryUrl,
   });
 
   final String id;
@@ -14,6 +19,57 @@ class GitAccount {
   final String label;
   final String username;
   final String method;
+  final String? repositoryUrl;
+
+  GitProvider? get preset => GitProvider.find(provider);
+  bool get usesSsh => method == 'Existing SSH identity';
+
+  bool get requiresRepository =>
+      preset != null && !usesGitHubHttps && (method == 'System Git' || usesSsh);
+
+  // Azure Repos and Bitbucket can include a username in a copied HTTPS URL.
+  // Keep the URL free of credentials and use Git's username setting separately.
+  static String normalizeRepositoryUrl(String value) {
+    final url = value.trim();
+    final uri = Uri.tryParse(url);
+    if (uri?.scheme == 'https' &&
+        RegExp(r'^[a-zA-Z0-9._-]+$').hasMatch(uri!.userInfo)) {
+      return uri.replace(userInfo: '').toString();
+    }
+    return url;
+  }
+
+  bool acceptsRepository(String url) {
+    if (url.isEmpty || RegExp(r'[\s\x00-\x1f\x7f]').hasMatch(url)) return false;
+    final remoteHost = CloneRequest.remoteHost(url);
+    final uri = Uri.tryParse(url);
+    if (remoteHost == null || identifyRemote(url) == null) return false;
+    if (usesSsh == (uri?.scheme == 'https')) return false;
+    final explicitPort = uri?.hasPort == true;
+    if (explicitPort && preset?.defaultHost.isNotEmpty == true) {
+      final expectedPort = usesSsh && remoteHost != 'ssh.github.com' ? 22 : 443;
+      if (uri!.port != expectedPort) return false;
+    }
+    return preset?.acceptsHost(host.toLowerCase(), remoteHost, ssh: usesSsh) ==
+        true;
+  }
+
+  bool get hasRepositoryConnection =>
+      requiresRepository &&
+      acceptsRepository(repositoryUrl ?? '') &&
+      !RegExp(r'[\r\n\x00]').hasMatch(username);
+
+  bool get hasGitCredential =>
+      usesGitHubHttps && hasValidGitHubUsername || hasRepositoryConnection;
+
+  bool matchesGitRemote(String url) {
+    if (usesGitHubHttps) {
+      return hasValidGitHubUsername && isGitHubHttpsRemote(url);
+    }
+    return hasRepositoryConnection &&
+        acceptsRepository(url) &&
+        identifyRemote(repositoryUrl!) == identifyRemote(url);
+  }
 
   static bool isGitHubHttpsRemote(String url) {
     final uri = Uri.tryParse(url);

@@ -32,7 +32,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Work GitHub'), findsOneWidget);
-      expect(find.textContaining('developer@github.com'), findsOneWidget);
+      expect(find.textContaining('developer · github.com'), findsOneWidget);
       expect(find.textContaining('Associated credentials'), findsNothing);
     },
   );

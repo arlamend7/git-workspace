@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/app/workspace_app.dart';
 import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
@@ -8,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 
 class _ManagedAccess implements HostedAccountAccess, ManagedTokenAccess {
   String? token;
+  final verified = <String>[];
+  final signedIn = <String>[];
 
   @override
   bool supports(GitAccount account) => account.usesGitHubHttps;
@@ -23,10 +27,10 @@ class _ManagedAccess implements HostedAccountAccess, ManagedTokenAccess {
   }
 
   @override
-  Future<void> verify(GitAccount account) async {}
+  Future<void> verify(GitAccount account) async => verified.add(account.id);
 
   @override
-  Future<void> signIn(GitAccount account) async {}
+  Future<void> signIn(GitAccount account) async => signedIn.add(account.id);
 
   @override
   Future<({List<CatalogRepository> repositories, bool restricted})>
@@ -40,7 +44,7 @@ void main() {
     (tester) async {
       await tester.pumpWidget(const WorkspaceApp());
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Add credential'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
       await tester.pumpAndSettle();
       final dialog = find.byType(AlertDialog);
       final submit = find.descendant(
@@ -62,7 +66,9 @@ void main() {
       await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(find.text('work-dev'), findsOneWidget);
-      await tester.tap(find.byTooltip('Edit work-dev'));
+      await tester.tap(find.byTooltip('Actions for work-dev'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit account'));
       await tester.pumpAndSettle();
       expect(dialog, findsOneWidget);
       expect(find.text('Edit credential'), findsOneWidget);
@@ -71,14 +77,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Unsaved'), findsNothing);
       expect(find.text('work-dev'), findsOneWidget);
-      await tester.tap(find.byTooltip('Remove work-dev'));
+      await tester.tap(find.byTooltip('Actions for work-dev'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove account'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(find.text('work-dev'), findsOneWidget);
-      await tester.tap(find.byTooltip('Remove work-dev'));
+      await tester.tap(find.byTooltip('Actions for work-dev'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Remove profile'));
+      await tester.tap(find.text('Remove account'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove account'));
       await tester.pumpAndSettle();
       expect(find.text('No Git accounts added.'), findsOneWidget);
     },
@@ -93,7 +103,7 @@ void main() {
         WorkspaceApp(storage: storage, hostedAccountAccess: access),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Add credential'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('GitHub').last);
       await tester.pumpAndSettle();
@@ -123,4 +133,98 @@ void main() {
       expect(await storage.read(), isNot(contains(placeholderToken)));
     },
   );
+  testWidgets('account actions stay aligned and use the selected credential', (
+    tester,
+  ) async {
+    final storage = MemoryWorkspaceStorage();
+    final access = _ManagedAccess();
+    Object profile(String id, String label, String method) => {
+      'id': id,
+      'label': label,
+      'provider': 'GitHub',
+      'host': 'github.com',
+      'username': id,
+      'method': method,
+    };
+    await storage.write(
+      jsonEncode({
+        'version': 1,
+        'accounts': [
+          profile('personal', 'Personal GitHub', 'Access Token'),
+          profile('work', 'Professional GitHub', 'System Git'),
+        ],
+        'accountDefaults': {'github.com': 'personal'},
+      }),
+    );
+    await tester.pumpWidget(
+      WorkspaceApp(storage: storage, hostedAccountAccess: access),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Connected'), findsNWidgets(2));
+    final personalCard = find.byKey(const ValueKey('personal'));
+    final defaultBadge = find.descendant(
+      of: personalCard,
+      matching: find.text('Default'),
+    );
+    final group = find.byTooltip('Actions for Personal GitHub');
+    expect(
+      tester.getCenter(defaultBadge).dy,
+      closeTo(tester.getCenter(group).dy, 1),
+    );
+    expect(
+      tester
+          .getCenter(
+            find.descendant(
+              of: personalCard,
+              matching: find.byIcon(Icons.code),
+            ),
+          )
+          .dy,
+      closeTo(tester.getCenter(group).dy, 1),
+    );
+
+    await tester.tap(find.text('Select'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('work')),
+        matching: find.text('Default'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      jsonDecode((await storage.read())!)['accountDefaults']['github.com'],
+      'work',
+    );
+
+    Future<void> activate(String account, String action) async {
+      await tester.tap(find.byTooltip('Actions for $account'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+    }
+
+    await activate('Professional GitHub', 'Test connection');
+    expect(access.verified, ['work']);
+    expect(find.text('Connected as work@github.com.'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    await activate('Professional GitHub', 'Reauthenticate');
+    expect(access.signedIn, ['work']);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+
+    await activate('Personal GitHub', 'Reauthenticate');
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).obscureText,
+      isTrue,
+    );
+    await tester.enterText(find.byType(TextField), 'replacement-test-token');
+    await tester.pump();
+    await tester.tap(find.text('Update token'));
+    await tester.pumpAndSettle();
+    expect(access.token, 'replacement-test-token');
+    expect(await storage.read(), isNot(contains('replacement-test-token')));
+    expect(find.text('Connected as personal@github.com.'), findsOneWidget);
+  });
 }

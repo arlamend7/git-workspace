@@ -67,14 +67,18 @@ class WorkspaceNavigation {
         onAdd: () => _openAccount(context),
         onEdit: (account) => _openAccount(context, account),
         onRemove: (account) => _removeAccount(context, account),
-        onTestConnection: switch (dependencies.hostedAccountAccess) {
-          final access? => (account) => showDialog<void>(
-            context: context,
-            builder: (_) =>
-                AccountConnectionDialog(account: account, access: access),
-          ),
-          null => null,
-        },
+        hostedAccess: dependencies.hostedAccountAccess,
+        onSelect: (account) => _selectDefaultAccount(context, account),
+        onTestConnection: dependencies.hostedAccountAccess == null
+            ? null
+            : (account) => _openAccountConnection(context, account),
+        onReauthenticate: dependencies.hostedAccountAccess == null
+            ? null
+            : (account) => _openAccountConnection(
+                context,
+                account,
+                reauthenticate: true,
+              ),
       ),
       WorkspaceTab.repositories: _buildRepositories,
       WorkspaceTab.settings: (context) => SettingsPage(
@@ -108,6 +112,44 @@ class WorkspaceNavigation {
     },
   );
 
+  Future<void> _selectDefaultAccount(
+    BuildContext context,
+    GitAccount account,
+  ) async {
+    try {
+      final current = dependencies.accounts.find(account.id);
+      if (current == null) return;
+      await dependencies.accounts.save(current, asDefault: true);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not select the default credential.'),
+          ),
+        );
+      }
+    }
+  }
+
+  void _openAccountConnection(
+    BuildContext context,
+    GitAccount account, {
+    bool reauthenticate = false,
+  }) {
+    final access = dependencies.hostedAccountAccess;
+    if (access == null) return;
+    showDialog<void>(
+      context: context,
+      builder: (_) => AccountConnectionDialog(
+        account: account,
+        access: access,
+        reauthenticate: reauthenticate,
+        onVerified: () =>
+            unawaited(dependencies.repositories.refreshAfterGitOperation()),
+      ),
+    );
+  }
+
   void _openAccount(BuildContext context, [GitAccount? account]) {
     showDialog<void>(
       context: context,
@@ -132,7 +174,7 @@ class WorkspaceNavigation {
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Remove profile'),
+            child: const Text('Remove account'),
           ),
         ],
       ),

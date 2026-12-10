@@ -15,14 +15,10 @@ class GitHubCredentialArguments {
   }
 
   List<String> forUrl(String url, {String? accountId}) {
-    final compatible = GitAccount.isGitHubHttpsRemote(url);
     final account = accountId == null
-        ? (compatible ? accounts.defaultForHost('github.com') : null)
+        ? accounts.defaultForRemoteUrl(url)
         : accounts.find(accountId);
-    if (!compatible ||
-        account == null ||
-        !account.usesGitHubHttps ||
-        !account.hasValidGitHubUsername) {
+    if (account == null || !account.matchesGitRemote(url)) {
       if (accountId != null) {
         throw const GitFailure(
           'The selected account is unavailable or does not match the repository URL.',
@@ -30,6 +26,7 @@ class GitHubCredentialArguments {
       }
       return const [];
     }
+    if (!account.usesGitHubHttps) return repositoryCredentialArguments(account);
     return [
       '-c',
       'credential.helper=',
@@ -41,4 +38,25 @@ class GitHubCredentialArguments {
       'credential.https://github.com.username=${account.username}',
     ];
   }
+}
+
+// Keep these options identical for the connection check and normal Git operations.
+List<String> repositoryCredentialArguments(GitAccount account) {
+  if (account.usesSsh) return const [];
+  final url = Uri.parse(account.repositoryUrl!);
+  final scope = 'credential.https://${url.authority}';
+  return [
+    '-c',
+    'http.followRedirects=false',
+    if (account.username.isNotEmpty) ...[
+      '-c',
+      '$scope.username=${account.username}',
+    ],
+    if (account.preset?.credentialManager case final provider?) ...[
+      '-c',
+      '$scope.provider=$provider',
+      '-c',
+      '$scope.helper=manager',
+    ],
+  ];
 }

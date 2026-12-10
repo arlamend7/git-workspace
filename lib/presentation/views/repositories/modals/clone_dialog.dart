@@ -82,12 +82,9 @@ class _CloneDialogState extends State<CloneDialog> {
       final repositories = widget.repositories;
       final all = repositories?.clonable ?? [];
       final accounts = widget.accounts;
-      final defaultAccount = accounts?.defaultForHost('github.com');
-      final defaultId = defaultAccount?.id;
       final compatible = {
         for (final account in accounts?.all ?? const <GitAccount>[])
-          if (account.usesGitHubHttps && account.hasValidGitHubUsername)
-            account.id: account.label,
+          if (account.hasGitCredential) account.id: account.label,
       };
       final manual = _manual || repositories == null;
       final catalog = [
@@ -101,6 +98,8 @@ class _CloneDialogState extends State<CloneDialog> {
           )
           .firstOrNull;
       final url = manual ? _url.text.trim() : selected?.url ?? '';
+      final defaultAccount = accounts?.defaultForRemoteUrl(url);
+      final defaultId = defaultAccount?.id;
       final name = CloneRequest.checkoutName(url);
       final candidates =
           selected?.accountIds.where(compatible.containsKey).toList() ?? [];
@@ -214,14 +213,18 @@ class _CloneDialogState extends State<CloneDialog> {
                         labelText: 'Repository URL',
                         hintText: 'https://github.com/owner/repository.git',
                       ),
-                      onChanged: (value) => setState(() {
-                        if (!GitAccount.isGitHubHttpsRemote(value.trim())) {
-                          _accountId = null;
+                      onChanged: (_) => setState(() {}),
+                      validator: (_) {
+                        if (name == null) {
+                          return 'Enter a valid HTTPS or SSH Git URL.';
                         }
-                      }),
-                      validator: (_) => name == null
-                          ? 'Enter a valid HTTPS or SSH Git URL.'
-                          : null,
+                        if (_accountId case final id?
+                            when accounts?.find(id)?.matchesGitRemote(url) !=
+                                true) {
+                          return 'Choose a credential that matches this repository.';
+                        }
+                        return null;
+                      },
                     ),
                   if (repositories != null)
                     Align(

@@ -1,6 +1,6 @@
 import 'package:file_selector/file_selector.dart';
 
-import '../data/accounts/github/github_account_access.dart';
+import '../data/accounts/desktop_account_access.dart';
 import '../data/accounts/workspace_account_repository.dart';
 import '../data/git/git_cli.dart';
 import '../data/git/github_credential_arguments.dart';
@@ -28,7 +28,7 @@ WorkspaceApp buildDesktopApp() {
     store: store,
     setupTools: DesktopSetupTools(git),
     nativeDesktopCommands: true,
-    hostedAccountAccess: GitHubAccountAccess(git),
+    hostedAccountAccess: DesktopAccountAccess(git),
     chooseDirectory: getDirectoryPath,
     latestRelease: latestStableWorkspaceRelease,
     checkGitExecutable: GitCli.checkExecutable,

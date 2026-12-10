@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../domains/accounts/contracts/hosted_account_access.dart';
 import '../../../../domains/accounts/models/git_account.dart';
+import '../../../../domains/accounts/models/git_provider.dart';
 import '../../../../shared/themes/workspace_theme.dart';
 import '../../../../shared/widgets/workspace_dropdown.dart';
 import 'account_editor.dart';
@@ -12,6 +13,9 @@ class AccountEditorState extends State<AccountEditor> {
     text: widget.account?.host ?? 'github.com',
   );
   final _token = TextEditingController();
+  late final _repository = TextEditingController(
+    text: widget.account?.repositoryUrl,
+  );
   late final _username = TextEditingController(
     text: widget.account?.username ?? '',
   );
@@ -46,6 +50,11 @@ class AccountEditorState extends State<AccountEditor> {
     label: widget.account?.label ?? _username.text.trim(),
     username: _username.text.trim(),
     method: _method,
+    repositoryUrl: _repository.text.trim().isEmpty
+        ? null
+        : _method == 'Existing SSH identity'
+        ? _repository.text.trim()
+        : GitAccount.normalizeRepositoryUrl(_repository.text),
   );
   String? _error;
 
@@ -53,6 +62,7 @@ class AccountEditorState extends State<AccountEditor> {
   void dispose() {
     _host.dispose();
     _token.dispose();
+    _repository.dispose();
     _username.dispose();
     super.dispose();
   }
@@ -85,7 +95,8 @@ class AccountEditorState extends State<AccountEditor> {
       }
       await widget.accounts.save(
         account,
-        asDefault: widget.hostedAccess?.supports(_draft) == true
+        asDefault:
+            !account.usesSsh && widget.hostedAccess?.supports(account) == true
             ? _asDefault
             : false,
       );
@@ -125,12 +136,17 @@ class AccountEditorState extends State<AccountEditor> {
     }
   }
 
-  Future<void> _signIn() async {
+  Future<void> _signIn({bool verifyOnly = false}) async {
     final access = widget.hostedAccess;
     final account = _draft;
-    if (access == null || !access.supports(account)) return;
+    if (access == null ||
+        !(verifyOnly
+            ? access.supports(account)
+            : access.canStartSignIn(account))) {
+      return;
+    }
     if (account.username.isEmpty) {
-      setState(() => _error = 'Enter your GitHub username before signing in.');
+      setState(() => _error = 'Enter your username before signing in.');
       return;
     }
     setState(() {
@@ -139,14 +155,15 @@ class AccountEditorState extends State<AccountEditor> {
       _error = null;
     });
     try {
-      await access.signIn(account);
+      await (verifyOnly ? access.verify(account) : access.signIn(account));
       if (mounted) setState(() => _signedIn = true);
     } on HostedAccountFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {
       if (mounted) {
         setState(
-          () => _error = 'Could not start GitHub sign-in. Check Git and Git Credential Manager.',
+          () => _error =
+              'Could not start sign-in. Check Git and Git Credential Manager.',
         );
       }
     } finally {
@@ -154,18 +171,9 @@ class AccountEditorState extends State<AccountEditor> {
     }
   }
 
-  static const _providers = {
-    'GitHub': 'github.com',
-    'GitHub Enterprise': '',
-    'Azure DevOps': 'dev.azure.com',
-    'GitLab': 'gitlab.com',
-    'GitLab Self-Managed': '',
-    'Bitbucket': 'bitbucket.org',
-    'Bitbucket Data Center': '',
-    'Codeberg': 'codeberg.org',
-    'Gitea': '',
-    'Forgejo': '',
-    'Custom Git': '',
+  static final _providers = {
+    for (final provider in GitProvider.values)
+      provider.label: provider.defaultHost,
   };
 
   @override
@@ -211,6 +219,7 @@ class AccountEditorState extends State<AccountEditor> {
                 _asDefault = null;
                 _signedIn = false;
                 _host.text = _providers[value] ?? '';
+                _repository.clear();
                 if (_method == 'Access Token' && value != 'GitHub') {
                   _method = 'System Git';
                   _token.clear();
@@ -229,6 +238,9 @@ class AccountEditorState extends State<AccountEditor> {
         _asDefault = null;
       }),
     );
+    final draft = _draft;
+    final canProbeRepository =
+        widget.hostedAccess is RepositoryAccountConnection;
     final username = TextFormField(
       controller: _username,
       enabled: !_busy,
@@ -307,9 +319,13 @@ class AccountEditorState extends State<AccountEditor> {
                         value: 'Access Token',
                         label: Text('Access Token'),
                       ),
-                    const ButtonSegment(
+                    ButtonSegment(
                       value: 'System Git',
-                      label: Text('OAuth (GCM)'),
+                      label: Text(
+                        draft.preset?.credentialManager != null
+                            ? 'OAuth (GCM)'
+                            : 'System Git',
+                      ),
                     ),
                     const ButtonSegment(
                       value: 'Existing SSH identity',
@@ -328,6 +344,30 @@ class AccountEditorState extends State<AccountEditor> {
                           });
                         },
                 ),
+                if (draft.requiresRepository && canProbeRepository)
+                  labeled(
+                    'Repository clone URL',
+                    TextFormField(
+                      controller: _repository,
+                      enabled: !_busy,
+                      style: workspaceMono,
+                      decoration: InputDecoration(
+                        hintText: draft.usesSsh
+                            ? 'git@host:owner/repository.git'
+                            : 'https://host/owner/repository.git',
+                      ),
+                      onChanged: (_) => setState(() {
+                        _signedIn = false;
+                        _asDefault = null;
+                      }),
+                      validator: (_) =>
+                          draft.acceptsRepository(draft.repositoryUrl ?? '')
+                          ? null
+                          : draft.usesSsh
+                          ? 'Enter an SSH clone URL for this provider.'
+                          : 'Enter an HTTPS clone URL for this provider without a password or token.',
+                    ),
+                  ),
                 if (_draft.usesAccessToken)
                   labeled(
                     'Personal access token',
@@ -358,12 +398,11 @@ class AccountEditorState extends State<AccountEditor> {
                     _method == 'System Git'
                         ? (_provider == 'GitHub'
                               ? 'Sign in with GitHub in your browser to find the repositories your account can access.'
-                              : 'Uses your existing Git Credential Manager configuration. Hosted listing is currently supported for GitHub.com.')
+                              : 'Uses credentials configured in system Git. Use the repository clone URL to test access.')
                         : 'Uses keys from your SSH configuration and agent.',
                     style: theme.textTheme.bodySmall,
                   ),
-                if (!_draft.usesAccessToken &&
-                    (widget.hostedAccess?.supports(_draft) ?? false))
+                if (widget.hostedAccess?.canStartSignIn(draft) == true)
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: OutlinedButton.icon(
@@ -371,14 +410,38 @@ class AccountEditorState extends State<AccountEditor> {
                       icon: Icon(_signedIn ? Icons.check : Icons.open_in_new),
                       label: Text(
                         _signedIn
-                            ? 'GitHub account verified'
+                            ? (draft.usesGitHubHttps
+                                  ? 'GitHub account verified'
+                                  : 'Repository reachable')
                             : _signingIn
                             ? 'Signing in…'
-                            : 'Sign in with GitHub',
+                            : 'Sign in with ${draft.provider}',
                       ),
                     ),
                   ),
-                if (widget.hostedAccess?.supports(_draft) ?? false)
+                if (draft.hasRepositoryConnection &&
+                    canProbeRepository &&
+                    widget.hostedAccess?.canStartSignIn(draft) != true)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton.icon(
+                      onPressed: _busy || _signedIn
+                          ? null
+                          : () => _signIn(verifyOnly: true),
+                      icon: Icon(
+                        _signedIn ? Icons.check : Icons.verified_user_outlined,
+                      ),
+                      label: Text(
+                        _signedIn
+                            ? 'Repository reachable'
+                            : _signingIn
+                            ? 'Testing…'
+                            : 'Test connection',
+                      ),
+                    ),
+                  ),
+                if (!draft.usesSsh &&
+                    (widget.hostedAccess?.supports(draft) ?? false))
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     controlAffinity: ListTileControlAffinity.leading,

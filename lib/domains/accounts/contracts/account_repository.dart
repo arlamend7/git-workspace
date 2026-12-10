@@ -1,3 +1,5 @@
+import '../../repositories/models/clone_request.dart';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/git_account.dart';
@@ -15,16 +17,25 @@ abstract interface class AccountRepository implements Listenable {
 }
 
 extension RemoteAccountResolution on AccountRepository {
+  GitAccount? defaultForRemoteUrl(String url) {
+    final host = CloneRequest.remoteHost(url);
+    if (host == null) return null;
+    final direct = defaultForHost(host);
+    if (direct?.matchesGitRemote(url) == true) return direct;
+    for (final account in all) {
+      if (account.host != host &&
+          defaultForHost(account.host)?.id == account.id &&
+          account.matchesGitRemote(url)) {
+        return account;
+      }
+    }
+    return null;
+  }
+
   GitAccount? accountForRemote(CredentialRemote remote) {
-    if (!GitAccount.isGitHubHttpsRemote(remote.url)) return null;
     final assigned = assignedAccountId(remote);
-    final account = assigned == null
-        ? defaultForHost('github.com')
-        : find(assigned);
-    return account != null &&
-            account.usesGitHubHttps &&
-            account.hasValidGitHubUsername
-        ? account
-        : null;
+    if (assigned == null) return defaultForRemoteUrl(remote.url);
+    final account = find(assigned);
+    return account?.matchesGitRemote(remote.url) == true ? account : null;
   }
 }
