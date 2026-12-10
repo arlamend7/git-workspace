@@ -6,11 +6,11 @@ GitHub Pages hosts the landing page. GitHub Releases hosts the versioned desktop
 | --- | --- | --- |
 | [CI](../.github/workflows/ci.yml) | Push or pull request | Analysis, Flutter tests, packaging tests, and a web preview artifact |
 | [Desktop release](../.github/workflows/release-desktop.yml) | Release workflow or version changes on `main`, manual dispatch from `main`, or a matching stable tag | Windows x64 ZIP, macOS universal DMG, Linux x64 tar.gz, and their checksums on a draft release |
-| [Pages](../.github/workflows/pages.yml) | Landing-page changes on `main`, manual dispatch, or a release published, unpublished, or deleted | Deploys the landing page with the available desktop downloads |
+| [Pages](../.github/workflows/pages.yml) | Landing-page changes on `main`, manual dispatch, or a release published, unpublished, or deleted | Deploys the landing page, the available desktop downloads, and the isolated browser demo |
 
 ## Enable the site
 
-After the workflow is on GitHub `main`, select **Settings → Pages → Build and deployment → Source → GitHub Actions**. Run **Publish Git Workspace website** from `main` if the first push ran before Pages was enabled. The deployment URL appears in the workflow. The project site is [arlamend7.github.io/git-workspace](https://arlamend7.github.io/git-workspace/). The web preview remains a CI artifact.
+After the workflow is on GitHub `main`, select **Settings → Pages → Build and deployment → Source → GitHub Actions**. Run **Publish Git Workspace website** from `main` if the first push ran before Pages was enabled. The deployment URL appears in the workflow. The project site is [arlamend7.github.io/git-workspace](https://arlamend7.github.io/git-workspace/). The Pages workflow builds the in-memory browser demo at `/git-workspace/demo/`. CI also uploads it as an artifact.
 
 ## Prepare and publish a desktop release
 
