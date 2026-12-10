@@ -34,6 +34,17 @@ void main() {
       resolver.forUrl(url),
       contains('credential.https://github.com.username=work'),
     );
+    expect(
+      resolver.forUrl(url, accountId: 'personal'),
+      contains('credential.https://github.com.username=personal'),
+    );
+    expect(
+      () => resolver.forUrl(
+        'https://elsewhere.example/team/project.git',
+        accountId: 'work',
+      ),
+      throwsException,
+    );
     for (final remote in [
       'https://other.example/team/project.git',
       'git@github.com:team/project.git',

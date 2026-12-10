@@ -13,7 +13,8 @@ class LocalClone {
     this.credentialArguments,
   });
   final GitCli git;
-  final List<String> Function(String url)? credentialArguments;
+  final List<String> Function(String url, {String? accountId})?
+  credentialArguments;
   final bool allowLocalSource;
 
   Future<Checkout> call(CloneRequest request) async {
@@ -26,6 +27,13 @@ class LocalClone {
       throw const GitFailure(
         'Enter an HTTPS or SSH repository URL without embedded credentials.',
       );
+    }
+    final credentialArgs = credentialArguments?.call(
+      url,
+      accountId: request.accountId,
+    );
+    if (request.accountId != null && credentialArgs == null) {
+      throw const GitFailure('Account-specific clone is unavailable.');
     }
     final root = Directory(request.destination);
     if (!root.isAbsolute || !await root.exists()) {
@@ -53,7 +61,7 @@ class LocalClone {
       staging = await Directory(parent).createTemp('.git-workspace-clone-');
       final checkout = '${staging.path}${separator}checkout';
       await git.require(
-        [...?credentialArguments?.call(url), 'clone', '--', url, checkout],
+        [...?credentialArgs, 'clone', '--', url, checkout],
         failure: 'Git could not clone this repository. Check the URL, access, and Git credentials.',
       );
       if (await FileSystemEntity.type(target, followLinks: false) !=

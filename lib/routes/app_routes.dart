@@ -223,6 +223,9 @@ class WorkspaceNavigation {
 
   Widget _buildClone(CloneRepository clone, [String? url]) => CloneDialog(
     initialUrl: url,
+    accounts: dependencies.hostedAccountAccess == null
+        ? null
+        : dependencies.accounts,
     clone: (request) async {
       final result = await clone(request);
       await dependencies.repositories.register(result);

@@ -15,6 +15,16 @@ class GitAccount {
   final String username;
   final String method;
 
+  static bool isGitHubHttpsRemote(String url) {
+    final uri = Uri.tryParse(url);
+    return uri != null &&
+        uri.scheme == 'https' &&
+        uri.authority == 'github.com' &&
+        uri.pathSegments.length >= 2 &&
+        !uri.hasQuery &&
+        !uri.hasFragment;
+  }
+
   bool get usesGitHubHttps =>
       provider == 'GitHub' &&
       host.toLowerCase() == 'github.com' &&

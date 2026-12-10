@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../domains/accounts/contracts/account_repository.dart';
+import '../../../../domains/accounts/models/git_account.dart';
 import '../../../../domains/repositories/contracts/clone_repository.dart';
 import '../../../../domains/repositories/models/clone_request.dart';
 import '../../../../features/settings/folders_section.dart';
 import '../../../../shared/themes/workspace_theme.dart';
+import '../../../../shared/widgets/workspace_dropdown.dart';
 
 class CloneDialog extends StatefulWidget {
   const CloneDialog({
@@ -11,12 +14,14 @@ class CloneDialog extends StatefulWidget {
     this.chooseDirectory,
     this.initialDestination,
     this.initialUrl,
+    this.accounts,
     super.key,
   });
   final CloneRepository clone;
   final ChooseDirectory? chooseDirectory;
   final String? initialDestination;
   final String? initialUrl;
+  final AccountRepository? accounts;
 
   @override
   State<CloneDialog> createState() => _CloneDialogState();
@@ -28,6 +33,7 @@ class _CloneDialogState extends State<CloneDialog> {
   late final _folder = TextEditingController(text: widget.initialDestination);
   bool _busy = false;
   String? _error;
+  String? _accountId;
 
   @override
   void dispose() {
@@ -41,6 +47,7 @@ class _CloneDialogState extends State<CloneDialog> {
     final request = CloneRequest(
       url: _url.text.trim(),
       destination: _folder.text.trim(),
+      accountId: _accountId,
     );
     setState(() {
       _busy = true;
@@ -59,7 +66,11 @@ class _CloneDialogState extends State<CloneDialog> {
   @override
   Widget build(BuildContext context) {
     final layout = WorkspaceLayout.of(context);
-    final name = CloneRequest.checkoutName(_url.text.trim());
+    final url = _url.text.trim();
+    final name = CloneRequest.checkoutName(url);
+    final accounts = widget.accounts;
+    final useGitHubAccounts =
+        accounts != null && GitAccount.isGitHubHttpsRemote(url);
     return PopScope(
       canPop: !_busy,
       child: AlertDialog(
@@ -83,21 +94,66 @@ class _CloneDialogState extends State<CloneDialog> {
                       labelText: 'Repository URL',
                       hintText: 'https://github.com/owner/repository.git',
                     ),
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (value) => setState(() {
+                      if (!GitAccount.isGitHubHttpsRemote(value.trim())) {
+                        _accountId = null;
+                      }
+                    }),
                     validator: (value) => name == null
                         ? 'Enter a valid HTTPS or SSH Git URL.'
                         : null,
                   ),
-                  InputDecorator(
-                    decoration: const InputDecoration(labelText: 'Credential'),
-                    child: Text(
-                      name != null &&
-                              Uri.tryParse(_url.text.trim())?.scheme != 'https'
-                          ? 'System SSH configuration'
-                          : 'System Git configuration',
-                      style: Theme.of(context).textTheme.bodySmall,
+                  if (useGitHubAccounts)
+                    ListenableBuilder(
+                      listenable: accounts,
+                      builder: (context, _) {
+                        final compatible = {
+                          for (final account in accounts.all)
+                            if (account.usesGitHubHttps &&
+                                account.hasValidGitHubUsername)
+                              account.id: account.label,
+                        };
+                        final defaultAccount = accounts.defaultForHost(
+                          'github.com',
+                        );
+                        return WorkspaceDropdown<String>(
+                          key: ValueKey((
+                            _accountId,
+                            defaultAccount?.id,
+                            compatible.keys.join(),
+                          )),
+                          value: compatible.containsKey(_accountId)
+                              ? _accountId!
+                              : '',
+                          label: 'Credential',
+                          options: {
+                            '': defaultAccount == null
+                                ? 'System Git configuration'
+                                : 'Host default · ${defaultAccount.label}',
+                            ...compatible,
+                          },
+                          onChanged: _busy
+                              ? null
+                              : (id) => setState(
+                                  () => _accountId = id == '' ? null : id,
+                                ),
+                        );
+                      },
+                    )
+                  else
+                    InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'Credential',
+                      ),
+                      child: Text(
+                        name != null &&
+                                Uri.tryParse(_url.text.trim())?.scheme !=
+                                    'https'
+                            ? 'System SSH configuration'
+                            : 'System Git configuration',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                     ),
-                  ),
                   TextFormField(
                     controller: _folder,
                     style: workspaceMono,
