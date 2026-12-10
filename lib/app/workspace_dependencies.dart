@@ -1,0 +1,40 @@
+import '../features/accounts/accounts.dart';
+import '../features/git_operations/branches.dart';
+import '../features/git_operations/synchronize.dart';
+import '../features/repositories/clone.dart';
+import '../features/repositories/repositories.dart';
+import '../features/settings/folders_section.dart';
+import '../platform/storage/workspace_store.dart';
+
+/// Owns the application services and the adapters supplied to each entry point.
+final class WorkspaceDependencies {
+  WorkspaceDependencies({
+    WorkspaceStorage? storage,
+    required RepositoryDiscovery discovery,
+    this.clone,
+    this.chooseDirectory,
+    this.synchronize,
+    this.branches,
+  }) : store = WorkspaceStore(storage ?? MemoryWorkspaceStorage()) {
+    accounts = Accounts(store);
+    repositories = Repositories(store, discovery);
+  }
+
+  final WorkspaceStore store;
+  late final Accounts accounts;
+  late final Repositories repositories;
+  final CloneRepository? clone;
+  final ChooseDirectory? chooseDirectory;
+  final SynchronizeOperations? synchronize;
+  final BranchOperations? branches;
+
+  Future<void> initialize() async {
+    await store.load();
+    await repositories.refresh();
+  }
+
+  void dispose() {
+    repositories.dispose();
+    store.dispose();
+  }
+}

@@ -1,0 +1,66 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../routes/app_routes.dart';
+import '../shared/themes/workspace_theme.dart';
+import 'workspace_app.dart';
+import 'workspace_dependencies.dart';
+
+class WorkspaceAppState extends State<WorkspaceApp> {
+  late final _dependencies = WorkspaceDependencies(
+    storage: widget.storage,
+    discovery: widget.discovery,
+    clone: widget.clone,
+    chooseDirectory: widget.chooseDirectory,
+    synchronize: widget.synchronize,
+    branches: widget.branches,
+  );
+  late final _load = _dependencies.initialize();
+  WorkspaceNavigation? _activeNavigation;
+  WorkspaceNavigation get _navigation =>
+      _activeNavigation ??= WorkspaceNavigation(_dependencies);
+
+  @override
+  void dispose() {
+    _activeNavigation?.router.dispose();
+    _dependencies.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _load,
+    builder: (context, loading) {
+      if (loading.hasError) {
+        return const MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: Text(
+                'Could not load workspace data. Check the app data folder and restart.',
+              ),
+            ),
+          ),
+        );
+      }
+      if (loading.connectionState != ConnectionState.done) {
+        return const MaterialApp(
+          home: Scaffold(body: Center(child: CircularProgressIndicator())),
+        );
+      }
+      return ListenableBuilder(
+        listenable: _dependencies.store,
+        builder: (_, _) => _buildApp(),
+      );
+    },
+  );
+
+  Widget _buildApp() => MaterialApp.router(
+    title: 'Git Workspace',
+    debugShowCheckedModeBanner: false,
+    theme: workspaceTheme(Brightness.light),
+    darkTheme: workspaceTheme(Brightness.dark),
+    themeMode: ThemeMode.values.byName(
+      _dependencies.store.get<String>('theme') ?? 'system',
+    ),
+    routerConfig: _navigation.router.config,
+  );
+}
