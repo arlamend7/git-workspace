@@ -63,7 +63,7 @@ class _CloneDialogState extends State<CloneDialog> {
     return PopScope(
       canPop: !_busy,
       child: AlertDialog(
-        title: const Text('Clone repository'),
+        title: const Text('Clone from URL'),
         content: SizedBox(
           width: layout.formWidth,
           child: SingleChildScrollView(
@@ -76,18 +76,31 @@ class _CloneDialogState extends State<CloneDialog> {
                 children: [
                   TextFormField(
                     controller: _url,
+                    style: workspaceMono,
                     autofocus: true,
                     enabled: !_busy,
                     decoration: const InputDecoration(
                       labelText: 'Repository URL',
+                      hintText: 'https://github.com/owner/repository.git',
                     ),
                     onChanged: (_) => setState(() {}),
                     validator: (value) => name == null
                         ? 'Enter a valid HTTPS or SSH Git URL.'
                         : null,
                   ),
+                  InputDecorator(
+                    decoration: const InputDecoration(labelText: 'Credential'),
+                    child: Text(
+                      name != null &&
+                              Uri.tryParse(_url.text.trim())?.scheme != 'https'
+                          ? 'System SSH configuration'
+                          : 'System Git configuration',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
                   TextFormField(
                     controller: _folder,
+                    style: workspaceMono,
                     enabled: !_busy,
                     decoration: InputDecoration(
                       labelText: 'Destination folder',
@@ -134,7 +147,7 @@ class _CloneDialogState extends State<CloneDialog> {
           ),
         ),
         actions: [
-          TextButton(
+          OutlinedButton(
             onPressed: _busy ? null : () => Navigator.pop(context),
             child: const Text('Cancel'),
           ),
