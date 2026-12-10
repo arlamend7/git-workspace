@@ -137,10 +137,14 @@ void main() {
       await tester.tap(_checkout('refs/remotes/origin/review'));
       await tester.pumpAndSettle();
       expect(
-        find.text('Commit or stash local changes before switching.'),
+        find.text(
+          'Commit or stash local changes before switching.',
+          findRichText: true,
+        ),
         findsOneWidget,
       );
-      await tester.tap(_checkout('refs/remotes/origin/review'));
+      expect(find.text('Checkout failed'), findsOneWidget);
+      await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
       expect(branches.attempted.last.fullName, 'refs/remotes/origin/review');
       await tester.enterText(search, '');

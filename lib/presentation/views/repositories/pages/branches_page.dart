@@ -6,18 +6,21 @@ import '../../../../domains/repositories/models/checkout.dart';
 import '../../../../domains/repositories/models/git_failure.dart';
 import '../../../../shared/themes/workspace_theme.dart';
 import '../modals/create_branch_dialog.dart';
+import '../modals/repository_action_error_dialog.dart';
 
 class BranchesPage extends StatefulWidget {
   const BranchesPage({
     required this.checkout,
     required this.operations,
     required this.onChanged,
+    this.onOpenTerminal,
     super.key,
   });
 
   final Checkout checkout;
   final BranchOperations operations;
   final Future<void> Function() onChanged;
+  final VoidCallback? onOpenTerminal;
 
   @override
   State<BranchesPage> createState() => _BranchesPageState();
@@ -53,6 +56,29 @@ class _BranchesPageState extends State<BranchesPage> {
     if (created == true && mounted) await _reload(repositoryChanged: true);
   }
 
+  Future<bool> _switchBranch(BranchRef branch) async {
+    do {
+      try {
+        await widget.operations.checkoutBranch(widget.checkout.path, branch);
+        return true;
+      } on GitFailure catch (error) {
+        if (!mounted) return false;
+        final retry = await showDialog<bool>(
+          context: context,
+          builder: (_) => RepositoryActionErrorDialog(
+            title: 'Checkout failed',
+            repositoryContext:
+                '${widget.checkout.name} · ${branch.remote == null ? branch.name : '${branch.remote}/${branch.name}'}',
+            failures: [error],
+            onOpenTerminal: widget.onOpenTerminal,
+          ),
+        );
+        if (retry != true) return false;
+      }
+    } while (mounted);
+    return false;
+  }
+
   Future<void> _reload({
     BranchRef? checkout,
     bool repositoryChanged = false,
@@ -63,9 +89,7 @@ class _BranchesPageState extends State<BranchesPage> {
       _error = null;
     });
     try {
-      if (checkout != null) {
-        await widget.operations.checkoutBranch(widget.checkout.path, checkout);
-      }
+      if (checkout != null && !await _switchBranch(checkout)) return;
       if (checkout != null || repositoryChanged) {
         if (!mounted) return;
         setState(() => _branches = []);
@@ -185,7 +209,7 @@ class _BranchesPageState extends State<BranchesPage> {
                         ),
                     ],
                   ),
-                  if (_busy)
+                  if (_busy && (ModalRoute.isCurrentOf(context) ?? true))
                     const LinearProgressIndicator(
                       semanticsLabel: 'Updating branches',
                     ),

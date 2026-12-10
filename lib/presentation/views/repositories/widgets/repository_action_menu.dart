@@ -24,20 +24,8 @@ enum RepositoryAction {
     _ => false,
   };
 
-  String? unavailableReason(Checkout checkout) => switch (this) {
-    synchronize ||
-    fetch when checkout.remotes.isEmpty => 'This repository has no remotes.',
-    pull when checkout.branch == null => 'Checkout a branch before pulling.',
-    pull when checkout.ahead == null || checkout.behind == null =>
-      'The current branch has no upstream.',
-    pull
-        when checkout.remotes.any(
-          (remote) =>
-              remote.name == checkout.upstreamRemote && remote.url.isEmpty,
-        ) =>
-      'Remove embedded credentials from the upstream remote URL.',
-    _ => null,
-  };
+  bool get isGitOperation =>
+      this == synchronize || this == fetch || this == pull;
 }
 
 String remoteCredentialLabel(
@@ -68,10 +56,12 @@ class RepositoryActionMenu extends StatelessWidget {
     required this.checkout,
     required this.actions,
     this.accounts,
+    this.gitBusy = false,
     super.key,
   });
 
   final Checkout checkout;
+  final bool gitBusy;
   final AccountRepository? accounts;
   final Map<RepositoryAction, ValueChanged<Checkout>> actions;
 
@@ -167,20 +157,15 @@ class RepositoryActionMenu extends StatelessWidget {
 
   Widget _actionButton(RepositoryAction action) {
     final callback = actions[action];
-    final reason =
-        action.unavailableReason(checkout) ??
-        (callback == null ? 'Unavailable in this workspace.' : null);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        TextButton.icon(
-          onPressed: reason == null ? () => callback!(checkout) : null,
-          icon: Icon(action.icon),
-          label: Text(action.label),
-        ),
-        if (reason != null) Text(reason),
-      ],
+    return TextButton.icon(
+      onPressed:
+          callback == null ||
+              gitBusy &&
+                  (action.isGitOperation || action == RepositoryAction.branches)
+          ? null
+          : () => callback(checkout),
+      icon: Icon(action.icon),
+      label: Text(action.label),
     );
   }
 }

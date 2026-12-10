@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/app/workspace_app.dart';
 import 'package:git_workspace/domains/repositories/contracts/repository_discovery.dart';
+import 'package:git_workspace/domains/repositories/contracts/repository_launcher.dart';
 import 'package:git_workspace/domains/repositories/contracts/synchronize_operations.dart';
 import 'package:git_workspace/domains/repositories/models/checkout.dart';
 import 'package:git_workspace/domains/repositories/models/discovery_result.dart';
@@ -62,100 +64,147 @@ class _Operations implements SynchronizeOperations {
   }
 }
 
-Future<void> _openMenu(
+Future<void> _openRepositories(
   WidgetTester tester,
   _Discovery discovery,
-  _Operations operations,
-) async {
+  _Operations operations, {
+  RepositoryLauncher? launch,
+}) async {
   await tester.pumpWidget(
-    WorkspaceApp(discovery: discovery, synchronize: operations),
+    WorkspaceApp(
+      discovery: discovery,
+      synchronize: operations,
+      launchRepository: launch,
+    ),
   );
   await tester.pumpAndSettle();
   await tester.tap(find.text('Repositories'));
   await tester.pumpAndSettle();
+}
+
+Future<void> _expand(WidgetTester tester) async {
   await tester.tap(find.byTooltip('Show actions for repo'));
   await tester.pumpAndSettle();
 }
 
-Finder _inDialog(String label) =>
-    find.descendant(of: find.byType(AlertDialog), matching: find.text(label));
-
 void main() {
-  testWidgets(
-    'menu fetch selects remotes and shows progress and partial failure',
-    (tester) async {
-      final discovery = _Discovery();
-      final operations = _Operations();
-      await _openMenu(tester, discovery, operations);
-      await tester.tap(find.text('Synchronize'));
-      await tester.pumpAndSettle();
-      await tester.tap(_inDialog('Cancel'));
-      await tester.pumpAndSettle();
-      expect(operations.selected, isNull);
-
-      await tester.tap(find.text('Fetch'));
-      await tester.pumpAndSettle();
-      final origin = _inDialog('origin');
-      expect(_inDialog('System SSH configuration'), findsOneWidget);
-      expect(
-        _inDialog('Remove embedded credentials from the remote URL.'),
-        findsOneWidget,
-      );
-      await tester.tap(origin);
-      await tester.pumpAndSettle();
-      await tester.tap(origin);
-      await tester.pumpAndSettle();
-      await tester.tap(_inDialog('Fetch'));
-      await tester.pump();
-      expect(operations.checkout, same(_checkout));
-      expect(operations.selected, {'origin', 'mirror'});
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
-      expect(
-        tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Fetch'))
-            .onPressed,
-        isNull,
-      );
-
-      operations.fetchResult.complete([
-        const RemoteOutcome('origin'),
-        const RemoteOutcome('mirror', error: 'Could not reach remote.'),
-      ]);
-      await tester.pumpAndSettle();
-      expect(_inDialog('Fetched 1 of 2 remotes.'), findsOneWidget);
-      expect(_inDialog('origin: Fetched'), findsOneWidget);
-      expect(_inDialog('mirror: Could not reach remote.'), findsOneWidget);
-      expect(discovery.calls, 2);
-      await tester.tap(_inDialog('Close'));
-      await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
-    },
-  );
-
-  testWidgets('menu pull opens with its upstream and supports retry', (
+  testWidgets('Fetch starts immediately and only reports failed remotes', (
     tester,
   ) async {
     final discovery = _Discovery();
     final operations = _Operations();
-    await _openMenu(tester, discovery, operations);
+    final launched = <(String, RepositoryTarget)>[];
+    String? clipboard;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboard = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await _openRepositories(
+      tester,
+      discovery,
+      operations,
+      launch: (path, target) async => launched.add((path, target)),
+    );
+    await _expand(tester);
+    await tester.tap(find.text('Fetch'));
+    await tester.pump();
+
+    expect(operations.checkout, same(_checkout));
+    expect(operations.selected, isNull);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(
+      tester
+          .widget<IconButton>(
+            find.ancestor(
+              of: find.byTooltip('Synchronize repo'),
+              matching: find.byType(IconButton),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    operations.fetchResult.complete([
+      const RemoteOutcome('origin'),
+      const RemoteOutcome(
+        'mirror',
+        error: 'Could not reach remote.',
+        failure: GitFailure(
+          'Could not reach remote.',
+          command: 'git fetch -- mirror',
+          output: 'fatal: Could not reach remote.',
+          exitCode: 128,
+        ),
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.text('Fetch failed'), findsOneWidget);
+    expect(
+      find.textContaining('fatal: Could not reach remote.', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.textContaining('origin: Fetched'), findsNothing);
+    final dialog = find.byType(AlertDialog);
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.text('Copy error')),
+    );
+    await tester.pumpAndSettle();
+    expect(clipboard, contains('git fetch -- mirror'));
+    expect(clipboard, contains('exit code 128'));
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.text('Open terminal')),
+    );
+    expect(launched, [(_checkout.path, RepositoryTarget.terminal)]);
+    await tester.tap(find.text('Dismiss'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(discovery.calls, 2);
+  });
+
+  testWidgets('Pull starts immediately and retry closes after success', (
+    tester,
+  ) async {
+    final discovery = _Discovery();
+    final operations = _Operations();
+    await _openRepositories(tester, discovery, operations);
+    await _expand(tester);
     await tester.tap(find.text('Pull'));
     await tester.pumpAndSettle();
-    expect(_inDialog('origin/main'), findsOneWidget);
-    expect(_inDialog('System SSH configuration'), findsOneWidget);
-    await tester.tap(_inDialog('Fetch only'));
+    expect(operations.pulls, 1);
+    expect(find.text('Pull failed'), findsOneWidget);
+    expect(find.text('repo · origin/main'), findsOneWidget);
+    expect(
+      find.text('The branch has diverged.', findRichText: true),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
-    expect(_inDialog('mirror'), findsOneWidget);
-    await tester.tap(_inDialog('Fast-forward pull'));
-    await tester.pumpAndSettle();
-
-    await tester.tap(_inDialog('Pull'));
-    await tester.pumpAndSettle();
-    expect(_inDialog('The branch has diverged.'), findsOneWidget);
-    await tester.tap(_inDialog('Pull'));
-    await tester.pumpAndSettle();
-    expect(_inDialog('Fast-forward pull complete.'), findsOneWidget);
     expect(operations.checkout, same(_checkout));
     expect(operations.pulls, 2);
-    expect(discovery.calls, 3);
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('Quick synchronize pulls directly from a collapsed card', (
+    tester,
+  ) async {
+    final operations = _Operations()..pulls = 1;
+    await _openRepositories(tester, _Discovery(), operations);
+    expect(find.text('Git operations'), findsNothing);
+    await tester.tap(find.byTooltip('Synchronize repo'));
+    await tester.pumpAndSettle();
+    expect(operations.pulls, 2);
+    expect(operations.checkout, same(_checkout));
+    expect(find.byType(AlertDialog), findsNothing);
   });
 }

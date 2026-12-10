@@ -53,10 +53,12 @@ void main() {
       await run(other, ['push', 'origin', 'main']);
       final checkout = (await const LocalDiscovery(git).inspect(local.path))!;
       final result = await sync.fetch(checkout);
-      expect(
-        result.singleWhere((item) => item.remote == 'bad').error,
-        isNotNull,
-      );
+      final failed = result.singleWhere((item) => item.remote == 'bad');
+      expect(failed.error, isNotNull);
+      expect(failed.failure?.command, 'git fetch -- bad');
+      expect(failed.failure?.exitCode, isNot(0));
+      expect(failed.failure?.output, contains('fatal:'));
+
       expect(
         result.singleWhere((item) => item.remote == 'origin').error,
         isNull,
@@ -74,8 +76,15 @@ void main() {
     () async {
       await commit(other, 'remote 2');
       await run(other, ['push', 'origin', 'main']);
+      await run(other, ['branch', 'unrelated']);
+      await run(other, ['push', 'origin', 'unrelated']);
+      await run(local, ['remote', 'add', 'offline', '${root.path}/missing']);
       final checkout = (await const LocalDiscovery(git).inspect(local.path))!;
       await sync.pull(checkout);
+      expect(
+        await run(local, ['branch', '-r']),
+        isNot(contains('origin/unrelated')),
+      );
       expect(
         (await run(local, ['rev-parse', 'HEAD'])).trim(),
         (await run(other, ['rev-parse', 'HEAD'])).trim(),

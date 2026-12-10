@@ -148,6 +148,11 @@ void main() {
         ),
       );
       expect(find.text('Associated credentials'), findsNothing);
+      await tester.tap(find.byTooltip('Synchronize alpha'));
+      await tester.pump();
+      expect(selected.last, (RepositoryAction.synchronize, alpha));
+      await tester.tap(find.byTooltip('Open folder for beta'));
+      expect(selected.last, (RepositoryAction.openFolder, beta));
       final more = find.byTooltip('Show actions for alpha');
       Focus.of(
         tester.element(
@@ -155,12 +160,20 @@ void main() {
         ),
       ).requestFocus();
       await tester.pump();
+      final alphaCard = find.byKey(const ValueKey('/demo/alpha'));
+      final collapsedHeight = tester.getSize(alphaCard).height;
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final expandingHeight = tester.getSize(alphaCard).height;
       await tester.pumpAndSettle();
+      expect(expandingHeight, greaterThan(collapsedHeight));
+      expect(expandingHeight, lessThan(tester.getSize(alphaCard).height));
       expect(find.text('System SSH configuration'), findsOneWidget);
       expect(find.text('origin'), findsOneWidget);
       for (final action in RepositoryAction.values) {
         await tester.tap(find.text(action.label));
+        await tester.pump();
         expect(selected.last, (action, alpha));
       }
 
@@ -169,8 +182,6 @@ void main() {
       expect(find.text('Associated credentials'), findsNothing);
       await tester.tap(find.byTooltip('Show actions for beta'));
       await tester.pumpAndSettle();
-      expect(find.text('Checkout a branch before pulling.'), findsOneWidget);
-      expect(find.text('This repository has no remotes.'), findsNWidgets(2));
       final branches = find.text('Branches');
       await tester.ensureVisible(branches);
       await tester.pumpAndSettle();

@@ -71,7 +71,8 @@ class LocalBranchOperations implements BranchOperations {
       await git.require(
         ['switch', '--no-guess', '--', branch.name],
         directory: path,
-        failure: 'Could not switch branches. Check local changes and other worktrees.',
+        failure: 'Could not switch branches.',
+        includeDiagnostics: true,
       );
       return;
     }
@@ -106,7 +107,8 @@ class LocalBranchOperations implements BranchOperations {
         '${branch.remote}/${branch.name}',
       ],
       directory: path,
-      failure: 'Could not create the local tracking branch. Check local changes and other worktrees.',
+      failure: 'Could not create the local tracking branch.',
+      includeDiagnostics: true,
     );
   }
 

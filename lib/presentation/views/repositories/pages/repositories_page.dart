@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domains/accounts/contracts/account_repository.dart';
@@ -29,7 +31,7 @@ class RepositoriesPage extends StatefulWidget {
   final VoidCallback? onAutoDiscover;
   final ValueChanged<CatalogRepository>? onLinkCatalog;
   final ValueChanged<String>? onCloneUrl;
-  final Map<RepositoryAction, ValueChanged<Checkout>> actions;
+  final Map<RepositoryAction, FutureOr<void> Function(Checkout)> actions;
 
   @override
   State<RepositoriesPage> createState() => _RepositoriesPageState();
@@ -40,6 +42,24 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
   var _query = '';
   String? _expandedPath;
 
+  final _running = <String, RepositoryAction>{};
+
+  Future<void> _runAction(RepositoryAction action, Checkout repo) async {
+    final callback = widget.actions[action];
+    if (callback == null) return;
+    if (!action.isGitOperation) {
+      await callback(repo);
+      return;
+    }
+    if (_running.containsKey(repo.path)) return;
+    setState(() => _running[repo.path] = action);
+    try {
+      await callback(repo);
+    } finally {
+      if (mounted) setState(() => _running.remove(repo.path));
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.repositories,
@@ -48,6 +68,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
       final theme = Theme.of(context);
       final colors = theme.colorScheme;
       final repositories = widget.repositories;
+      final visible = ModalRoute.isCurrentOf(context) ?? true;
       final checkouts = repositories.checkouts
           .where(
             (repo) =>
@@ -118,7 +139,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
             ],
           ),
           SizedBox(height: layout.md),
-          if (repositories.refreshing)
+          if (visible && repositories.refreshing)
             const LinearProgressIndicator(
               semanticsLabel: 'Refreshing repositories',
             ),
@@ -130,6 +151,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
           if (_filter != _Filter.clonable)
             for (final repo in checkouts)
               Card(
+                key: ValueKey(repo.path),
                 shape: _expandedPath == repo.path
                     ? layout.panelShape(BorderSide(color: colors.primary))
                     : null,
@@ -211,24 +233,26 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                               ],
                             ),
                           ),
-                          if (widget.actions[RepositoryAction.synchronize]
-                              case final synchronize?
-                              when _expandedPath == repo.path)
+                          if (widget.actions.containsKey(
+                            RepositoryAction.synchronize,
+                          ))
                             IconButton(
                               tooltip: 'Synchronize ${repo.name}',
-                              onPressed:
-                                  RepositoryAction.synchronize
-                                          .unavailableReason(repo) !=
-                                      null
+                              onPressed: _running.containsKey(repo.path)
                                   ? null
-                                  : () => synchronize(repo),
+                                  : () => _runAction(
+                                      RepositoryAction.synchronize,
+                                      repo,
+                                    ),
                               icon: const Icon(Icons.sync),
                             ),
-                          if (widget.actions[RepositoryAction.openFolder]
-                              case final open? when _expandedPath == repo.path)
+                          if (widget.actions.containsKey(
+                            RepositoryAction.openFolder,
+                          ))
                             IconButton(
                               tooltip: 'Open folder for ${repo.name}',
-                              onPressed: () => open(repo),
+                              onPressed: () =>
+                                  _runAction(RepositoryAction.openFolder, repo),
                               icon: const Icon(Icons.folder_open),
                             ),
                           IconButton(
@@ -250,12 +274,46 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                         ],
                       ),
                     ),
-                    if (_expandedPath == repo.path)
-                      RepositoryActionMenu(
-                        checkout: repo,
-                        actions: widget.actions,
-                        accounts: widget.accounts,
+                    if (_running[repo.path] case final running? when visible)
+                      LinearProgressIndicator(
+                        minHeight: 2,
+                        semanticsLabel: '${running.label} in progress',
                       ),
+                    AnimatedSwitcher(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 240),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInOutCubic,
+                      transitionBuilder: (child, animation) => SizeTransition(
+                        sizeFactor: animation,
+                        alignment: Alignment.topCenter,
+                        child: FadeTransition(opacity: animation, child: child),
+                      ),
+                      layoutBuilder: (current, previous) => Stack(
+                        alignment: Alignment.topCenter,
+                        children: [
+                          for (final child in previous)
+                            ExcludeSemantics(
+                              child: ExcludeFocus(
+                                child: IgnorePointer(child: child),
+                              ),
+                            ),
+                          ?current,
+                        ],
+                      ),
+                      child: _expandedPath == repo.path
+                          ? RepositoryActionMenu(
+                              checkout: repo,
+                              actions: {
+                                for (final action in widget.actions.keys)
+                                  action: (repo) => _runAction(action, repo),
+                              },
+                              accounts: widget.accounts,
+                              gitBusy: _running.containsKey(repo.path),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
                   ],
                 ),
               ),

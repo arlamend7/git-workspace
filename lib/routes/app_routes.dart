@@ -21,7 +21,7 @@ import '../presentation/views/repositories/modals/auto_discover_dialog.dart';
 import '../presentation/views/repositories/pages/branches_page.dart';
 import '../presentation/views/repositories/modals/clone_dialog.dart';
 import '../presentation/views/repositories/modals/link_repository_dialog.dart';
-import '../presentation/views/repositories/modals/synchronize_dialog.dart';
+import '../presentation/views/repositories/modals/repository_action_error_dialog.dart';
 import '../presentation/views/repositories/pages/repositories_page.dart';
 import '../presentation/views/repositories/widgets/repository_action_menu.dart';
 import 'workspace_tab.dart';
@@ -235,15 +235,16 @@ class WorkspaceNavigation {
           (RepositoryAction.openTerminal, RepositoryTarget.terminal),
           (RepositoryAction.openEditor, RepositoryTarget.editor),
         ])
-          action: (repo) => _launch(context, repo, target),
+          action: (repo) => _launch(context, repo, action, target),
       if (dependencies.branches != null)
         RepositoryAction.branches: (repo) => _openBranches(context, repo),
-      if (dependencies.synchronize != null) ...{
-        RepositoryAction.synchronize: (repo) => _openSynchronize(context, repo),
-        RepositoryAction.fetch: (repo) => _openSynchronize(context, repo),
-        RepositoryAction.pull: (repo) =>
-            _openSynchronize(context, repo, mode: SyncMode.pull),
-      },
+      if (dependencies.synchronize != null)
+        for (final action in [
+          RepositoryAction.synchronize,
+          RepositoryAction.fetch,
+          RepositoryAction.pull,
+        ])
+          action: (repo) => _runGitOperation(context, repo, action),
     },
   );
 
@@ -267,17 +268,53 @@ class WorkspaceNavigation {
   Future<void> _launch(
     BuildContext context,
     Checkout checkout,
+    RepositoryAction action,
     RepositoryTarget target,
   ) async {
-    try {
-      await dependencies.launchRepository!(checkout.path, target);
-    } on GitFailure catch (error) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error.message)));
+    do {
+      try {
+        await dependencies.launchRepository!(checkout.path, target);
+        return;
+      } on GitFailure catch (error) {
+        if (!context.mounted ||
+            !await _showActionError(context, checkout, action, [error])) {
+          return;
+        }
       }
-    }
+    } while (context.mounted);
   }
+
+  VoidCallback? _openRepositoryTerminal(
+    BuildContext context,
+    Checkout checkout,
+  ) => dependencies.launchRepository == null
+      ? null
+      : () => _launch(
+          context,
+          checkout,
+          RepositoryAction.openTerminal,
+          RepositoryTarget.terminal,
+        );
+
+  Future<bool> _showActionError(
+    BuildContext context,
+    Checkout checkout,
+    RepositoryAction action,
+    List<GitFailure> failures, {
+    String? detail,
+  }) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (_) => RepositoryActionErrorDialog(
+          title: '${action.label} failed',
+          repositoryContext: [checkout.name, ?detail].join(' · '),
+          failures: failures,
+          onOpenTerminal: action == RepositoryAction.openTerminal
+              ? null
+              : _openRepositoryTerminal(context, checkout),
+        ),
+      ) ==
+      true;
 
   Future<void> _openClone(
     BuildContext context,
@@ -314,26 +351,61 @@ class WorkspaceNavigation {
             folder ?? dependencies.store.get<String>('cloneDestination'),
       );
 
-  void _openSynchronize(
+  Future<void> _runGitOperation(
     BuildContext context,
-    Checkout checkout, {
-    SyncMode mode = SyncMode.fetch,
-  }) {
-    final operations = dependencies.synchronize;
-    if (operations == null) return;
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => SynchronizeDialog(
-        checkout: checkout,
-        operations: operations,
-        accounts: dependencies.hostedAccountAccess == null
-            ? null
-            : dependencies.accounts,
-        onCompleted: dependencies.repositories.refreshAfterGitOperation,
-        initialMode: mode,
-      ),
-    );
+    Checkout checkout,
+    RepositoryAction action,
+  ) async {
+    final operations = dependencies.synchronize!;
+    final fetching = action == RepositoryAction.fetch;
+    try {
+      do {
+        final failures = <GitFailure>[];
+        String? detail;
+        try {
+          if (fetching) {
+            final outcomes = await operations.fetch(checkout);
+            if (outcomes.isEmpty) {
+              failures.add(const GitFailure('This repository has no remotes.'));
+            }
+            for (final outcome in outcomes) {
+              if (outcome.error case final message?) {
+                final failure = outcome.failure;
+                failures.add(
+                  GitFailure(
+                    '${outcome.remote}: $message',
+                    command: failure?.command,
+                    output: failure?.output,
+                    exitCode: failure?.exitCode,
+                  ),
+                );
+                detail = failures.length == 1 ? outcome.remote : null;
+              }
+            }
+          } else {
+            // Git pull fetches the current branch's upstream and fast-forwards it.
+            await operations.pull(checkout);
+          }
+        } on GitFailure catch (error) {
+          failures.add(error);
+        } catch (_) {
+          failures.add(
+            const GitFailure('Could not complete the Git operation.'),
+          );
+        }
+        if (failures.isEmpty || !context.mounted) return;
+        final retry = await _showActionError(
+          context,
+          checkout,
+          action,
+          failures,
+          detail: fetching ? detail : checkout.upstream ?? checkout.branch,
+        );
+        if (!retry) return;
+      } while (context.mounted);
+    } finally {
+      await dependencies.repositories.refreshAfterGitOperation();
+    }
   }
 
   void _openBranches(BuildContext context, Checkout checkout) {
@@ -345,6 +417,7 @@ class WorkspaceNavigation {
           checkout: checkout,
           operations: operations,
           onChanged: dependencies.repositories.refreshAfterGitOperation,
+          onOpenTerminal: _openRepositoryTerminal(context, checkout),
         ),
       ),
     );

@@ -170,6 +170,12 @@ class GitCli {
         environment: {
           if (!Platform.isWindows) 'PATH': _path,
           'GIT_TERMINAL_PROMPT': '0',
+          'GIT_TRACE': '0',
+          'GIT_TRACE_PACKET': '0',
+          'GIT_TRACE_CURL': '0',
+          'GIT_CURL_VERBOSE': '0',
+          'GCM_TRACE': '0',
+          'GCM_TRACE_SECRETS': '0',
           'GCM_INTERACTIVE': 'Never',
           'LC_ALL': 'C',
         },
@@ -301,9 +307,44 @@ class GitCli {
     List<String> args, {
     String? directory,
     required String failure,
+    bool includeDiagnostics = false,
   }) async {
     final result = await run(args, directory: directory);
-    if (result.exitCode != 0) throw GitFailure(failure);
+    if (result.exitCode != 0) {
+      if (!includeDiagnostics) throw GitFailure(failure);
+      // Omit per-command Git configuration, including credential helper options.
+      var firstArgument = 0;
+      while (firstArgument + 1 < args.length && args[firstArgument] == '-c') {
+        firstArgument += 2;
+      }
+      final output = [
+        (result.stdout as String).trim(),
+        (result.stderr as String).trim(),
+      ].where((line) => line.isNotEmpty).join('\n');
+      throw GitFailure(
+        failure,
+        command: _redactSecrets('git ${args.skip(firstArgument).join(' ')}'),
+        output: _redactSecrets(output),
+        exitCode: result.exitCode,
+      );
+    }
     return result.stdout as String;
   }
+
+  static String _redactSecrets(String text) => text
+      .replaceAllMapped(
+        RegExp(r'(https?://)[^\s/]+@', caseSensitive: false),
+        (match) => '${match[1]}[redacted]@',
+      )
+      .replaceAllMapped(
+        RegExp(r'(https?://[^\s?]+)\?[^\s]+', caseSensitive: false),
+        (match) => '${match[1]}?[redacted]',
+      )
+      .replaceAllMapped(
+        RegExp(
+          r'((?:proxy-)?authorization|cookie|set-cookie)(?::|=)[^\r\n]*',
+          caseSensitive: false,
+        ),
+        (match) => '${match[1]}: [redacted]',
+      );
 }
