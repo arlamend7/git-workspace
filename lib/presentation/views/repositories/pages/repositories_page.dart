@@ -33,7 +33,8 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
     listenable: widget.repositories,
     builder: (context, _) {
       final layout = WorkspaceLayout.of(context);
-      final colors = Theme.of(context).colorScheme;
+      final theme = Theme.of(context);
+      final colors = theme.colorScheme;
       final repositories = widget.repositories;
       final checkouts = repositories.checkouts
           .where(
@@ -113,9 +114,33 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                     ListTile(
                       leading: const WorkspaceItemIcon(Icons.folder_outlined),
                       title: Text(repo.name),
-                      subtitle: Text(
-                        '${repo.path}\n${repo.branch ?? 'Detached HEAD'} · ${repo.changedFiles} changed'
-                        '${repo.ahead == null ? ' · No upstream' : ' · ↑${repo.ahead} ↓${repo.behind}'}',
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(repo.path, style: workspaceMono),
+                          Wrap(
+                            spacing: layout.sm,
+                            children: [
+                              Text(
+                                repo.branch ?? 'Detached HEAD',
+                                style: workspaceMono,
+                              ),
+                              if (repo.changedFiles > 0)
+                                Text(
+                                  '${repo.changedFiles} ${repo.changedFiles == 1 ? 'change' : 'changes'}',
+                                  style: TextStyle(color: colors.tertiary),
+                                ),
+                              if ((repo.ahead ?? 0) > 0)
+                                Text('${repo.ahead} outgoing'),
+                              if ((repo.behind ?? 0) > 0)
+                                Text(
+                                  '${repo.behind} incoming',
+                                  style: TextStyle(color: colors.primary),
+                                ),
+                              if (repo.ahead == null) const Text('No upstream'),
+                            ],
+                          ),
+                        ],
                       ),
                       isThreeLine: true,
                       trailing: IconButton(
@@ -123,7 +148,11 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                             ? 'Hide actions for ${repo.name}'
                             : 'Show actions for ${repo.name}',
                         isSelected: _expandedPath == repo.path,
-                        icon: const Icon(Icons.more_vert),
+                        icon: Icon(
+                          theme.platform == TargetPlatform.macOS
+                              ? Icons.more_horiz
+                              : Icons.more_vert,
+                        ),
                         onPressed: () => setState(() {
                           _expandedPath = _expandedPath == repo.path
                               ? null

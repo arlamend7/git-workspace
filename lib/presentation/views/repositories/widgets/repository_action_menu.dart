@@ -61,6 +61,11 @@ class RepositoryActionMenu extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Divider(),
+          Text(
+            'Git operations',
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+          SizedBox(height: layout.xs),
           Wrap(
             spacing: layout.sm,
             runSpacing: layout.xs,
