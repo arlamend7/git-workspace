@@ -29,6 +29,16 @@ class AppDelegate: FlutterAppDelegate {
                           keyEquivalent: "")
     open.target = self
     menu.addItem(open)
+    let refresh = NSMenuItem(title: "Refresh repositories",
+                             action: #selector(refreshRepositories),
+                             keyEquivalent: "")
+    refresh.target = self
+    menu.addItem(refresh)
+    let settings = NSMenuItem(title: "Settings",
+                              action: #selector(openSettings),
+                              keyEquivalent: "")
+    settings.target = self
+    menu.addItem(settings)
     menu.addItem(.separator())
     let quit = NSMenuItem(title: "Quit Git Workspace",
                           action: #selector(NSApplication.terminate(_:)),
@@ -37,6 +47,24 @@ class AppDelegate: FlutterAppDelegate {
     menu.addItem(quit)
     item.menu = menu
     statusItem = item
+  }
+
+  private func sendCommand(_ command: String) {
+    guard let controller = mainFlutterWindow?.contentViewController as? FlutterViewController else {
+      return
+    }
+    FlutterMethodChannel(name: "net.devcom.gitWorkspace/desktop",
+                         binaryMessenger: controller.engine.binaryMessenger)
+      .invokeMethod(command, arguments: nil)
+  }
+
+  @objc private func refreshRepositories() {
+    sendCommand("refresh")
+  }
+
+  @objc private func openSettings() {
+    openWorkspace()
+    sendCommand("settings")
   }
 
   @objc private func openWorkspace() {

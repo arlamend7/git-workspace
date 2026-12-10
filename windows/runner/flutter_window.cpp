@@ -1,8 +1,21 @@
 #include "flutter_window.h"
 
+#include <shellapi.h>
+
+#include <cwchar>
 #include <optional>
 
+#include <flutter/standard_method_codec.h>
+
+#include "resource.h"
+
 #include "flutter/generated_plugin_registrant.h"
+
+namespace {
+constexpr UINT kTrayMessage = WM_APP + 11;
+constexpr UINT kTrayId = 1;
+enum TrayCommand { kOpen = 1, kRefresh, kSettings, kQuit };
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -25,6 +38,12 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  desktop_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(),
+      "net.devcom.gitWorkspace/desktop",
+      &flutter::StandardMethodCodec::GetInstance());
+  taskbar_created_ = RegisterWindowMessageW(L"TaskbarCreated");
+  AddTrayIcon(GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -40,6 +59,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  RemoveTrayIcon();
+  desktop_channel_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -47,10 +68,91 @@ void FlutterWindow::OnDestroy() {
   Win32Window::OnDestroy();
 }
 
+void FlutterWindow::AddTrayIcon(HWND window) {
+  NOTIFYICONDATAW icon{};
+  icon.cbSize = sizeof(icon);
+  icon.hWnd = window;
+  tray_window_ = window;
+  icon.uID = kTrayId;
+  icon.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+  icon.uCallbackMessage = kTrayMessage;
+  icon.hIcon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON));
+  wcscpy_s(icon.szTip, _countof(icon.szTip), L"Git Workspace");
+  tray_active_ = Shell_NotifyIconW(NIM_ADD, &icon) == TRUE;
+}
+
+void FlutterWindow::RemoveTrayIcon() {
+  if (!tray_active_) return;
+  NOTIFYICONDATAW icon{};
+  icon.cbSize = sizeof(icon);
+  icon.hWnd = tray_window_;
+  icon.uID = kTrayId;
+  Shell_NotifyIconW(NIM_DELETE, &icon);
+  tray_active_ = false;
+}
+
+void FlutterWindow::RestoreWindow(HWND window) {
+  ShowWindow(window, SW_RESTORE);
+  SetForegroundWindow(window);
+}
+
+void FlutterWindow::ShowTrayMenu(HWND window) {
+  HMENU menu = CreatePopupMenu();
+  if (!menu) return;
+  AppendMenuW(menu, MF_STRING, kOpen, L"Open Git Workspace");
+  AppendMenuW(menu, MF_STRING, kRefresh, L"Refresh repositories");
+  AppendMenuW(menu, MF_STRING, kSettings, L"Settings");
+  AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(menu, MF_STRING, kQuit, L"Quit Git Workspace");
+  POINT point{};
+  GetCursorPos(&point);
+  SetForegroundWindow(window);
+  const auto command = TrackPopupMenu(
+      menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
+      point.x, point.y, 0, window, nullptr);
+  DestroyMenu(menu);
+  PostMessageW(window, WM_NULL, 0, 0);
+  switch (command) {
+    case kOpen:
+      RestoreWindow(window);
+      break;
+    case kSettings:
+      RestoreWindow(window);
+      if (desktop_channel_) desktop_channel_->InvokeMethod("settings", nullptr);
+      break;
+    case kRefresh:
+      if (desktop_channel_) desktop_channel_->InvokeMethod("refresh", nullptr);
+      break;
+    case kQuit:
+      RemoveTrayIcon();
+      PostMessageW(window, WM_CLOSE, 0, 0);
+      break;
+  }
+}
+
 LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (taskbar_created_ && message == taskbar_created_) {
+    AddTrayIcon(hwnd);
+    if (!tray_active_ && !IsWindowVisible(hwnd)) RestoreWindow(hwnd);
+    return 0;
+  }
+  if (message == kReopenMessage) {
+    RestoreWindow(hwnd);
+    return 0;
+  }
+  if (message == kTrayMessage) {
+    if (lparam == WM_LBUTTONUP) RestoreWindow(hwnd);
+    if (lparam == WM_RBUTTONUP) ShowTrayMenu(hwnd);
+    return 0;
+  }
+  if (message == WM_CLOSE && tray_active_) {
+    ShowWindow(hwnd, SW_HIDE);
+    return 0;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

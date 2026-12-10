@@ -23,6 +23,7 @@ WorkspaceApp buildDesktopApp() {
   );
   return WorkspaceApp(
     store: store,
+    nativeDesktopCommands: true,
     hostedAccountAccess: const GitHubAccountAccess(git),
     readGlobalGitIdentity: git.readGlobalIdentity,
     chooseDirectory: getDirectoryPath,

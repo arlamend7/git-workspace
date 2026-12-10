@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../routes/app_routes.dart';
+import '../routes/workspace_tab.dart';
 import '../shared/themes/workspace_theme.dart';
 import 'workspace_app.dart';
 import 'workspace_dependencies.dart';
@@ -30,8 +32,30 @@ class WorkspaceAppState extends State<WorkspaceApp> {
   WorkspaceNavigation get _navigation =>
       _activeNavigation ??= WorkspaceNavigation(_dependencies);
 
+  static const _desktop = MethodChannel('net.devcom.gitWorkspace/desktop');
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.nativeDesktopCommands) {
+      _desktop.setMethodCallHandler((command) async {
+        await _load;
+        if (!mounted) return;
+        switch (command.method) {
+          case 'settings':
+            _navigation.router.go(WorkspaceTab.settings.path);
+          case 'refresh':
+            await _dependencies.repositories.refresh();
+          default:
+            throw MissingPluginException();
+        }
+      });
+    }
+  }
+
   @override
   void dispose() {
+    if (widget.nativeDesktopCommands) _desktop.setMethodCallHandler(null);
     _activeNavigation?.router.dispose();
     _dependencies.dispose();
     super.dispose();

@@ -30,6 +30,7 @@ class WorkspaceApp extends StatefulWidget {
     this.branches,
     this.discovery = const MemoryDiscovery(),
     this.demo = false,
+    this.nativeDesktopCommands = false,
     super.key,
   });
 
@@ -47,6 +48,7 @@ class WorkspaceApp extends StatefulWidget {
   final BranchOperations? branches;
   final RepositoryDiscovery discovery;
   final bool demo;
+  final bool nativeDesktopCommands;
 
   @override
   State<WorkspaceApp> createState() => WorkspaceAppState();

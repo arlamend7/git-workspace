@@ -2,7 +2,9 @@
 #define RUNNER_FLUTTER_WINDOW_H_
 
 #include <flutter/dart_project.h>
+#include <flutter/encodable_value.h>
 #include <flutter/flutter_view_controller.h>
+#include <flutter/method_channel.h>
 
 #include <memory>
 
@@ -15,6 +17,8 @@ class FlutterWindow : public Win32Window {
   explicit FlutterWindow(const flutter::DartProject& project);
   virtual ~FlutterWindow();
 
+  static constexpr UINT kReopenMessage = WM_APP + 10;
+
  protected:
   // Win32Window:
   bool OnCreate() override;
@@ -23,6 +27,16 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  void AddTrayIcon(HWND window);
+  void RemoveTrayIcon();
+  void ShowTrayMenu(HWND window);
+  void RestoreWindow(HWND window);
+
+  bool tray_active_ = false;
+  HWND tray_window_ = nullptr;
+  UINT taskbar_created_ = 0;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> desktop_channel_;
+
   // The project to run.
   flutter::DartProject project_;
 
