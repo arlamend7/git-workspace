@@ -106,7 +106,7 @@ class _BranchesDialogState extends State<BranchesDialog> {
     return PopScope(
       canPop: !_busy,
       child: AlertDialog(
-        title: Text('Branches · ${widget.checkout.name}'),
+        title: const Text('Branches'),
         scrollable: true,
         content: SizedBox(
           width: layout.formWidth,
@@ -114,6 +114,25 @@ class _BranchesDialogState extends State<BranchesDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Row(
+                spacing: layout.sm,
+                children: [
+                  const Icon(Icons.folder_outlined, size: 18),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.checkout.name,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        Text(widget.checkout.path, style: workspaceMono),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: layout.sm),
               TextField(
                 decoration: const InputDecoration(
                   labelText: 'Filter branches',
@@ -156,7 +175,13 @@ class _BranchesDialogState extends State<BranchesDialog> {
                       return ListTile(
                         key: ValueKey(branch.fullName),
                         contentPadding: EdgeInsets.zero,
-                        title: Text(branch.name),
+                        leading: Icon(
+                          branch.remote == null
+                              ? Icons.alt_route
+                              : Icons.cloud_outlined,
+                          size: 18,
+                        ),
+                        title: Text(branch.name, style: workspaceMono),
                         subtitle: Text(
                           branch.remote == null
                               ? 'Local'
@@ -164,7 +189,7 @@ class _BranchesDialogState extends State<BranchesDialog> {
                         ),
                         trailing: branch.isCurrent
                             ? const Text('Current')
-                            : TextButton(
+                            : OutlinedButton(
                                 onPressed: _busy
                                     ? null
                                     : () => _reload(checkout: branch),
