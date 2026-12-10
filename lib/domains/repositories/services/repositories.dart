@@ -1,69 +1,9 @@
 import 'package:flutter/foundation.dart';
 
-import '../../domains/storage/services/workspace_store.dart';
-
-class GitRemote {
-  const GitRemote(this.name, this.url);
-  final String name;
-  final String url;
-}
-
-class Checkout {
-  const Checkout({
-    required this.path,
-    required this.name,
-    required this.branch,
-    required this.changedFiles,
-    this.ahead,
-    this.behind,
-    this.upstream,
-    this.upstreamRemote,
-    this.remotes = const [],
-  });
-
-  final String path;
-  final String name;
-  final String? branch;
-  final int changedFiles;
-  final int? ahead;
-  final int? behind;
-  final String? upstream;
-  final String? upstreamRemote;
-  final List<GitRemote> remotes;
-}
-
-class CatalogRepository {
-  const CatalogRepository(this.name, this.url, this.accountIds);
-  final String name;
-  final String url;
-  final List<String> accountIds;
-}
-
-class DiscoveryResult {
-  const DiscoveryResult(this.checkouts, {this.warnings = const []});
-  final List<Checkout> checkouts;
-  final List<String> warnings;
-}
-
-abstract interface class RepositoryDiscovery {
-  Future<DiscoveryResult> discover(
-    List<String> roots, {
-    required bool recursive,
-    required List<String> excludes,
-  });
-}
-
-class MemoryDiscovery implements RepositoryDiscovery {
-  const MemoryDiscovery([this.examples = const []]);
-  final List<Checkout> examples;
-
-  @override
-  Future<DiscoveryResult> discover(
-    List<String> roots, {
-    required bool recursive,
-    required List<String> excludes,
-  }) async => DiscoveryResult(examples);
-}
+import '../../storage/services/workspace_store.dart';
+import '../contracts/repository_discovery.dart';
+import '../models/catalog_repository.dart';
+import '../models/checkout.dart';
 
 class Repositories extends ChangeNotifier {
   Repositories(this.store, this.discovery);

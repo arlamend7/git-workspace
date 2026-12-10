@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'repositories.dart';
+import '../../domains/repositories/models/checkout.dart';
+import '../../domains/repositories/models/git_remote.dart';
 
 enum RepositoryAction {
   synchronize('Synchronize', Icons.sync),

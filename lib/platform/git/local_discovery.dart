@@ -1,7 +1,10 @@
 import 'dart:collection';
 import 'dart:io';
 
-import '../../features/repositories/repositories.dart';
+import '../../domains/repositories/contracts/repository_discovery.dart';
+import '../../domains/repositories/models/checkout.dart';
+import '../../domains/repositories/models/discovery_result.dart';
+import '../../domains/repositories/models/git_remote.dart';
 import 'git_cli.dart';
 
 class LocalDiscovery implements RepositoryDiscovery {

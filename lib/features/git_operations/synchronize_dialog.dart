@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../repositories/repositories.dart';
+import '../../domains/repositories/models/checkout.dart';
+import '../../domains/repositories/models/git_remote.dart';
 import '../repositories/repository_action_menu.dart';
 import 'git_failure.dart';
 import 'synchronize.dart';

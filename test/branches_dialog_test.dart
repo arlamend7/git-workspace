@@ -2,7 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/app/workspace_app.dart';
 import 'package:git_workspace/features/git_operations/branches.dart';
 import 'package:git_workspace/features/git_operations/git_failure.dart';
-import 'package:git_workspace/features/repositories/repositories.dart';
+import 'package:git_workspace/data/repositories/memory_discovery.dart';
+import 'package:git_workspace/domains/repositories/models/checkout.dart';
+import 'package:git_workspace/domains/repositories/services/repositories.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _Branches implements BranchOperations {

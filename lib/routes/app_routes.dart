@@ -7,7 +7,7 @@ import '../features/git_operations/branches_dialog.dart';
 import '../features/git_operations/synchronize_dialog.dart';
 import '../features/repositories/clone.dart';
 import '../features/repositories/clone_dialog.dart';
-import '../features/repositories/repositories.dart';
+import '../domains/repositories/models/checkout.dart';
 import '../features/repositories/repositories_page.dart';
 import '../features/repositories/repository_action_menu.dart';
 import '../features/settings/settings_page.dart';

@@ -1,4 +1,4 @@
-import '../repositories/repositories.dart';
+import '../../domains/repositories/models/checkout.dart';
 
 class RemoteOutcome {
   const RemoteOutcome(this.remote, {this.error});

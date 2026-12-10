@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import '../../features/repositories/clone.dart';
-import '../../features/repositories/repositories.dart';
+import '../../domains/repositories/models/checkout.dart';
 import 'git_cli.dart';
 import 'local_discovery.dart';
 

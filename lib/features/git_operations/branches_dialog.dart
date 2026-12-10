@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../repositories/repositories.dart';
+import '../../domains/repositories/models/checkout.dart';
 import 'branches.dart';
 import 'create_branch_dialog.dart';
 import 'git_failure.dart';

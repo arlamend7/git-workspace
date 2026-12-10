@@ -1,5 +1,5 @@
 import '../../features/git_operations/synchronize.dart';
-import '../../features/repositories/repositories.dart';
+import '../../domains/repositories/models/checkout.dart';
 import 'git_cli.dart';
 import 'local_discovery.dart';
 

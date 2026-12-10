@@ -1,4 +1,4 @@
-import 'repositories.dart';
+import '../../domains/repositories/models/checkout.dart';
 
 class CloneRequest {
   const CloneRequest({

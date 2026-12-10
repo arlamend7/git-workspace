@@ -5,7 +5,8 @@ import '../domains/storage/contracts/workspace_storage.dart';
 import '../features/git_operations/branches.dart';
 import '../features/git_operations/synchronize.dart';
 import '../features/repositories/clone.dart';
-import '../features/repositories/repositories.dart';
+import '../domains/repositories/contracts/repository_discovery.dart';
+import '../domains/repositories/services/repositories.dart';
 import '../features/settings/folders_section.dart';
 import '../domains/storage/services/workspace_store.dart';
 
