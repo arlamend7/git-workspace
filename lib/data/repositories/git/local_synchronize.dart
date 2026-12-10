@@ -6,8 +6,9 @@ import '../../git/git_cli.dart';
 import 'local_discovery.dart';
 
 class LocalSynchronize implements SynchronizeOperations {
-  const LocalSynchronize(this.git);
+  const LocalSynchronize(this.git, {this.credentialArguments});
   final GitCli git;
+  final List<String> Function(String url)? credentialArguments;
 
   @override
   Future<List<RemoteOutcome>> fetch(Checkout checkout, {Set<String>? only}) =>
@@ -31,7 +32,12 @@ class LocalSynchronize implements SynchronizeOperations {
           }
           try {
             await git.require(
-              ['fetch', '--', remote.name],
+              [
+                ...?credentialArguments?.call(remote.url),
+                'fetch',
+                '--',
+                remote.name,
+              ],
               directory: checkout.path,
               failure: 'Fetch failed. Verify network access, the remote URL, and Git credentials.',
             );
@@ -69,8 +75,17 @@ class LocalSynchronize implements SynchronizeOperations {
             'Remove embedded credentials from the upstream remote URL before pulling.',
           );
         }
+        final remoteUrl = current.remotes
+            .where((candidate) => candidate.name == remote.trim())
+            .firstOrNull
+            ?.url;
         await git.require(
-          ['pull', '--ff-only', '--no-rebase'],
+          [
+            if (remoteUrl != null) ...?credentialArguments?.call(remoteUrl),
+            'pull',
+            '--ff-only',
+            '--no-rebase',
+          ],
           directory: checkout.path,
           failure: 'Fast-forward pull failed. Check for divergence, local changes, or an offline upstream.',
         );

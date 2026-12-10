@@ -9,12 +9,14 @@ import '../domains/repositories/contracts/repository_discovery.dart';
 import '../domains/repositories/contracts/repository_launcher.dart';
 import '../domains/repositories/contracts/synchronize_operations.dart';
 import '../domains/storage/contracts/workspace_storage.dart';
+import '../domains/storage/services/workspace_store.dart';
 import '../features/settings/folders_section.dart';
 import 'workspace_app_state.dart';
 
 class WorkspaceApp extends StatefulWidget {
   const WorkspaceApp({
     this.storage,
+    this.store,
     this.readGlobalGitIdentity,
     this.hostedAccountAccess,
     this.clone,
@@ -28,6 +30,7 @@ class WorkspaceApp extends StatefulWidget {
   });
 
   final WorkspaceStorage? storage;
+  final WorkspaceStore? store;
   final Future<GitIdentity?> Function()? readGlobalGitIdentity;
   final HostedAccountAccess? hostedAccountAccess;
   final CloneRepository? clone;

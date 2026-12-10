@@ -11,6 +11,7 @@ class WorkspaceAppState extends State<WorkspaceApp> {
 
   late final _dependencies = WorkspaceDependencies(
     storage: widget.storage,
+    workspaceStore: widget.store,
     readGlobalGitIdentity: widget.readGlobalGitIdentity,
     discovery: widget.discovery,
     hostedAccountAccess: widget.hostedAccountAccess,

@@ -14,10 +14,7 @@ class GitHubAccountAccess implements HostedAccountAccess {
   static const _networkTimeout = Duration(seconds: 15);
 
   @override
-  bool supports(GitAccount account) =>
-      account.provider == 'GitHub' &&
-      account.host == 'github.com' &&
-      account.method == 'System Git';
+  bool supports(GitAccount account) => account.usesGitHubHttps;
 
   @override
   Future<void> signIn(GitAccount account) async {
@@ -93,9 +90,7 @@ class GitHubAccountAccess implements HostedAccountAccess {
   }
 
   void _validate(GitAccount account) {
-    if (!supports(account) ||
-        !RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$')
-            .hasMatch(account.username)) {
+    if (!supports(account) || !account.hasValidGitHubUsername) {
       throw const HostedAccountFailure('Enter a valid GitHub.com username.');
     }
   }

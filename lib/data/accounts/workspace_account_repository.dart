@@ -29,7 +29,19 @@ final class WorkspaceAccountRepository implements AccountRepository {
   }
 
   @override
-  Future<void> save(GitAccount account) => _store.change((data) {
+  GitAccount? defaultForHost(String host) {
+    final id = _store.get<Map<String, dynamic>>(
+      'accountDefaults',
+    )?[host.toLowerCase()];
+    if (id is! String) return null;
+    final account = find(id);
+    return account?.host.toLowerCase() == host.toLowerCase() ? account : null;
+  }
+
+  @override
+  Future<void> save(GitAccount account, {bool? asDefault}) => _store.change((
+    data,
+  ) {
     final items = (data['accounts'] as List<dynamic>?) ?? [];
     if (items.any(
       (item) =>
@@ -47,10 +59,23 @@ final class WorkspaceAccountRepository implements AccountRepository {
       items[index] = _encode(account);
     }
     data['accounts'] = items;
+    final defaults = (data['accountDefaults'] as Map<String, dynamic>?) ?? {};
+    final host = account.host.toLowerCase();
+    defaults.removeWhere(
+      (key, value) =>
+          value == account.id && (key != host || asDefault == false),
+    );
+    if (asDefault == true) defaults[host] = account.id;
+    if (defaults.isNotEmpty || data.containsKey('accountDefaults')) {
+      data['accountDefaults'] = defaults;
+    }
   });
 
   @override
   Future<void> remove(String id) => _store.change((data) {
+    (data['accountDefaults'] as Map<String, dynamic>?)?.removeWhere(
+      (_, value) => value == id,
+    );
     (data['accounts'] as List<dynamic>?)?.removeWhere(
       (item) => item['id'] == id,
     );

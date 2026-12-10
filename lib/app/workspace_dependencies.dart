@@ -19,6 +19,7 @@ import '../features/settings/folders_section.dart';
 final class WorkspaceDependencies {
   WorkspaceDependencies({
     WorkspaceStorage? storage,
+    WorkspaceStore? workspaceStore,
     required RepositoryDiscovery discovery,
     this.readGlobalGitIdentity,
     this.hostedAccountAccess,
@@ -28,7 +29,9 @@ final class WorkspaceDependencies {
     this.launchRepository,
     this.synchronize,
     this.branches,
-  }) : store = WorkspaceStore(storage ?? MemoryWorkspaceStorage()) {
+  }) : store =
+           workspaceStore ??
+           WorkspaceStore(storage ?? MemoryWorkspaceStorage()) {
     accounts = WorkspaceAccountRepository(store);
     repositories = Repositories(
       store,

@@ -7,8 +7,13 @@ import '../../git/git_cli.dart';
 import 'local_discovery.dart';
 
 class LocalClone {
-  const LocalClone(this.git, {this.allowLocalSource = false});
+  const LocalClone(
+    this.git, {
+    this.allowLocalSource = false,
+    this.credentialArguments,
+  });
   final GitCli git;
+  final List<String> Function(String url)? credentialArguments;
   final bool allowLocalSource;
 
   Future<Checkout> call(CloneRequest request) async {
@@ -48,7 +53,7 @@ class LocalClone {
       staging = await Directory(parent).createTemp('.git-workspace-clone-');
       final checkout = '${staging.path}${separator}checkout';
       await git.require(
-        ['clone', '--', url, checkout],
+        [...?credentialArguments?.call(url), 'clone', '--', url, checkout],
         failure: 'Git could not clone this repository. Check the URL, access, and Git credentials.',
       );
       if (await FileSystemEntity.type(target, followLinks: false) !=

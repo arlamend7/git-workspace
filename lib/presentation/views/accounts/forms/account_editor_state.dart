@@ -21,6 +21,14 @@ class AccountEditorState extends State<AccountEditor> {
   bool _signingIn = false;
   bool get _busy => _saving || _signingIn;
   bool _signedIn = false;
+  bool? _asDefault;
+
+  bool get _isSavedDefault {
+    final account = widget.account;
+    return account != null &&
+        widget.accounts.defaultForHost(_draft.host)?.id == account.id;
+  }
+
   late final _id =
       widget.account?.id ?? DateTime.now().microsecondsSinceEpoch.toString();
 
@@ -64,7 +72,12 @@ class AccountEditorState extends State<AccountEditor> {
       _error = null;
     });
     try {
-      await widget.accounts.save(_draft);
+      await widget.accounts.save(
+        _draft,
+        asDefault: widget.hostedAccess?.supports(_draft) == true
+            ? _asDefault
+            : false,
+      );
       widget.onSaved?.call();
       if (mounted) Navigator.of(context).pop();
     } on StateError catch (error) {
@@ -147,6 +160,7 @@ class AccountEditorState extends State<AccountEditor> {
               if (value == null) return;
               setState(() {
                 _provider = value;
+                _asDefault = null;
                 _signedIn = false;
                 _host.text = _providers[value]!;
               });
@@ -167,7 +181,10 @@ class AccountEditorState extends State<AccountEditor> {
       style: workspaceMono,
       decoration: const InputDecoration(labelText: 'Host'),
       validator: _validateHost,
-      onChanged: (_) => setState(() => _signedIn = false),
+      onChanged: (_) => setState(() {
+        _signedIn = false;
+        _asDefault = null;
+      }),
     );
     final username = TextFormField(
       controller: _username,
@@ -175,7 +192,14 @@ class AccountEditorState extends State<AccountEditor> {
       style: workspaceMono,
       decoration: const InputDecoration(labelText: 'Username'),
       onChanged: (_) => setState(() => _signedIn = false),
-      validator: _required,
+      validator: (value) {
+        final required = _required(value);
+        if (required != null) return required;
+        if (_draft.usesGitHubHttps && !_draft.hasValidGitHubUsername) {
+          return 'Enter a valid GitHub.com username.';
+        }
+        return null;
+      },
     );
     return PopScope(
       canPop: !_busy,
@@ -238,6 +262,7 @@ class AccountEditorState extends State<AccountEditor> {
                       : (selection) {
                           setState(() {
                             _method = selection.single;
+                            _asDefault = null;
                             _signedIn = false;
                           });
                         },
@@ -262,6 +287,18 @@ class AccountEditorState extends State<AccountEditor> {
                             : 'Sign in with GitHub',
                       ),
                     ),
+                  ),
+                if (widget.hostedAccess?.supports(_draft) ?? false)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: const Text(
+                      'Use by default for this host in Git Workspace',
+                    ),
+                    value: _asDefault ?? _isSavedDefault,
+                    onChanged: _busy
+                        ? null
+                        : (enabled) => setState(() => _asDefault = enabled),
                   ),
                 if (_error case final error?)
                   Semantics(
