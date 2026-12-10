@@ -86,6 +86,21 @@ class AccountEditorState extends State<AccountEditor> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final layout = WorkspaceLayout.of(context);
+    final wide = MediaQuery.sizeOf(context).width >= 460;
+    Widget fieldPair(Widget first, Widget second) => wide
+        ? Row(
+            spacing: layout.sm,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: first),
+              Expanded(child: second),
+            ],
+          )
+        : Column(
+            spacing: layout.sm,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [first, second],
+          );
     final title = widget.account == null ? 'Add credential' : 'Edit credential';
     final provider = DropdownButtonFormField<String>(
       initialValue: _provider,
@@ -160,65 +175,51 @@ class AccountEditorState extends State<AccountEditor> {
           width: layout.formWidth,
           child: Form(
             key: _form,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final wide = constraints.maxWidth >= 360;
-                final fieldWidth = wide
-                    ? (constraints.maxWidth - layout.sm) / 2
-                    : constraints.maxWidth;
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: layout.md,
-                  children: [
-                    Wrap(
-                      spacing: layout.sm,
-                      runSpacing: layout.sm,
-                      children: [
-                        for (final field in [provider, label, host, username])
-                          SizedBox(width: fieldWidth, child: field),
-                      ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: layout.md,
+              children: [
+                fieldPair(provider, label),
+                fieldPair(host, username),
+                Text(
+                  'Authentication method',
+                  style: theme.textTheme.labelMedium,
+                ),
+                SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(
+                      value: 'System Git',
+                      label: Text('System Git'),
                     ),
-                    Text(
-                      'Authentication method',
-                      style: theme.textTheme.labelMedium,
+                    ButtonSegment(
+                      value: 'Existing SSH identity',
+                      label: Text('Existing SSH identity'),
                     ),
-                    SegmentedButton<String>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(
-                          value: 'System Git',
-                          label: Text('System Git'),
-                        ),
-                        ButtonSegment(
-                          value: 'Existing SSH identity',
-                          label: Text('Existing SSH identity'),
-                        ),
-                      ],
-                      selected: {_method},
-                      onSelectionChanged: _saving
-                          ? null
-                          : (selection) {
-                              setState(() => _method = selection.single);
-                            },
-                    ),
-                    Text(
-                      _method == 'System Git'
-                          ? 'HTTPS remotes use Git’s configured credential helper.'
-                          : 'SSH remotes use your SSH configuration and agent.',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    if (_error case final error?)
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          error,
-                          style: TextStyle(color: theme.colorScheme.error),
-                        ),
-                      ),
                   ],
-                );
-              },
+                  selected: {_method},
+                  onSelectionChanged: _saving
+                      ? null
+                      : (selection) {
+                          setState(() => _method = selection.single);
+                        },
+                ),
+                Text(
+                  _method == 'System Git'
+                      ? 'HTTPS remotes use Git’s configured credential helper.'
+                      : 'SSH remotes use your SSH configuration and agent.',
+                  style: theme.textTheme.bodySmall,
+                ),
+                if (_error case final error?)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      error,
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
