@@ -44,8 +44,9 @@ class _LinkRepositoryDialogState extends State<LinkRepositoryDialog> {
     } on GitFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => _error = 'Could not check the selected folder.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -69,10 +70,11 @@ class _LinkRepositoryDialogState extends State<LinkRepositoryDialog> {
         });
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _error = 'Could not save the repository link. Try again.',
         );
+      }
     } finally {
       if (mounted) {
         setState(() {

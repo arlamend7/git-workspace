@@ -29,6 +29,7 @@ class WorkspaceApp extends StatefulWidget {
     this.synchronize,
     this.branches,
     this.discovery = const MemoryDiscovery(),
+    this.demo = false,
     super.key,
   });
 
@@ -45,6 +46,7 @@ class WorkspaceApp extends StatefulWidget {
   final SynchronizeOperations? synchronize;
   final BranchOperations? branches;
   final RepositoryDiscovery discovery;
+  final bool demo;
 
   @override
   State<WorkspaceApp> createState() => WorkspaceAppState();

@@ -33,6 +33,7 @@ final class WorkspaceDependencies {
     this.launchRepository,
     this.synchronize,
     this.branches,
+    this.backgroundFetchAvailable = true,
   }) : store =
            workspaceStore ??
            WorkspaceStore(storage ?? MemoryWorkspaceStorage()) {
@@ -61,6 +62,7 @@ final class WorkspaceDependencies {
   final RepositoryLauncher? launchRepository;
   final SynchronizeOperations? synchronize;
   final BranchOperations? branches;
+  final bool backgroundFetchAvailable;
 
   Future<void> initialize() async {
     await store.load();
@@ -68,7 +70,7 @@ final class WorkspaceDependencies {
       globalGitIdentity = await read();
     }
     unawaited(repositories.refresh());
-    if (synchronize case final operations?) {
+    if (synchronize case final operations? when backgroundFetchAvailable) {
       _backgroundFetch = BackgroundFetch(store, repositories, operations)
         ..start();
     }

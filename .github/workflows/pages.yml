@@ -4,6 +4,11 @@ on:
     branches: [main]
     paths:
       - 'site/**'
+      - 'lib/**'
+      - 'web/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/actions/setup-workspace-flutter/**'
       - 'assets/fonts/**'
       - 'tool/stage_pages.py'
       - 'tool/package_windows.py'
@@ -34,7 +39,7 @@ jobs:
   stage:
     if: github.event_name != 'release' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
       contents: read
       pages: read
@@ -60,6 +65,14 @@ jobs:
           fi
           python3 tool/stage_pages.py site "$RUNNER_TEMP/git-workspace-site" \
             --repository "$GITHUB_REPOSITORY" --release-json "$release"
+      - uses: ./.github/actions/setup-workspace-flutter
+      - name: Build and stage the isolated browser demo
+        run: |
+          set -euo pipefail
+          flutter pub get --enforce-lockfile
+          flutter build web --release --no-pub --target lib/main_demo.dart --base-href "/${GITHUB_REPOSITORY#*/}/demo/"
+          test -s build/web/index.html
+          cp -R build/web "$RUNNER_TEMP/git-workspace-site/demo"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: ${{ runner.temp }}/git-workspace-site

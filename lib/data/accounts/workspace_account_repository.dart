@@ -44,8 +44,9 @@ final class WorkspaceAccountRepository implements AccountRepository {
     for (final item in bindings) {
       if (item['path'] == remote.path &&
           item['remote'] == remote.name &&
-          item['url'] == remote.url)
+          item['url'] == remote.url) {
         return item['accountId'] as String;
+      }
     }
     return null;
   }

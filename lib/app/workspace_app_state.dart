@@ -21,6 +21,7 @@ class WorkspaceAppState extends State<WorkspaceApp> {
     openSupportLink: widget.openSupportLink,
     validateCheckout: widget.validateCheckout,
     launchRepository: widget.launchRepository,
+    backgroundFetchAvailable: !widget.demo,
     synchronize: widget.synchronize,
     branches: widget.branches,
   );
@@ -79,6 +80,26 @@ class WorkspaceAppState extends State<WorkspaceApp> {
     themeMode: ThemeMode.values.byName(
       _dependencies.store.get<String>('theme') ?? 'system',
     ),
+    builder: widget.demo
+        ? (context, child) => Column(
+            children: [
+              Material(
+                color: Theme.of(context).colorScheme.secondaryContainer,
+                child: const SizedBox(
+                  width: double.infinity,
+                  child: Padding(
+                    padding: EdgeInsets.all(8),
+                    child: Text(
+                      'Browser demo · Sample data resets on reload',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(child: child ?? const SizedBox.shrink()),
+            ],
+          )
+        : null,
     routerConfig: _navigation.router.config,
   );
 }

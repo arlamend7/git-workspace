@@ -21,8 +21,9 @@ Future<String?> latestStableWorkspaceRelease() async {
     );
     final response = await request.close().timeout(_timeout);
     if (response.statusCode == HttpStatus.notFound) return null;
-    if (response.statusCode != HttpStatus.ok)
+    if (response.statusCode != HttpStatus.ok) {
       throw const HttpException('Release lookup failed.');
+    }
     final body = await utf8.decoder.bind(response).join().timeout(_timeout);
     final release = jsonDecode(body);
     return release is Map<String, dynamic>
