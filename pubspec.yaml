@@ -1,7 +1,7 @@
 name: git_workspace
 description: A desktop workspace for Git accounts, repositories, and branches.
 publish_to: none
-version: 0.2.1+3
+version: 0.2.2+4
 
 environment:
   sdk: ^3.14.2
