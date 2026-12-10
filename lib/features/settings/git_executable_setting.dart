@@ -5,6 +5,20 @@ import '../../domains/storage/services/workspace_store.dart';
 
 typedef CheckGitExecutable = Future<String> Function(String path);
 
+Future<void> showGitExecutableDialog(
+  BuildContext context, {
+  required WorkspaceStore store,
+  required CheckGitExecutable check,
+}) => showDialog<void>(
+  context: context,
+  barrierDismissible: false,
+  builder: (_) => _ExecutableDialog(
+    store: store,
+    check: check,
+    current: store.get<String>('gitExecutable'),
+  ),
+);
+
 class GitExecutableSetting extends StatelessWidget {
   const GitExecutableSetting({
     required this.store,
@@ -22,12 +36,8 @@ class GitExecutableSetting extends StatelessWidget {
       title: const Text('Git executable'),
       subtitle: Text(current ?? 'System Git from PATH'),
       trailing: OutlinedButton(
-        onPressed: () => showDialog<void>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) =>
-              _ExecutableDialog(store: store, check: check, current: current),
-        ),
+        onPressed: () =>
+            showGitExecutableDialog(context, store: store, check: check),
         child: const Text('Configure'),
       ),
     );

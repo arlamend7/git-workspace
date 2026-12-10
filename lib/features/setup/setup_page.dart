@@ -28,6 +28,7 @@ class _SetupPageState extends State<SetupPage> {
   SetupStatus? _status;
   SetupTool? _installing;
   String? _message;
+  bool _messageIsError = true;
   bool _busy = false;
 
   @override
@@ -57,6 +58,7 @@ class _SetupPageState extends State<SetupPage> {
       _busy = true;
       _installing = install;
       _message = null;
+      _messageIsError = true;
     });
     try {
       if (install != null) {
@@ -93,13 +95,19 @@ class _SetupPageState extends State<SetupPage> {
     try {
       await widget.tools.openInstructions(tool);
       if (mounted) {
-        setState(
-          () => _message =
-              'Follow the official instructions, then return here and recheck.',
-        );
+        setState(() {
+          _messageIsError = false;
+          _message =
+              'Follow the official instructions, then return here and recheck.';
+        });
       }
     } catch (_) {
-      if (mounted) setState(() => _message = 'Could not open the browser.');
+      if (mounted) {
+        setState(() {
+          _messageIsError = true;
+          _message = 'Could not open the browser.';
+        });
+      }
     }
   }
 
@@ -107,6 +115,7 @@ class _SetupPageState extends State<SetupPage> {
     setState(() {
       _busy = true;
       _message = null;
+      _messageIsError = true;
     });
     try {
       await widget.complete!();
@@ -121,112 +130,389 @@ class _SetupPageState extends State<SetupPage> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_busy || widget.complete != null,
-    child: Scaffold(
-      appBar: AppBar(
-        title: const Text('Desktop setup'),
-        automaticallyImplyLeading: widget.complete == null,
-      ),
-      body: WorkspacePage(
-        children: [
-          const WorkspacePageHeading(
-            title: 'Set up Git Workspace',
-            description:
-                'Check the tools for local repositories and GitHub sign-in.',
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final layout = WorkspaceLayout.of(context);
+    return PopScope(
+      canPop: !_busy || widget.complete != null,
+      child: Scaffold(
+        appBar: AppBar(
+          toolbarHeight: 40,
+          backgroundColor: colors.surfaceContainerLow,
+          centerTitle: false,
+          automaticallyImplyLeading: widget.complete == null,
+          title: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: layout.sm,
+            children: [
+              Image.asset(
+                'assets/branding/git-workspace.png',
+                width: 20,
+                height: 20,
+                excludeFromSemantics: true,
+              ),
+              Flexible(
+                child: Text(
+                  'Git Workspace',
+                  style: theme.textTheme.labelLarge,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const _SetupBadge(label: 'Desktop setup'),
+            ],
           ),
-          if (_busy) const LinearProgressIndicator(),
-          if (_installing case final tool?)
-            Text('Installing ${tool.label}… Complete any installer prompts.'),
-          if (_status case final status?)
-            for (final entry in status.entries)
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(WorkspaceLayout.of(context).sm),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ListTile(
-                        leading: Icon(
-                          entry.value != null
-                              ? Icons.check_circle_outline
-                              : Icons.info_outline,
-                        ),
-                        title: Text(entry.key.label),
-                        subtitle: Text(
-                          '${entry.key.description}\n${entry.value ?? (entry.key == SetupTool.credentialStore ? 'Not configured' : 'Not detected')}',
-                        ),
+          shape: Border(bottom: BorderSide(color: colors.outlineVariant)),
+        ),
+        body: WorkspacePage(
+          children: [
+            const WorkspacePageHeading(
+              title: 'Set up Git Workspace',
+              description: 'Check the local tools required for repository discovery and GitHub sign-in.',
+            ),
+            if (_busy)
+              Padding(
+                padding: EdgeInsets.only(bottom: layout.sm),
+                child: const LinearProgressIndicator(),
+              ),
+            if (_installing case final tool?)
+              Padding(
+                padding: EdgeInsets.only(bottom: layout.sm),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    tool == SetupTool.credentialStore
+                        ? 'Configuring the credential store…'
+                        : 'Installing ${tool.label}… Complete any installer prompts.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              ),
+            if (_status case final status?)
+              for (final entry in status.entries)
+                _toolCard(entry.key, entry.value, status),
+            if (_message case final message?)
+              Padding(
+                padding: EdgeInsets.only(top: layout.sm),
+                child: Semantics(
+                  liveRegion: true,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: _messageIsError
+                          ? colors.errorContainer
+                          : colors.surfaceContainer,
+                      borderRadius: BorderRadius.circular(
+                        layout.md - layout.xs,
                       ),
-                      if (entry.value == null)
-                        Padding(
-                          padding: EdgeInsets.all(
-                            WorkspaceLayout.of(context).xs,
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: layout.md,
+                        vertical: layout.sm,
+                      ),
+                      child: Row(
+                        spacing: layout.sm,
+                        children: [
+                          Icon(
+                            _messageIsError
+                                ? Icons.error_outline
+                                : Icons.info_outline,
+                            color: _messageIsError
+                                ? colors.onErrorContainer
+                                : colors.onSurfaceVariant,
+                            size: layout.iconSize,
                           ),
-                          child: Wrap(
-                            alignment: WrapAlignment.end,
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              if (widget.tools.canInstall(entry.key))
-                                FilledButton(
-                                  onPressed:
-                                      _busy ||
-                                          (entry.key != SetupTool.git &&
-                                              status[SetupTool.git] == null) ||
-                                          (entry.key ==
-                                                  SetupTool.credentialStore &&
-                                              status[SetupTool.manager] == null)
-                                      ? null
-                                      : () => _check(entry.key),
+                          Expanded(
+                            child: Text(
+                              message,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: _messageIsError
+                                    ? colors.onErrorContainer
+                                    : colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        bottomNavigationBar: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow,
+            border: Border(top: BorderSide(color: colors.outlineVariant)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Align(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: layout.pageMaxWidth),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: layout.lg,
+                    vertical: layout.sm,
+                  ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: OverflowBar(
+                      alignment: MainAxisAlignment.spaceBetween,
+                      spacing: layout.sm,
+                      overflowSpacing: layout.sm,
+                      overflowAlignment: OverflowBarAlignment.end,
+                      children: [
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: colors.surfaceContainerLowest,
+                          ),
+                          onPressed: _busy ? null : _check,
+                          icon: const Icon(Icons.refresh, size: 16),
+                          label: const Text('Recheck'),
+                        ),
+                        if (widget.complete != null)
+                          FilledButton(
+                            onPressed: _busy || _status == null
+                                ? null
+                                : _continue,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: layout.sm,
+                              children: [
+                                Flexible(
                                   child: Text(
-                                    entry.key == SetupTool.credentialStore
-                                        ? 'Configure'
-                                        : 'Install',
+                                    _status?[SetupTool.git] == null
+                                        ? 'Continue without Git'
+                                        : 'Continue to workspace',
                                   ),
                                 ),
-                              OutlinedButton(
-                                onPressed: _busy
-                                    ? null
-                                    : () => _instructions(entry.key),
-                                child: Text(
-                                  entry.key == SetupTool.credentialStore
-                                      ? 'Instructions'
-                                      : 'Manual install',
+                                const Icon(Icons.arrow_forward, size: 16),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _toolCard(SetupTool tool, String? value, SetupStatus status) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final layout = WorkspaceLayout.of(context);
+    final detected = value != null;
+    final configureGit = tool == SetupTool.git
+        ? widget.checkGitExecutable
+        : null;
+    final actions = [
+      if (configureGit != null)
+        OutlinedButton(
+          onPressed: _busy
+              ? null
+              : () => showGitExecutableDialog(
+                  context,
+                  store: widget.store,
+                  check: configureGit,
+                ),
+          child: const Text('Configure'),
+        ),
+      if (!detected) ...[
+        OutlinedButton(
+          onPressed: _busy ? null : () => _instructions(tool),
+          child: Text(
+            tool == SetupTool.credentialStore
+                ? 'Instructions'
+                : 'Manual install',
+          ),
+        ),
+        if (widget.tools.canInstall(tool))
+          FilledButton(
+            onPressed:
+                _busy ||
+                    (tool != SetupTool.git && status[SetupTool.git] == null) ||
+                    (tool == SetupTool.credentialStore &&
+                        status[SetupTool.manager] == null)
+                ? null
+                : () => _check(tool),
+            child: Text(
+              tool == SetupTool.credentialStore ? 'Configure' : 'Install',
+            ),
+          ),
+      ],
+    ];
+    final details = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: layout.sm,
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: detected
+                ? colors.secondaryContainer
+                : colors.surfaceContainer,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(
+            detected ? Icons.check_circle_outline : Icons.info_outline,
+            size: layout.iconSize,
+            color: detected ? colors.onSecondaryContainer : colors.primary,
+          ),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: layout.sm,
+                runSpacing: layout.xs,
+                children: [
+                  Text(tool.label, style: theme.textTheme.titleSmall),
+                  _SetupBadge(
+                    label: tool == SetupTool.credentialStore
+                        ? (detected ? 'Configured' : 'Not configured')
+                        : (detected ? 'Detected' : 'Not detected'),
+                    positive: detected,
+                  ),
+                ],
+              ),
+              Text(
+                tool.description,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final controls = Wrap(
+      alignment: WrapAlignment.end,
+      spacing: layout.xs,
+      runSpacing: layout.xs,
+      children: actions,
+    );
+    return Card(
+      child: Padding(
+        padding: EdgeInsets.all(layout.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: layout.sm,
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) {
+                if (actions.isEmpty) return details;
+                final actionWidth =
+                    MediaQuery.textScalerOf(context).scale(14) / 14;
+                if (constraints.maxWidth < 560 * actionWidth) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: layout.sm,
+                    children: [details, controls],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: tool == SetupTool.git
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.center,
+                  spacing: layout.md,
+                  children: [
+                    Expanded(child: details),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: constraints.maxWidth * .48,
+                      ),
+                      child: controls,
+                    ),
+                  ],
+                );
+              },
+            ),
+            if (value != null)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: layout.sm,
+                    vertical: layout.xs,
+                  ),
+                  child: Row(
+                    spacing: layout.sm,
+                    children: [
+                      Expanded(child: Text(value, style: workspaceMono)),
+                      if (tool == SetupTool.git)
+                        if (_gitPath case final path?)
+                          Flexible(
+                            child: Tooltip(
+                              message: path,
+                              child: Text(
+                                'Custom path',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
                                 ),
                               ),
-                            ],
+                            ),
+                          )
+                        else
+                          Flexible(
+                            child: Text(
+                              'System PATH',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
                           ),
-                        ),
                     ],
                   ),
                 ),
               ),
-          if (!_busy)
-            if (widget.checkGitExecutable case final check?)
-              GitExecutableSetting(store: widget.store, check: check),
-          if (_message case final message?)
-            Semantics(liveRegion: true, child: Text(message)),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              OutlinedButton(
-                onPressed: _busy ? null : () => _check(),
-                child: const Text('Recheck'),
-              ),
-              if (widget.complete != null)
-                FilledButton(
-                  onPressed: _busy || _status == null ? null : _continue,
-                  child: Text(
-                    _status?[SetupTool.git] == null
-                        ? 'Continue without Git'
-                        : 'Continue to workspace',
-                  ),
-                ),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
+}
+
+class _SetupBadge extends StatelessWidget {
+  const _SetupBadge({required this.label, this.positive = false});
+
+  final String label;
+  final bool positive;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: positive ? colors.secondaryContainer : colors.surfaceContainer,
+        borderRadius: BorderRadius.circular(100),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: Text(
+          label,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: positive
+                ? colors.onSecondaryContainer
+                : colors.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
 }

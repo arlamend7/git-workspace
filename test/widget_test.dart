@@ -49,6 +49,64 @@ void main() {
     expect(tools.checks, 3);
   });
 
+  testWidgets('setup fits a narrow dark window and shows installer failures', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 440);
+    tester.binding.platformDispatcher.platformBrightnessTestValue =
+        Brightness.dark;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(
+      tester.binding.platformDispatcher.clearPlatformBrightnessTestValue,
+    );
+
+    await tester.pumpWidget(
+      WorkspaceApp(
+        setupTools: _SetupTools(
+          installError: 'The installer could not be started.',
+        ),
+        checkGitExecutable: (_) async => 'git version 2.54',
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final configure = find.text('Configure');
+    expect(
+      find.ancestor(of: configure, matching: find.byType(Card)),
+      findsOneWidget,
+    );
+    expect(find.text('Detected'), findsOneWidget);
+    expect(find.text('System PATH'), findsOneWidget);
+    await tester.ensureVisible(configure);
+    await tester.pumpAndSettle();
+    await tester.tap(configure);
+    await tester.pumpAndSettle();
+    expect(find.text('Configure Git executable'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    final install = find.text('Install');
+    final manager = find.text('Git Credential Manager');
+    expect(
+      tester.getTopLeft(install).dy,
+      greaterThan(tester.getBottomLeft(manager).dy),
+    );
+    await tester.ensureVisible(install);
+    await tester.pumpAndSettle();
+    await tester.tap(install);
+    await tester.pumpAndSettle();
+    final failure = find.text('The installer could not be started.');
+    await tester.ensureVisible(failure);
+    await tester.pumpAndSettle();
+    expect(failure, findsOneWidget);
+    expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    expect(find.text('Recheck').hitTestable(), findsOneWidget);
+    expect(find.text('Continue to workspace').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets(
       'visits workspace tabs in ${brightness.name} mode',
@@ -115,6 +173,9 @@ void main() {
 }
 
 class _SetupTools implements SetupTools {
+  _SetupTools({this.installError});
+
+  final String? installError;
   final installs = <SetupTool>[];
   int checks = 0;
 
@@ -133,7 +194,10 @@ class _SetupTools implements SetupTools {
   bool canInstall(SetupTool tool) => true;
 
   @override
-  Future<void> install(SetupTool tool) async => installs.add(tool);
+  Future<void> install(SetupTool tool) async {
+    if (installError case final error?) throw StateError(error);
+    installs.add(tool);
+  }
 
   @override
   Future<void> openInstructions(SetupTool tool) async {}
