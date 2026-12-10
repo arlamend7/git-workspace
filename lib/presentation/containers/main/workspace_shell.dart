@@ -60,18 +60,11 @@ class _WorkspaceShellState extends State<WorkspaceShell>
           mainAxisSize: MainAxisSize.min,
           spacing: layout.sm,
           children: [
-            Container(
+            Image.asset(
+              'assets/branding/git-workspace.png',
               width: 20,
               height: 20,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primary,
-                borderRadius: BorderRadius.circular(layout.xs),
-              ),
-              child: Icon(
-                Icons.account_tree_outlined,
-                size: 13,
-                color: theme.colorScheme.onPrimary,
-              ),
+              excludeFromSemantics: true,
             ),
             Text(
               'Git Workspace',

@@ -1,5 +1,6 @@
 import json
 import re
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,6 +12,27 @@ from stage_pages import release_metadata, stage
 class PagesTest(unittest.TestCase):
     repository = "arlamend7/git-workspace"
     site = Path(__file__).resolve().parents[1] / "site"
+
+    def test_stages_brand_assets_for_browsers_and_link_previews(self):
+        base_url = "https://arlamend7.github.io/git-workspace/"
+        preview = "branding/social-preview.png"
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "pages"
+            stage(self.site, output, {})
+            html = (output / "index.html").read_text(encoding="utf-8")
+            self.assertIn(f'rel="canonical" href="{base_url}"', html)
+            self.assertIn(f'property="og:image" content="{base_url}{preview}"', html)
+            self.assertIn('name="twitter:card" content="summary_large_image"', html)
+            for asset, size in {
+                "favicon.png": (32, 32),
+                "apple-touch-icon.png": (180, 180),
+                "branding/git-workspace.png": (128, 128),
+                preview: (1200, 630),
+            }.items():
+                with self.subTest(asset=asset):
+                    data = (output / asset).read_bytes()
+                    self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+                    self.assertEqual(struct.unpack(">II", data[16:24]), size)
 
     def assets(self, archive=WINDOWS_ZIP):
         checksum = archive + ".sha256"

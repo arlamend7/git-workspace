@@ -1,12 +1,11 @@
 {
-    "name": "git_workspace",
-    "short_name": "git_workspace",
+    "name": "Git Workspace Preview",
+    "short_name": "Git Workspace",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#11131b",
+    "theme_color": "#11131b",
+    "description": "Explore the Git Workspace interface for managing Git accounts, repositories, and branches.",
     "prefer_related_applications": false,
     "icons": [
         {

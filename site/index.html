@@ -6,7 +6,22 @@
   <meta name="description" content="Git Workspace is a desktop app for managing Git accounts, repositories, and branches. Find the latest Windows, macOS, and Linux releases.">
   <meta name="theme-color" content="#11131b" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#faf8ff" media="(prefers-color-scheme: light)">
-  <title>Git Workspace — Ship Code in Pure Flow</title>
+  <title>Git Workspace — Download for Windows, macOS, and Linux</title>
+  <link rel="canonical" href="https://arlamend7.github.io/git-workspace/">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Git Workspace">
+  <meta property="og:title" content="Git Workspace — Download for Windows, macOS, and Linux">
+  <meta property="og:description" content="Manage Git accounts, repositories, and branches in one local desktop app.">
+  <meta property="og:url" content="https://arlamend7.github.io/git-workspace/">
+  <meta property="og:image" content="https://arlamend7.github.io/git-workspace/branding/social-preview.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Git Workspace with its blue branch logo and supported platforms: Windows, macOS, and Linux.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image:alt" content="Git Workspace with its blue branch logo and supported platforms: Windows, macOS, and Linux.">
   <style>
     @font-face { font-family: Geist; src: url("fonts/Geist.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
     @font-face { font-family: "Space Grotesk"; src: url("fonts/SpaceGrotesk.ttf") format("truetype"); font-weight: 300 700; font-display: swap; }
@@ -23,8 +38,6 @@
       --action: #b7c4ff;
       --action-text: #002682;
       --icon-panel: #282932;
-      --brand: #1d4ed8;
-      --brand-text: #fff;
       --artwork-bg: #faf8ff;
       --shadow: #0004;
       --mint: #6bd8cb;
@@ -80,7 +93,8 @@
     }
 
     .brand { font-family: "Space Grotesk", Geist, sans-serif; text-decoration: none; font-weight: 600; }
-    .brand-mark, .feature-icon {
+    .brand-mark { display: block; flex: none; }
+    .feature-icon {
       display: grid;
       place-items: center;
       flex: 0 0 2rem;
@@ -90,7 +104,6 @@
       background: var(--icon-panel);
       color: var(--accent);
     }
-    .brand-mark { background: var(--brand); color: var(--brand-text); }
     .icon { width: 1.125rem; height: 1.125rem; flex: none; }
     .release-state, .platform-detail, .site-footer {
       font: .75rem/1rem "Space Mono", ui-monospace, monospace;
@@ -195,7 +208,7 @@
   <div class="page">
     <header class="site-header">
       <a class="brand" href="#top">
-        <span class="brand-mark" aria-hidden="true">⑂</span>
+        <img class="brand-mark" src="branding/git-workspace.png" width="32" height="32" alt="">
         Git Workspace
       </a>
       <span class="release-state" id="release-state">In development</span>

@@ -129,6 +129,7 @@ jobs:
           test -s "$bundle/lib/libflutter_linux_gtk.so"
           test -s "$bundle/lib/libapp.so"
           test -s "$bundle/data/icudtl.dat"
+          test -s "$bundle/data/git-workspace.png"
           test -d "$bundle/data/flutter_assets"
           mkdir -p dist
           tar -czf "dist/$archive" -C "$bundle" .

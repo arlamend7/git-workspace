@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../routes/app_routes.dart';
@@ -6,6 +7,8 @@ import 'workspace_app.dart';
 import 'workspace_dependencies.dart';
 
 class WorkspaceAppState extends State<WorkspaceApp> {
+  static const _title = kIsWeb ? 'Git Workspace Preview' : 'Git Workspace';
+
   late final _dependencies = WorkspaceDependencies(
     storage: widget.storage,
     readGlobalGitIdentity: widget.readGlobalGitIdentity,
@@ -33,6 +36,7 @@ class WorkspaceAppState extends State<WorkspaceApp> {
     builder: (context, loading) {
       if (loading.hasError) {
         return MaterialApp(
+          title: _title,
           theme: workspaceTheme(Brightness.light),
           darkTheme: workspaceTheme(Brightness.dark),
           home: const Scaffold(
@@ -46,6 +50,7 @@ class WorkspaceAppState extends State<WorkspaceApp> {
       }
       if (loading.connectionState != ConnectionState.done) {
         return MaterialApp(
+          title: _title,
           theme: workspaceTheme(Brightness.light),
           darkTheme: workspaceTheme(Brightness.dark),
           home: const Scaffold(
@@ -61,7 +66,7 @@ class WorkspaceAppState extends State<WorkspaceApp> {
   );
 
   Widget _buildApp() => MaterialApp.router(
-    title: 'Git Workspace',
+    title: _title,
     debugShowCheckedModeBanner: false,
     theme: workspaceTheme(Brightness.light),
     darkTheme: workspaceTheme(Brightness.dark),
