@@ -1,0 +1,16 @@
+name: Set up Git Workspace Flutter
+description: Install the Flutter and Dart toolchain used to create this project.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        sdk="$RUNNER_TEMP/git-workspace-flutter"
+        git clone --depth 1 --branch 3.50.2 https://github.com/flutter/flutter.git "$sdk"
+        test "$(git -C "$sdk" rev-parse HEAD)" = 7ba05ddf9b7af365a5d690bd7c42718d74a17a75
+        if command -v cygpath >/dev/null 2>&1; then
+          cygpath -w "$sdk/bin" >> "$GITHUB_PATH"
+        else
+          printf '%s\n' "$sdk/bin" >> "$GITHUB_PATH"
+        fi
