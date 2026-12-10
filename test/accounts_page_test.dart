@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:git_workspace/features/accounts/accounts.dart';
-import 'package:git_workspace/features/accounts/accounts_page.dart';
-import 'package:git_workspace/platform/storage/workspace_store.dart';
+import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
+import 'package:git_workspace/data/accounts/workspace_account_repository.dart';
+import 'package:git_workspace/presentation/views/accounts/pages/accounts_page.dart';
+import 'package:git_workspace/domains/accounts/models/git_account.dart';
+import 'package:git_workspace/domains/storage/services/workspace_store.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -9,7 +11,7 @@ void main() {
     'accounts show empty and populated states without remote metadata',
     (tester) async {
       final store = WorkspaceStore(MemoryWorkspaceStorage());
-      final accounts = Accounts(store);
+      final accounts = WorkspaceAccountRepository(store);
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(body: AccountsPage(accounts: accounts)),

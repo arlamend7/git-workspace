@@ -165,7 +165,7 @@
       <section class="hero" aria-labelledby="hero-title">
         <div>
           <h1 id="hero-title">Ship Code in <span>Pure Flow</span></h1>
-          <p class="intro">One local workspace for your Git accounts, remotes, and branches. Keep personal and work identities separate.</p>
+          <p class="intro">One local workspace for your Git profiles, remotes, and branches.</p>
           <ul class="platforms" aria-label="Desktop releases">
             <li class="platform primary" data-platform="windows">
               <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z"/></svg>
@@ -192,19 +192,19 @@
       </section>
 
       <section class="features" aria-labelledby="features-title">
-        <h2 id="features-title">Built for multi-identity workflows</h2>
+        <h2 id="features-title">Git workflows</h2>
         <div class="feature-grid">
           <article class="feature">
-            <h3><span class="feature-icon" aria-hidden="true">⚿</span> Per-remote credentials</h3>
-            <p>See which account is associated with each remote in a downloaded repository.</p>
+            <h3><span class="feature-icon" aria-hidden="true">⚿</span> Git profiles and remotes</h3>
+            <p>Record Git profiles and see which system Git or SSH configuration each remote uses.</p>
           </article>
           <article class="feature">
             <h3><span class="feature-icon" aria-hidden="true">⑂</span> Branch &amp; sync visibility</h3>
             <p>Find local and remote branches, see ahead and behind counts, and create or switch branches.</p>
           </article>
           <article class="feature">
-            <h3><span class="feature-icon" aria-hidden="true">›_</span> Quick tray &amp; IDE launch</h3>
-            <p>Refresh repositories from the system tray and open a checkout in your terminal, file manager, or IDE.</p>
+            <h3><span class="feature-icon" aria-hidden="true">›_</span> Tray &amp; IDE launch planned</h3>
+            <p>Planned shortcuts include refreshing from the system tray and opening a checkout in your terminal, file manager, or IDE.</p>
           </article>
         </div>
       </section>
@@ -216,18 +216,14 @@
     </footer>
   </div>
 
+  <script id="release-data" type="application/json">{}</script>
   <script>
-    // Set version, notesUrl, and platform entries after the public release is published.
-    // A platform entry takes { url: "direct release asset URL", detail: "format · architecture" }.
-    const release = {
-      version: null,
-      notesUrl: null,
-      platforms: {},
-    };
+    const release = JSON.parse(document.querySelector("#release-data").textContent);
+    const platforms = release.platforms ?? {};
 
     const platformRows = document.querySelectorAll("[data-platform]");
     for (const row of platformRows) {
-      const asset = release.platforms[row.dataset.platform];
+      const asset = platforms[row.dataset.platform];
       if (!asset?.url) continue;
 
       const link = row.querySelector(".platform-download");

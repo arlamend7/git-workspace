@@ -1,8 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:git_workspace/platform/storage/file_workspace_storage.dart';
-import 'package:git_workspace/platform/storage/workspace_store.dart';
+import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
+import 'package:git_workspace/data/storage/file_workspace_storage.dart';
+import 'package:git_workspace/domains/storage/services/workspace_store.dart';
 
 void main() {
   test('serialized updates survive restart and preserve both writes', () async {

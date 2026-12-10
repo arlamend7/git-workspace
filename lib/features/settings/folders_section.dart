@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../platform/storage/workspace_store.dart';
+import '../../domains/storage/services/workspace_store.dart';
 
 typedef ChooseDirectory = Future<String?> Function();
 

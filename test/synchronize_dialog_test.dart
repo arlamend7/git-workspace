@@ -2,9 +2,13 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/app/workspace_app.dart';
-import 'package:git_workspace/features/git_operations/git_failure.dart';
-import 'package:git_workspace/features/git_operations/synchronize.dart';
-import 'package:git_workspace/features/repositories/repositories.dart';
+import 'package:git_workspace/domains/repositories/contracts/repository_discovery.dart';
+import 'package:git_workspace/domains/repositories/contracts/synchronize_operations.dart';
+import 'package:git_workspace/domains/repositories/models/checkout.dart';
+import 'package:git_workspace/domains/repositories/models/discovery_result.dart';
+import 'package:git_workspace/domains/repositories/models/git_failure.dart';
+import 'package:git_workspace/domains/repositories/models/git_remote.dart';
+import 'package:git_workspace/domains/repositories/models/remote_outcome.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _checkout = Checkout(

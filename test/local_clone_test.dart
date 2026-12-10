@@ -1,9 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:git_workspace/features/repositories/clone.dart';
-import 'package:git_workspace/platform/git/git_cli.dart';
-import 'package:git_workspace/platform/git/local_clone.dart';
+import 'package:git_workspace/data/git/git_cli.dart';
+import 'package:git_workspace/data/repositories/git/local_clone.dart';
+import 'package:git_workspace/domains/repositories/models/clone_request.dart';
+import 'package:git_workspace/domains/repositories/models/git_failure.dart';
 
 void main() {
   test('parses https and SSH sources and rejects embedded secrets and unsafe names', () {

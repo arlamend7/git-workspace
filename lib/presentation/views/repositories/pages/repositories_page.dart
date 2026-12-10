@@ -1,0 +1,166 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../domains/repositories/models/checkout.dart';
+import '../../../../domains/repositories/services/repositories.dart';
+import '../widgets/repository_action_menu.dart';
+
+enum _Filter { all, downloaded, clonable }
+
+class RepositoriesPage extends StatefulWidget {
+  const RepositoriesPage({
+    required this.repositories,
+    this.onClone,
+    this.actions = const {},
+    super.key,
+  });
+  final Repositories repositories;
+  final VoidCallback? onClone;
+  final Map<RepositoryAction, ValueChanged<Checkout>> actions;
+
+  @override
+  State<RepositoriesPage> createState() => _RepositoriesPageState();
+}
+
+class _RepositoriesPageState extends State<RepositoriesPage> {
+  var _filter = _Filter.all;
+  var _query = '';
+  String? _expandedPath;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.repositories,
+    builder: (context, _) {
+      final repositories = widget.repositories;
+      final checkouts = repositories.checkouts
+          .where(
+            (repo) =>
+                repo.name.toLowerCase().contains(_query) ||
+                repo.path.toLowerCase().contains(_query),
+          )
+          .toList();
+      final catalog = repositories.catalog
+          .where((repo) => repo.name.toLowerCase().contains(_query))
+          .toList();
+      return ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Repositories',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+              ),
+              if (widget.onClone != null)
+                FilledButton.icon(
+                  onPressed: widget.onClone,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Clone'),
+                ),
+              IconButton(
+                tooltip: 'Refresh repositories',
+                onPressed: repositories.refreshing
+                    ? null
+                    : repositories.refresh,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              labelText: 'Search repositories',
+            ),
+            onChanged: (value) =>
+                setState(() => _query = value.trim().toLowerCase()),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (filter, label) in [
+                (_Filter.all, 'All (${checkouts.length + catalog.length})'),
+                (_Filter.downloaded, 'Downloaded (${checkouts.length})'),
+                (_Filter.clonable, 'Clonable (${catalog.length})'),
+              ])
+                ChoiceChip(
+                  label: Text(label),
+                  selected: _filter == filter,
+                  onSelected: (_) => setState(() => _filter = filter),
+                ),
+            ],
+          ),
+          if (repositories.refreshing)
+            const LinearProgressIndicator(
+              semanticsLabel: 'Refreshing repositories',
+            ),
+          for (final warning in repositories.warnings)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                warning,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          if (_filter != _Filter.clonable)
+            for (final repo in checkouts)
+              Card(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.folder_outlined),
+                      title: Text(repo.name),
+                      subtitle: Text(
+                        '${repo.path}\n${repo.branch ?? 'Detached HEAD'} · ${repo.changedFiles} changed'
+                        '${repo.ahead == null ? ' · No upstream' : ' · ↑${repo.ahead} ↓${repo.behind}'}',
+                      ),
+                      isThreeLine: true,
+                      trailing: IconButton(
+                        tooltip: _expandedPath == repo.path
+                            ? 'Hide actions for ${repo.name}'
+                            : 'Show actions for ${repo.name}',
+                        isSelected: _expandedPath == repo.path,
+                        icon: const Icon(Icons.more_vert),
+                        onPressed: () => setState(() {
+                          _expandedPath = _expandedPath == repo.path
+                              ? null
+                              : repo.path;
+                        }),
+                      ),
+                    ),
+                    if (_expandedPath == repo.path)
+                      RepositoryActionMenu(
+                        checkout: repo,
+                        actions: widget.actions,
+                      ),
+                  ],
+                ),
+              ),
+          if (_filter != _Filter.downloaded)
+            for (final repo in catalog)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.cloud_outlined),
+                  title: Text(repo.name),
+                ),
+              ),
+          if ((_filter == _Filter.clonable || checkouts.isEmpty) &&
+              (_filter == _Filter.downloaded || catalog.isEmpty))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Text(
+                _query.isEmpty &&
+                        repositories.roots.isEmpty &&
+                        _filter != _Filter.clonable
+                    ? 'Add monitored folders in Settings to discover local repositories.'
+                    : 'No repositories match this view.',
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}

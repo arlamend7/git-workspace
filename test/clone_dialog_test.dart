@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/app/workspace_app.dart';
-import 'package:git_workspace/features/repositories/repositories.dart';
+import 'package:git_workspace/domains/repositories/models/checkout.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
