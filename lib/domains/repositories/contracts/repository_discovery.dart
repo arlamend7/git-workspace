@@ -10,3 +10,11 @@ abstract interface class RepositoryDiscovery {
 }
 
 typedef ValidateCheckout = Future<Checkout> Function(String path);
+
+typedef ScanCheckoutFolders =
+    Future<({List<String> folders, int skipped})> Function({
+      required List<String> monitoredFolders,
+      required List<String> excludes,
+      required bool Function() cancelled,
+      required void Function(int checked) onProgress,
+    });

@@ -23,6 +23,7 @@ class WorkspaceAppState extends State<WorkspaceApp> {
     checkGitExecutable: widget.checkGitExecutable,
     openSupportLink: widget.openSupportLink,
     validateCheckout: widget.validateCheckout,
+    scanCheckoutFolders: widget.scanCheckoutFolders,
     launchRepository: widget.launchRepository,
     backgroundFetchAvailable: !widget.demo,
     synchronize: widget.synchronize,

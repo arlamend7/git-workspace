@@ -27,6 +27,7 @@ class WorkspaceApp extends StatefulWidget {
     this.checkGitExecutable,
     this.openSupportLink,
     this.validateCheckout,
+    this.scanCheckoutFolders,
     this.launchRepository,
     this.synchronize,
     this.branches,
@@ -46,6 +47,7 @@ class WorkspaceApp extends StatefulWidget {
   final CheckGitExecutable? checkGitExecutable;
   final OpenSupportLink? openSupportLink;
   final ValidateCheckout? validateCheckout;
+  final ScanCheckoutFolders? scanCheckoutFolders;
   final RepositoryLauncher? launchRepository;
   final SynchronizeOperations? synchronize;
   final BranchOperations? branches;

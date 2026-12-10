@@ -20,7 +20,8 @@ Give each item its own commit. Test the behavior added by that commit, then run 
 | 14 | Discover GitHub repositories | Verify pagination, aggregation, authentication and partial failure |
 | 15 | Add Clone dialog | Verify destination, host/account compatibility and cancel |
 | 16 | Implement clone and registration | Verify successful clone, failure cleanup and pre-existing destinations |
-| 16a | Link an existing local repository | Validate the selected Git worktree root, reject ordinary folders and subfolders, confirm the link, and verify it survives restart |
+| 16a | Link an existing local repository and match hosted items | Validate the selected Git worktree root and the catalog repository’s host and namespace, then verify the link survives restart |
+| 16b | Auto-discover local repositories | Scan available drives and monitored folders recursively, recognize directory and linked-worktree .git markers, and save only selected results |
 | 17 | Add repository overflow UI | Verify keyboard use, action reasons and credential visibility only while expanded |
 | 18 | Resolve credentials per remote | Verify explicit mappings, host defaults, URL changes and SSH/system fallback |
 | 19 | Add Synchronize dialog | Verify fetch/pull modes, effective identities and progress |

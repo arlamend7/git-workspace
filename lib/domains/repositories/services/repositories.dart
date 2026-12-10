@@ -24,17 +24,27 @@ class Repositories extends ChangeNotifier {
 
   List<String> get roots =>
       (store.get<List<dynamic>>('roots') ?? []).cast<String>();
-  Future<void> register(Checkout repo) async {
+  Future<void> register(Checkout repo) => registerAll([repo]);
+
+  Future<void> registerAll(List<Checkout> repositories) async {
+    if (repositories.isEmpty) return;
     try {
       await store.change((data) {
         final paths = (data['registeredCheckouts'] as List<dynamic>?) ?? [];
-        data['registeredCheckouts'] = {...paths, repo.path}.toList();
+        data['registeredCheckouts'] = {
+          ...paths,
+          for (final checkout in repositories) checkout.path,
+        }.toList();
       });
     } catch (_) {
-      throw StateError('Could not save the repository link for ${repo.path}.');
+      throw StateError('Could not save the repository links.');
     }
     await _activeLocalScan;
-    checkouts = [...checkouts.where((item) => item.path != repo.path), repo];
+    final merged = {
+      for (final checkout in checkouts) checkout.path: checkout,
+      for (final checkout in repositories) checkout.path: checkout,
+    };
+    checkouts = merged.values.toList();
     if (!_disposed) notifyListeners();
   }
 

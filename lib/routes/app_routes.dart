@@ -7,6 +7,7 @@ import '../app/workspace_dependencies.dart';
 import '../domains/accounts/models/git_account.dart';
 import '../domains/repositories/contracts/clone_repository.dart';
 import '../domains/repositories/contracts/repository_launcher.dart';
+import '../domains/repositories/models/catalog_repository.dart';
 import '../domains/repositories/models/checkout.dart';
 import '../domains/repositories/models/git_failure.dart';
 import '../features/settings/settings_page.dart';
@@ -14,6 +15,7 @@ import '../presentation/containers/main/workspace_shell.dart';
 import '../presentation/views/accounts/forms/account_editor.dart';
 import '../presentation/views/accounts/modals/account_connection_dialog.dart';
 import '../presentation/views/accounts/pages/accounts_page.dart';
+import '../presentation/views/repositories/modals/auto_discover_dialog.dart';
 import '../presentation/views/repositories/modals/branches_dialog.dart';
 import '../presentation/views/repositories/modals/clone_dialog.dart';
 import '../presentation/views/repositories/modals/link_repository_dialog.dart';
@@ -166,16 +168,27 @@ class WorkspaceNavigation {
     accounts: dependencies.hostedAccountAccess == null
         ? null
         : dependencies.accounts,
-    onLink: switch ((
-      dependencies.chooseDirectory,
+    onLink: _canLink ? () => _openLink(context) : null,
+    onLinkCatalog: _canLink ? (repo) => _openLink(context, repo) : null,
+    onAutoDiscover: switch ((
+      dependencies.scanCheckoutFolders,
       dependencies.validateCheckout,
     )) {
-      (final choose?, final validate?) => () => showDialog<void>(
+      (final scan?, final validate?) => () => showDialog<void>(
         context: context,
-        builder: (_) => LinkRepositoryDialog(
-          chooseDirectory: choose,
+        barrierDismissible: false,
+        builder: (_) => AutoDiscoverDialog(
+          scan: scan,
           validate: validate,
-          register: dependencies.repositories.register,
+          register: dependencies.repositories.registerAll,
+          monitoredFolders: dependencies.repositories.roots,
+          excludes: (dependencies.store.get<List<dynamic>>('excludes') ?? [])
+              .cast<String>(),
+          knownFolders: {
+            for (final checkout in dependencies.repositories.checkouts)
+              checkout.path,
+          },
+          linkOne: _canLink ? () => _openLink(context) : null,
         ),
       ),
       _ => null,
@@ -214,6 +227,23 @@ class WorkspaceNavigation {
       },
     },
   );
+
+  bool get _canLink =>
+      dependencies.chooseDirectory != null &&
+      dependencies.validateCheckout != null;
+
+  void _openLink(BuildContext context, [CatalogRepository? expected]) {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => LinkRepositoryDialog(
+        chooseDirectory: dependencies.chooseDirectory!,
+        validate: dependencies.validateCheckout!,
+        register: dependencies.repositories.register,
+        expectedRepository: expected,
+      ),
+    );
+  }
 
   Future<void> _launch(
     BuildContext context,

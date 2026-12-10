@@ -71,6 +71,41 @@ void main() {
     expect(partial.checkouts, hasLength(2));
     expect(partial.warnings.single, contains('Could not inspect Git checkout'));
 
+    final scanner = LocalDiscovery(git, scanRoots: [root.path]);
+    var checked = 0;
+    final found = await scanner.scanCheckoutFolders(
+      monitoredFolders: [primary.path],
+      excludes: [],
+      cancelled: () => false,
+      onProgress: (value) => checked = value,
+    );
+    expect(
+      found.folders,
+      unorderedEquals([
+        await primary.resolveSymbolicLinks(),
+        await Directory(linked).resolveSymbolicLinks(),
+      ]),
+    );
+    expect(found.skipped, 1);
+    expect(checked, greaterThan(2));
+    final excluded = await scanner.scanCheckoutFolders(
+      monitoredFolders: [],
+      excludes: ['nested'],
+      cancelled: () => false,
+      onProgress: (_) {},
+    );
+    expect(
+      excluded.folders.single,
+      await Directory(linked).resolveSymbolicLinks(),
+    );
+    final cancelled = await scanner.scanCheckoutFolders(
+      monitoredFolders: [],
+      excludes: [],
+      cancelled: () => true,
+      onProgress: (_) => fail('Canceled scans must not publish progress.'),
+    );
+    expect(cancelled.folders, isEmpty);
+
     final shallow = await discovery.discover(
       [root.path],
       recursive: false,

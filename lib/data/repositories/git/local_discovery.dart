@@ -9,8 +9,9 @@ import '../../../domains/repositories/models/git_remote.dart';
 import '../../git/git_cli.dart';
 
 class LocalDiscovery implements RepositoryDiscovery {
-  const LocalDiscovery(this.git);
+  const LocalDiscovery(this.git, {this.scanRoots});
   final GitCli git;
+  final List<String>? scanRoots;
 
   @override
   Future<DiscoveryResult> discover(
@@ -72,6 +73,98 @@ class LocalDiscovery implements RepositoryDiscovery {
     return DiscoveryResult(checkouts, warnings: warnings);
   }
 
+  Future<({List<String> folders, int skipped})> scanCheckoutFolders({
+    required List<String> monitoredFolders,
+    required List<String> excludes,
+    required bool Function() cancelled,
+    required void Function(int checked) onProgress,
+  }) async {
+    await git.require(['--version'], failure: 'Git is unavailable.');
+    final roots = [...monitoredFolders, ...?scanRoots];
+    if (scanRoots == null) {
+      final home =
+          Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'];
+      if (home != null) roots.add(home);
+      if (Platform.isWindows) {
+        for (var letter = 65; letter <= 90 && !cancelled(); ++letter) {
+          final drive = '${String.fromCharCode(letter)}:\\';
+          if (await Directory(drive).exists()) roots.add(drive);
+        }
+      } else {
+        if (Platform.isLinux && await Directory('/run/media').exists()) {
+          roots.add('/run/media');
+        }
+        roots.add('/');
+      }
+    }
+    final pending = Queue<Directory>();
+    for (final path in roots.reversed) {
+      if (cancelled()) break;
+      final root = Directory(path);
+      if (!root.isAbsolute) continue;
+      try {
+        pending.add(Directory(await root.resolveSymbolicLinks()));
+      } on FileSystemException {
+        // A monitored drive may have been disconnected.
+      }
+    }
+
+    String key(String path) => Platform.isWindows ? path.toLowerCase() : path;
+    final excluded = {
+      '.git',
+      ...excludes.map(key),
+      if (Platform.isMacOS) ...['/System', '/dev', '/net', '/home'],
+      if (Platform.isLinux) ...['/proc', '/sys', '/dev', '/run'],
+    };
+    final visited = <String>{};
+    final folders = <String>[];
+    final progress = Stopwatch()..start();
+    var checked = 0;
+    var skipped = 0;
+    while (pending.isNotEmpty && !cancelled()) {
+      final directory = pending.removeLast();
+      final path = directory.path;
+      final name = directory.uri.pathSegments
+          .where((segment) => segment.isNotEmpty)
+          .lastOrNull;
+      if (excluded.contains(key(path)) ||
+          (name != null && excluded.contains(key(name))) ||
+          !visited.add(key(path))) {
+        continue;
+      }
+      checked++;
+      if (progress.elapsedMilliseconds >= 200) {
+        onProgress(checked);
+        progress.reset();
+      }
+      try {
+        final separator = Platform.pathSeparator;
+        final marker = path.endsWith(separator)
+            ? '$path.git'
+            : '$path$separator.git';
+        final type = await FileSystemEntity.type(marker, followLinks: false);
+        if (type == FileSystemEntityType.directory ||
+            type == FileSystemEntityType.file) {
+          try {
+            await _validateRoot(path);
+            folders.add(path);
+          } on GitFailure {
+            skipped++;
+          }
+        }
+        await for (final entry in directory.list(followLinks: false)) {
+          if (cancelled()) break;
+          if (entry is Directory) pending.add(entry);
+        }
+      } on FileSystemException {
+        skipped++;
+      }
+    }
+    if (!cancelled()) onProgress(checked);
+    folders.sort();
+    return (folders: folders, skipped: skipped);
+  }
+
   Future<Checkout> validateCheckout(String selection) async {
     late final String path;
     try {
@@ -84,6 +177,15 @@ class LocalDiscovery implements RepositoryDiscovery {
       throw const GitFailure('Could not read the selected folder.');
     }
 
+    await _validateRoot(path);
+    final checkout = await inspect(path);
+    if (checkout == null) {
+      throw const GitFailure('Could not read the Git working tree.');
+    }
+    return checkout;
+  }
+
+  Future<void> _validateRoot(String path) async {
     final result = await git.run([
       'rev-parse',
       '--show-toplevel',
@@ -106,15 +208,13 @@ class LocalDiscovery implements RepositoryDiscovery {
     } on FileSystemException {
       throw const GitFailure('Could not read the Git working tree.');
     }
-    final checkout = await inspect(path);
-    if (checkout == null) {
-      throw const GitFailure('Could not read the Git working tree.');
-    }
-    return checkout;
   }
 
   Future<Checkout?> inspect(String path) async {
     final status = await git.run([
+      '--no-optional-locks',
+      '-c',
+      'core.fsmonitor=false',
       'status',
       '--porcelain=v2',
       '--branch',

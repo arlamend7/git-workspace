@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domains/repositories/contracts/repository_discovery.dart';
+import '../../../../domains/repositories/models/catalog_repository.dart';
 import '../../../../domains/repositories/models/checkout.dart';
 import '../../../../domains/repositories/models/git_failure.dart';
+import '../../../../domains/repositories/models/git_remote.dart';
 import '../../../../features/settings/folders_section.dart';
 import '../../../../shared/themes/workspace_theme.dart';
 
@@ -11,10 +13,12 @@ class LinkRepositoryDialog extends StatefulWidget {
     required this.chooseDirectory,
     required this.validate,
     required this.register,
+    this.expectedRepository,
     super.key,
   });
 
   final ChooseDirectory chooseDirectory;
+  final CatalogRepository? expectedRepository;
   final ValidateCheckout validate;
   final Future<void> Function(Checkout) register;
 
@@ -29,6 +33,22 @@ class _LinkRepositoryDialogState extends State<LinkRepositoryDialog> {
   bool _busy = false;
   bool _saving = false;
 
+  Future<Checkout> _validate(String path) async {
+    final checkout = await widget.validate(path);
+    final expected = widget.expectedRepository;
+    if (expected == null) return checkout;
+    final identity = identifyRemote(expected.url);
+    if (identity == null ||
+        !checkout.remotes.any(
+          (remote) => identifyRemote(remote.url) == identity,
+        )) {
+      throw GitFailure(
+        'This folder has no Git remote matching ${expected.name}.',
+      );
+    }
+    return checkout;
+  }
+
   Future<void> _choose() async {
     setState(() => _busy = true);
     try {
@@ -39,7 +59,7 @@ class _LinkRepositoryDialogState extends State<LinkRepositoryDialog> {
         _checkout = null;
         _error = null;
       });
-      final checkout = await widget.validate(path);
+      final checkout = await _validate(path);
       if (mounted) setState(() => _checkout = checkout);
     } on GitFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
@@ -60,7 +80,7 @@ class _LinkRepositoryDialogState extends State<LinkRepositoryDialog> {
     });
     try {
       // The working tree may have moved or changed while the dialog was open.
-      await widget.register(await widget.validate(checkout.path));
+      await widget.register(await _validate(checkout.path));
       if (mounted) Navigator.of(context).pop();
     } on GitFailure catch (error) {
       if (mounted) {
@@ -92,7 +112,11 @@ class _LinkRepositoryDialogState extends State<LinkRepositoryDialog> {
     return PopScope(
       canPop: !_saving,
       child: AlertDialog(
-        title: const Text('Link existing folder'),
+        title: Text(
+          widget.expectedRepository == null
+              ? 'Link existing folder'
+              : 'Link ${widget.expectedRepository!.name}',
+        ),
         scrollable: true,
         content: SizedBox(
           width: layout.formWidth,
@@ -101,7 +125,12 @@ class _LinkRepositoryDialogState extends State<LinkRepositoryDialog> {
             mainAxisSize: MainAxisSize.min,
             spacing: layout.md,
             children: [
-              const Text('Choose the root folder of an existing Git checkout.'),
+              Text(
+                widget.expectedRepository == null
+                    ? 'Choose the root folder of an existing Git checkout.'
+                    : 'Choose a Git checkout with a remote for ${widget.expectedRepository!.name}.',
+              ),
+
               OutlinedButton.icon(
                 onPressed: _busy ? null : _choose,
                 icon: const Icon(Icons.folder_open),
@@ -127,7 +156,11 @@ class _LinkRepositoryDialogState extends State<LinkRepositoryDialog> {
               else if (checkout != null)
                 Semantics(
                   liveRegion: true,
-                  child: Text('Valid Git repository · ${checkout.name}'),
+                  child: Text(
+                    widget.expectedRepository == null
+                        ? 'Valid Git repository · ${checkout.name}'
+                        : 'Remote matches ${widget.expectedRepository!.name}',
+                  ),
                 ),
             ],
           ),

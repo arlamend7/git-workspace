@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domains/accounts/contracts/account_repository.dart';
+import '../../../../domains/repositories/models/catalog_repository.dart';
 import '../../../../domains/repositories/models/checkout.dart';
+import '../../../../domains/repositories/models/git_remote.dart';
 import '../../../../domains/repositories/services/repositories.dart';
 import '../../../../shared/themes/workspace_theme.dart';
 import '../../../../shared/widgets/workspace_page.dart';
@@ -15,6 +17,8 @@ class RepositoriesPage extends StatefulWidget {
     this.onClone,
     this.accounts,
     this.onLink,
+    this.onAutoDiscover,
+    this.onLinkCatalog,
     this.onCloneUrl,
     this.actions = const {},
     super.key,
@@ -23,6 +27,8 @@ class RepositoriesPage extends StatefulWidget {
   final AccountRepository? accounts;
   final VoidCallback? onClone;
   final VoidCallback? onLink;
+  final VoidCallback? onAutoDiscover;
+  final ValueChanged<CatalogRepository>? onLinkCatalog;
   final ValueChanged<String>? onCloneUrl;
   final Map<RepositoryAction, ValueChanged<Checkout>> actions;
 
@@ -50,21 +56,12 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                 repo.path.toLowerCase().contains(_query),
           )
           .toList();
-      String gitHubKey(String url) => url
-          .toLowerCase()
-          .replaceFirst(
-            RegExp(
-              r'^(https://github\.com/|ssh://git@github\.com/|git@github\.com:)',
-            ),
-            '',
-          )
-          .replaceFirst(RegExp(r'\.git/?$|/$'), '');
       final downloaded = {
         for (final checkout in repositories.checkouts)
-          for (final remote in checkout.remotes) gitHubKey(remote.url),
+          for (final remote in checkout.remotes) ?identifyRemote(remote.url),
       };
       final catalog = repositories.catalog
-          .where((repo) => !downloaded.contains(gitHubKey(repo.url)))
+          .where((repo) => !downloaded.contains(identifyRemote(repo.url)))
           .where((repo) => repo.name.toLowerCase().contains(_query))
           .toList();
       return WorkspacePage(
@@ -80,7 +77,13 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                     : repositories.refresh,
                 icon: const Icon(Icons.refresh),
               ),
-              if (widget.onLink != null)
+              if (widget.onAutoDiscover != null)
+                OutlinedButton.icon(
+                  onPressed: widget.onAutoDiscover,
+                  icon: const Icon(Icons.folder_open),
+                  label: const Text('Auto-discover'),
+                )
+              else if (widget.onLink != null)
                 OutlinedButton.icon(
                   onPressed: widget.onLink,
                   icon: const Icon(Icons.folder_open),
@@ -202,13 +205,32 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
               Card(
                 child: ListTile(
                   leading: const WorkspaceItemIcon(Icons.cloud_outlined),
-                  title: Text(repo.name),
-                  trailing: widget.onCloneUrl == null
-                      ? null
-                      : OutlinedButton(
-                          onPressed: () => widget.onCloneUrl!(repo.url),
-                          child: const Text('Clone'),
+                  title: Text(repo.name, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(
+                    [
+                      for (final id in repo.accountIds)
+                        if (widget.accounts?.find(id) case final account?)
+                          account.label,
+                    ].join(', '),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: layout.xs,
+                    children: [
+                      if (widget.onLinkCatalog != null)
+                        OutlinedButton.icon(
+                          onPressed: () => widget.onLinkCatalog!(repo),
+                          icon: const Icon(Icons.link),
+                          label: const Text('Link'),
                         ),
+                      if (widget.onCloneUrl != null)
+                        OutlinedButton.icon(
+                          onPressed: () => widget.onCloneUrl!(repo.url),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Clone'),
+                        ),
+                    ],
+                  ),
                 ),
               ),
           if ((_filter == _Filter.clonable || checkouts.isEmpty) &&
@@ -219,7 +241,9 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                 _query.isEmpty &&
                         repositories.roots.isEmpty &&
                         _filter != _Filter.clonable
-                    ? widget.onLink != null
+                    ? widget.onAutoDiscover != null
+                          ? 'Use Auto-discover or add monitored folders in Settings.'
+                          : widget.onLink != null
                           ? 'Link an existing folder or add monitored folders in Settings.'
                           : 'Add monitored folders in Settings to discover local repositories.'
                     : 'No repositories match this view.',
