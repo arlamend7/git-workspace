@@ -1,6 +1,7 @@
+import '../data/accounts/workspace_account_repository.dart';
 import '../data/storage/memory_workspace_storage.dart';
+import '../domains/accounts/contracts/account_repository.dart';
 import '../domains/storage/contracts/workspace_storage.dart';
-import '../features/accounts/accounts.dart';
 import '../features/git_operations/branches.dart';
 import '../features/git_operations/synchronize.dart';
 import '../features/repositories/clone.dart';
@@ -18,12 +19,12 @@ final class WorkspaceDependencies {
     this.synchronize,
     this.branches,
   }) : store = WorkspaceStore(storage ?? MemoryWorkspaceStorage()) {
-    accounts = Accounts(store);
+    accounts = WorkspaceAccountRepository(store);
     repositories = Repositories(store, discovery);
   }
 
   final WorkspaceStore store;
-  late final Accounts accounts;
+  late final AccountRepository accounts;
   late final Repositories repositories;
   final CloneRepository? clone;
   final ChooseDirectory? chooseDirectory;

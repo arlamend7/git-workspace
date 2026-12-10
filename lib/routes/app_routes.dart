@@ -2,9 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:route_definer/material.dart';
 
 import '../app/workspace_dependencies.dart';
-import '../features/accounts/account_editor.dart';
-import '../features/accounts/accounts.dart';
-import '../features/accounts/accounts_page.dart';
+import '../domains/accounts/models/git_account.dart';
 import '../features/git_operations/branches_dialog.dart';
 import '../features/git_operations/synchronize_dialog.dart';
 import '../features/repositories/clone.dart';
@@ -14,6 +12,8 @@ import '../features/repositories/repositories_page.dart';
 import '../features/repositories/repository_action_menu.dart';
 import '../features/settings/settings_page.dart';
 import '../presentation/containers/main/workspace_shell.dart';
+import '../presentation/views/accounts/forms/account_editor.dart';
+import '../presentation/views/accounts/pages/accounts_page.dart';
 import 'workspace_tab.dart';
 
 class WorkspaceNavigation {

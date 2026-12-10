@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'accounts.dart';
+import '../../../../domains/accounts/contracts/account_repository.dart';
+import '../../../../domains/accounts/models/git_account.dart';
 
 class AccountsPage extends StatelessWidget {
   const AccountsPage({
@@ -10,13 +11,13 @@ class AccountsPage extends StatelessWidget {
     super.key,
   });
 
-  final Accounts accounts;
+  final AccountRepository accounts;
   final VoidCallback? onAdd;
   final ValueChanged<GitAccount>? onEdit;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: accounts.store,
+    listenable: accounts,
     builder: (context, _) {
       final items = accounts.all;
       return ListView(

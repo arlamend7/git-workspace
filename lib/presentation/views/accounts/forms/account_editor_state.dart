@@ -1,18 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'accounts.dart';
+import '../../../../domains/accounts/models/git_account.dart';
+import 'account_editor.dart';
 
-class AccountEditor extends StatefulWidget {
-  const AccountEditor({required this.accounts, this.account, super.key});
-
-  final Accounts accounts;
-  final GitAccount? account;
-
-  @override
-  State<AccountEditor> createState() => _AccountEditorState();
-}
-
-class _AccountEditorState extends State<AccountEditor> {
+class AccountEditorState extends State<AccountEditor> {
   final _form = GlobalKey<FormState>();
   late final _host = TextEditingController(
     text: widget.account?.host ?? 'github.com',
