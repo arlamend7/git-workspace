@@ -1,0 +1,92 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'repositories.dart';
+
+enum RepositoryAction {
+  synchronize('Synchronize', Icons.sync),
+  fetch('Fetch', Icons.cloud_download_outlined),
+  pull('Pull', Icons.arrow_downward),
+  branches('Branches', Icons.alt_route);
+
+  const RepositoryAction(this.label, this.icon);
+
+  final String label;
+  final IconData icon;
+
+  String? unavailableReason(Checkout checkout) => switch (this) {
+    synchronize ||
+    fetch when checkout.remotes.isEmpty => 'This repository has no remotes.',
+    pull when checkout.branch == null => 'Checkout a branch before pulling.',
+    pull when checkout.ahead == null || checkout.behind == null =>
+      'The current branch has no upstream.',
+    _ => null,
+  };
+}
+
+String remoteCredentialLabel(GitRemote remote) {
+  final url = remote.url;
+  if (url.isEmpty) return 'Unavailable';
+  if (url.startsWith('ssh://') ||
+      RegExp(r'^(?:[^@/:]+@)?(?:\[[^\]]+\]|[^/:]+):[^/]').hasMatch(url) &&
+          !RegExp(r'^[a-zA-Z]:').hasMatch(url)) {
+    return 'System SSH configuration';
+  }
+  return 'System Git configuration';
+}
+
+class RepositoryActionMenu extends StatelessWidget {
+  const RepositoryActionMenu({
+    required this.checkout,
+    required this.actions,
+    super.key,
+  });
+
+  final Checkout checkout;
+  final Map<RepositoryAction, ValueChanged<Checkout>> actions;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final action in RepositoryAction.values) _actionButton(action),
+          ],
+        ),
+        if (checkout.remotes.isNotEmpty) ...[
+          const Divider(),
+          Text(
+            'Associated credentials',
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+          for (final remote in checkout.remotes)
+            Text('${remote.name} · ${remoteCredentialLabel(remote)}'),
+        ],
+      ],
+    ),
+  );
+
+  Widget _actionButton(RepositoryAction action) {
+    final callback = actions[action];
+    final reason =
+        action.unavailableReason(checkout) ??
+        (callback == null ? 'Unavailable in this workspace.' : null);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextButton.icon(
+          onPressed: reason == null ? () => callback!(checkout) : null,
+          icon: Icon(action.icon),
+          label: Text(action.label),
+        ),
+        if (reason != null) Text(reason),
+      ],
+    );
+  }
+}

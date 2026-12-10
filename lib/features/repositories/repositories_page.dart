@@ -1,13 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'repositories.dart';
+import 'repository_action_menu.dart';
 
 enum _Filter { all, downloaded, clonable }
 
 class RepositoriesPage extends StatefulWidget {
-  const RepositoriesPage({required this.repositories, this.onClone, super.key});
+  const RepositoriesPage({
+    required this.repositories,
+    this.onClone,
+    this.actions = const {},
+    super.key,
+  });
   final Repositories repositories;
   final VoidCallback? onClone;
+  final Map<RepositoryAction, ValueChanged<Checkout>> actions;
 
   @override
   State<RepositoriesPage> createState() => _RepositoriesPageState();
@@ -16,6 +23,7 @@ class RepositoriesPage extends StatefulWidget {
 class _RepositoriesPageState extends State<RepositoriesPage> {
   var _filter = _Filter.all;
   var _query = '';
+  String? _expandedPath;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -98,14 +106,36 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
           if (_filter != _Filter.clonable)
             for (final repo in checkouts)
               Card(
-                child: ListTile(
-                  leading: const Icon(Icons.folder_outlined),
-                  title: Text(repo.name),
-                  subtitle: Text(
-                    '${repo.path}\n${repo.branch ?? 'Detached HEAD'} · ${repo.changedFiles} changed'
-                    '${repo.ahead == null ? ' · No upstream' : ' · ↑${repo.ahead} ↓${repo.behind}'}',
-                  ),
-                  isThreeLine: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.folder_outlined),
+                      title: Text(repo.name),
+                      subtitle: Text(
+                        '${repo.path}\n${repo.branch ?? 'Detached HEAD'} · ${repo.changedFiles} changed'
+                        '${repo.ahead == null ? ' · No upstream' : ' · ↑${repo.ahead} ↓${repo.behind}'}',
+                      ),
+                      isThreeLine: true,
+                      trailing: IconButton(
+                        tooltip: _expandedPath == repo.path
+                            ? 'Hide actions for ${repo.name}'
+                            : 'Show actions for ${repo.name}',
+                        isSelected: _expandedPath == repo.path,
+                        icon: const Icon(Icons.more_vert),
+                        onPressed: () => setState(() {
+                          _expandedPath = _expandedPath == repo.path
+                              ? null
+                              : repo.path;
+                        }),
+                      ),
+                    ),
+                    if (_expandedPath == repo.path)
+                      RepositoryActionMenu(
+                        checkout: repo,
+                        actions: widget.actions,
+                      ),
+                  ],
                 ),
               ),
           if (_filter != _Filter.downloaded)

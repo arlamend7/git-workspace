@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/features/repositories/repositories.dart';
 import 'package:git_workspace/features/repositories/repositories_page.dart';
+import 'package:git_workspace/features/repositories/repository_action_menu.dart';
 import 'package:git_workspace/platform/storage/workspace_store.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -44,4 +46,69 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(ListTile, 'alpha'), findsNothing);
   });
+  testWidgets(
+    'repository actions are keyboard accessible and scoped to one row',
+    (tester) async {
+      const alpha = Checkout(
+        path: '/demo/alpha',
+        name: 'alpha',
+        branch: 'main',
+        changedFiles: 0,
+        ahead: 0,
+        behind: 2,
+        remotes: [GitRemote('origin', 'git@example.test:team/alpha.git')],
+      );
+      const beta = Checkout(
+        path: '/demo/beta',
+        name: 'beta',
+        branch: null,
+        changedFiles: 0,
+      );
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      final repositories = Repositories(
+        store,
+        const MemoryDiscovery([alpha, beta]),
+      );
+      final selected = <(RepositoryAction, Checkout)>[];
+      await repositories.refresh();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: RepositoriesPage(
+              repositories: repositories,
+              actions: {
+                for (final action in RepositoryAction.values)
+                  action: (checkout) => selected.add((action, checkout)),
+              },
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Associated credentials'), findsNothing);
+      final more = find.byTooltip('Show actions for alpha');
+      Focus.of(
+        tester.element(
+          find.descendant(of: more, matching: find.byIcon(Icons.more_vert)),
+        ),
+      ).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('origin · System SSH configuration'), findsOneWidget);
+      for (final action in RepositoryAction.values) {
+        await tester.tap(find.text(action.label));
+        expect(selected.last, (action, alpha));
+      }
+
+      await tester.tap(find.byTooltip('Hide actions for alpha'));
+      await tester.pumpAndSettle();
+      expect(find.text('Associated credentials'), findsNothing);
+      await tester.tap(find.byTooltip('Show actions for beta'));
+      await tester.pumpAndSettle();
+      expect(find.text('Checkout a branch before pulling.'), findsOneWidget);
+      expect(find.text('This repository has no remotes.'), findsNWidgets(2));
+      await tester.tap(find.text('Branches'));
+      expect(selected.last, (RepositoryAction.branches, beta));
+    },
+  );
 }
