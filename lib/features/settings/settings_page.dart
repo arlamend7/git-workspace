@@ -4,12 +4,15 @@ import '../../domains/storage/services/workspace_store.dart';
 import '../../shared/themes/workspace_theme.dart';
 import '../../shared/widgets/workspace_dropdown.dart';
 import '../../shared/widgets/workspace_page.dart';
+import 'about_section.dart';
 import 'folders_section.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
     required this.store,
     this.chooseDirectory,
+    this.latestRelease,
+    this.openSupportLink,
     this.onFoldersChanged,
     this.backgroundFetchAvailable = false,
     super.key,
@@ -17,6 +20,8 @@ class SettingsPage extends StatefulWidget {
   final WorkspaceStore store;
   final bool backgroundFetchAvailable;
   final ChooseDirectory? chooseDirectory;
+  final LatestWorkspaceRelease? latestRelease;
+  final OpenSupportLink? openSupportLink;
   final Future<void> Function()? onFoldersChanged;
 
   @override
@@ -142,9 +147,9 @@ class _SettingsPageState extends State<SettingsPage> {
                     subtitle: Text('No integrations configured.'),
                   )
                 else
-                  const ListTile(
-                    title: Text('Git Workspace'),
-                    subtitle: Text('Repository settings are stored locally.'),
+                  AboutSection(
+                    latestRelease: widget.latestRelease,
+                    openSupportLink: widget.openSupportLink,
                   ),
               ],
             ),

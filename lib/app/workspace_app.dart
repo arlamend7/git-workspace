@@ -10,6 +10,7 @@ import '../domains/repositories/contracts/repository_launcher.dart';
 import '../domains/repositories/contracts/synchronize_operations.dart';
 import '../domains/storage/contracts/workspace_storage.dart';
 import '../domains/storage/services/workspace_store.dart';
+import '../features/settings/about_section.dart';
 import '../features/settings/folders_section.dart';
 import 'workspace_app_state.dart';
 
@@ -21,6 +22,8 @@ class WorkspaceApp extends StatefulWidget {
     this.hostedAccountAccess,
     this.clone,
     this.chooseDirectory,
+    this.latestRelease,
+    this.openSupportLink,
     this.validateCheckout,
     this.launchRepository,
     this.synchronize,
@@ -35,6 +38,8 @@ class WorkspaceApp extends StatefulWidget {
   final HostedAccountAccess? hostedAccountAccess;
   final CloneRepository? clone;
   final ChooseDirectory? chooseDirectory;
+  final LatestWorkspaceRelease? latestRelease;
+  final OpenSupportLink? openSupportLink;
   final ValidateCheckout? validateCheckout;
   final RepositoryLauncher? launchRepository;
   final SynchronizeOperations? synchronize;

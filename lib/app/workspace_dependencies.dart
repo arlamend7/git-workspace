@@ -14,6 +14,7 @@ import '../domains/repositories/services/background_fetch.dart';
 import '../domains/repositories/services/repositories.dart';
 import '../domains/storage/contracts/workspace_storage.dart';
 import '../domains/storage/services/workspace_store.dart';
+import '../features/settings/about_section.dart';
 import '../features/settings/folders_section.dart';
 
 /// Owns the application services and the adapters supplied to each entry point.
@@ -26,6 +27,8 @@ final class WorkspaceDependencies {
     this.hostedAccountAccess,
     this.clone,
     this.chooseDirectory,
+    this.latestRelease,
+    this.openSupportLink,
     this.validateCheckout,
     this.launchRepository,
     this.synchronize,
@@ -52,6 +55,8 @@ final class WorkspaceDependencies {
   GitIdentity? globalGitIdentity;
   final CloneRepository? clone;
   final ChooseDirectory? chooseDirectory;
+  final LatestWorkspaceRelease? latestRelease;
+  final OpenSupportLink? openSupportLink;
   final ValidateCheckout? validateCheckout;
   final RepositoryLauncher? launchRepository;
   final SynchronizeOperations? synchronize;

@@ -5,6 +5,7 @@ import '../data/accounts/workspace_account_repository.dart';
 import '../data/git/git_cli.dart';
 import '../data/git/github_credential_arguments.dart';
 import '../data/integrations/desktop_repository_launcher.dart';
+import '../data/integrations/desktop_workspace_release.dart';
 import '../data/repositories/git/local_branch_operations.dart';
 import '../data/repositories/git/local_clone.dart';
 import '../data/repositories/git/local_discovery.dart';
@@ -25,6 +26,8 @@ WorkspaceApp buildDesktopApp() {
     hostedAccountAccess: const GitHubAccountAccess(git),
     readGlobalGitIdentity: git.readGlobalIdentity,
     chooseDirectory: getDirectoryPath,
+    latestRelease: latestStableWorkspaceRelease,
+    openSupportLink: openWorkspaceSupportLink,
     clone: LocalClone(git, credentialArguments: credentials.forUrl).call,
     discovery: discovery,
     validateCheckout: discovery.validateCheckout,

@@ -79,7 +79,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev
-      - run: flutter build ${{ matrix.platform }} --release --no-pub
+      - run: flutter build ${{ matrix.platform }} --release --no-pub --dart-define=GIT_WORKSPACE_VERSION=${{ needs.version.outputs.tag }}
       - name: Stage the x64 Visual C++ runtime
         if: matrix.platform == 'windows'
         shell: pwsh
