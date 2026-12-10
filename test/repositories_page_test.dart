@@ -172,6 +172,7 @@ void main() {
       expect(find.text('This repository has no remotes.'), findsNWidgets(2));
       final branches = find.text('Branches');
       await tester.ensureVisible(branches);
+      await tester.pumpAndSettle();
       await tester.tap(branches);
       expect(selected.last, (RepositoryAction.branches, beta));
     },
