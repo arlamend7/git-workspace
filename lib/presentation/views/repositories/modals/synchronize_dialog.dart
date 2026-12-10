@@ -128,8 +128,10 @@ class _SynchronizeDialogState extends State<SynchronizeDialog> {
           width: layout.formWidth,
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: layout.sm,
             children: [
+              Text(checkout.path, style: workspaceMono),
               Wrap(
                 spacing: layout.sm,
                 children: [
@@ -204,7 +206,7 @@ class _SynchronizeDialogState extends State<SynchronizeDialog> {
           ),
         ),
         actions: [
-          TextButton(
+          OutlinedButton(
             onPressed: _busy ? null : () => Navigator.pop(context),
             child: Text(_finished ? 'Close' : 'Cancel'),
           ),

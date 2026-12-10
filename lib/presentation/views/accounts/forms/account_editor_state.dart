@@ -133,6 +133,7 @@ class AccountEditorState extends State<AccountEditor> {
                         ),
                         TextFormField(
                           controller: _host,
+                          style: workspaceMono,
                           enabled: !_saving,
                           decoration: const InputDecoration(labelText: 'Host'),
                           validator: _validateHost,
@@ -145,6 +146,7 @@ class AccountEditorState extends State<AccountEditor> {
                         ),
                         TextFormField(
                           controller: _username,
+                          style: workspaceMono,
                           enabled: !_saving,
                           decoration: const InputDecoration(
                             labelText: 'Username',

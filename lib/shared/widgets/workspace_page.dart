@@ -82,8 +82,8 @@ class WorkspaceItemIcon extends StatelessWidget {
       width: layout.iconFrameSize,
       height: layout.iconFrameSize,
       decoration: BoxDecoration(
-        color: colors.surfaceContainer,
-        borderRadius: BorderRadius.circular(layout.xs),
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(layout.sm),
       ),
       child: Icon(icon, color: colors.primary, size: layout.iconSize),
     );

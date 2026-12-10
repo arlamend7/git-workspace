@@ -134,9 +134,10 @@ class _BranchesDialogState extends State<BranchesDialog> {
               ),
               SizedBox(height: layout.sm),
               TextField(
+                style: Theme.of(context).textTheme.bodySmall,
                 decoration: const InputDecoration(
                   labelText: 'Filter branches',
-                  prefixIcon: Icon(Icons.search),
+                  prefixIcon: Icon(Icons.search, size: 16),
                 ),
                 onChanged: (query) =>
                     setState(() => _query = query.trim().toLowerCase()),

@@ -43,7 +43,7 @@ class WorkspaceNavigation {
       if (dependencies.clone case final clone?)
         RouteDefiner<void>.simple(
           path: '/repositories/clone',
-          builder: (_) => _buildClone(clone),
+          builder: (_) => Scaffold(body: Center(child: _buildClone(clone))),
         ),
     ],
   );
@@ -88,9 +88,14 @@ class WorkspaceNavigation {
 
   Widget _buildRepositories(BuildContext context) => RepositoriesPage(
     repositories: dependencies.repositories,
-    onClone: dependencies.clone == null
-        ? null
-        : () => router.push<void>('/repositories/clone'),
+    onClone: switch (dependencies.clone) {
+      final clone? => () => showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _buildClone(clone),
+      ),
+      null => null,
+    },
     actions: {
       if (dependencies.branches != null)
         RepositoryAction.branches: (repo) => _openBranches(context, repo),
@@ -103,18 +108,14 @@ class WorkspaceNavigation {
     },
   );
 
-  Widget _buildClone(CloneRepository clone) => Scaffold(
-    body: Center(
-      child: CloneDialog(
-        clone: (request) async {
-          final result = await clone(request);
-          await dependencies.repositories.register(result);
-          return result;
-        },
-        chooseDirectory: dependencies.chooseDirectory,
-        initialDestination: dependencies.store.get<String>('cloneDestination'),
-      ),
-    ),
+  Widget _buildClone(CloneRepository clone) => CloneDialog(
+    clone: (request) async {
+      final result = await clone(request);
+      await dependencies.repositories.register(result);
+      return result;
+    },
+    chooseDirectory: dependencies.chooseDirectory,
+    initialDestination: dependencies.store.get<String>('cloneDestination'),
   );
 
   void _openSynchronize(

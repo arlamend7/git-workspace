@@ -92,7 +92,7 @@ ThemeData workspaceTheme(Brightness brightness) {
   );
   final buttonPadding = EdgeInsets.symmetric(
     horizontal: layout.md,
-    vertical: layout.sm,
+    vertical: (layout.controlHeight - layout.iconSize) / 2,
   );
   final buttonSize = Size(0, layout.controlHeight);
   return base.copyWith(
@@ -163,9 +163,17 @@ ThemeData workspaceTheme(Brightness brightness) {
       filled: true,
       fillColor: colors.surfaceContainerLowest,
       isDense: true,
+      prefixIconConstraints: BoxConstraints.tightFor(
+        width: layout.controlHeight,
+        height: layout.controlHeight,
+      ),
+      suffixIconConstraints: BoxConstraints.tightFor(
+        width: layout.controlHeight,
+        height: layout.controlHeight,
+      ),
       contentPadding: EdgeInsets.symmetric(
         horizontal: layout.sm,
-        vertical: layout.sm,
+        vertical: layout.sm - 2,
       ),
       border: inputBorder,
       enabledBorder: inputBorder,
@@ -187,6 +195,7 @@ ThemeData workspaceTheme(Brightness brightness) {
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.standard,
         textStyle: text.labelMedium,
+        iconSize: layout.iconSize,
         shape: control,
       ),
     ),
@@ -197,6 +206,7 @@ ThemeData workspaceTheme(Brightness brightness) {
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.standard,
         textStyle: text.labelMedium,
+        iconSize: layout.iconSize,
         shape: control,
         side: outline,
         foregroundColor: colors.onSurface,
@@ -209,6 +219,7 @@ ThemeData workspaceTheme(Brightness brightness) {
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.standard,
         textStyle: text.labelMedium,
+        iconSize: layout.iconSize,
         shape: control,
       ),
     ),

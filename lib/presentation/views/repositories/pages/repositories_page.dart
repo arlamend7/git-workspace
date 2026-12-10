@@ -68,8 +68,9 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
             ],
           ),
           TextField(
+            style: theme.textTheme.bodySmall,
             decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
+              prefixIcon: Icon(Icons.search, size: 16),
               labelText: 'Search repositories',
             ),
             onChanged: (value) =>

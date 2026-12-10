@@ -12,6 +12,7 @@ import 'package:git_workspace/domains/repositories/services/repositories.dart';
 import 'package:git_workspace/domains/storage/services/workspace_store.dart';
 import 'package:git_workspace/presentation/views/repositories/pages/repositories_page.dart';
 import 'package:git_workspace/presentation/views/repositories/widgets/repository_action_menu.dart';
+import 'package:git_workspace/shared/themes/workspace_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _DeferredDiscovery implements RepositoryDiscovery {
@@ -87,9 +88,15 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: RepositoriesPage(repositories: repositories)),
+        theme: workspaceTheme(Brightness.light),
+        home: Scaffold(
+          body: RepositoriesPage(repositories: repositories, onClone: () {}),
+        ),
       ),
     );
+    final refresh = find.widgetWithIcon(IconButton, Icons.refresh);
+    final clone = find.widgetWithText(FilledButton, 'Clone');
+    expect(tester.getSize(refresh).height, tester.getSize(clone).height);
     expect(find.textContaining('Add monitored folders'), findsOneWidget);
     await tester.tap(find.byTooltip('Refresh repositories'));
     await tester.pumpAndSettle();
