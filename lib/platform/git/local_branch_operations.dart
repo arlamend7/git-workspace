@@ -10,7 +10,7 @@ class LocalBranchOperations implements BranchOperations {
     final output = await git.require(
       [
         'for-each-ref',
-        '--format=%(refname)%00%(symref)',
+        '--format=%(refname)%00%(symref)%00%(HEAD)',
         'refs/heads/',
         'refs/remotes/',
       ],
@@ -19,12 +19,19 @@ class LocalBranchOperations implements BranchOperations {
           'Could not list branches. Check that the repository still exists.',
     );
     final result = <BranchRef>[];
-    for (final row in output.trimRight().split('\n')) {
+    for (final row in output.split('\n')) {
       final fields = row.split('\u0000');
-      if (fields.length != 2 || fields[1].isNotEmpty) continue;
+      if (fields.length != 3 || fields[1].isNotEmpty) continue;
       final fullName = fields[0];
       if (fullName.startsWith('refs/heads/')) {
-        result.add(BranchRef(fullName, fullName.substring(11), null));
+        result.add(
+          BranchRef(
+            fullName,
+            fullName.substring(11),
+            null,
+            isCurrent: fields[2] == '*',
+          ),
+        );
       } else if (fullName.startsWith('refs/remotes/')) {
         final short = fullName.substring(13);
         final slash = short.indexOf('/');

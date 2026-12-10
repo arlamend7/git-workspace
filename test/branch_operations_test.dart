@@ -36,9 +36,15 @@ void main() {
       refs.map((item) => (item.name, item.remote)),
       containsAll([('main', null), ('review', 'origin')]),
     );
+    expect(refs.where((ref) => ref.isCurrent).single.name, 'main');
     final remote = refs.firstWhere((item) => item.remote == 'origin');
     await branches.checkoutBranch(root.path, remote);
     expect((await run(['branch', '--show-current'])).trim(), 'review');
+    final checkedOut = await branches.listBranches(root.path);
+    expect(
+      checkedOut.where((ref) => ref.isCurrent).single.fullName,
+      'refs/heads/review',
+    );
     expect(
       (await run(['rev-parse', '--abbrev-ref', '@{upstream}'])).trim(),
       'origin/review',

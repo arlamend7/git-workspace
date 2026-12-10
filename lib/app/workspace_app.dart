@@ -4,6 +4,8 @@ import 'package:route_definer/material.dart';
 import '../features/accounts/account_editor.dart';
 import '../features/accounts/accounts.dart';
 import '../features/accounts/accounts_page.dart';
+import '../features/git_operations/branches.dart';
+import '../features/git_operations/branches_dialog.dart';
 import '../features/git_operations/synchronize.dart';
 import '../features/git_operations/synchronize_dialog.dart';
 import '../features/repositories/clone.dart';
@@ -22,6 +24,7 @@ class WorkspaceApp extends StatefulWidget {
     this.clone,
     this.chooseDirectory,
     this.synchronize,
+    this.branches,
     this.discovery = const MemoryDiscovery(),
     super.key,
   });
@@ -30,6 +33,7 @@ class WorkspaceApp extends StatefulWidget {
   final CloneRepository? clone;
   final ChooseDirectory? chooseDirectory;
   final SynchronizeOperations? synchronize;
+  final BranchOperations? branches;
   final RepositoryDiscovery discovery;
 
   @override
@@ -64,6 +68,18 @@ class _WorkspaceAppState extends State<WorkspaceApp> {
     );
   }
 
+  void _openBranches(BuildContext context, Checkout checkout) {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => BranchesDialog(
+        checkout: checkout,
+        operations: widget.branches!,
+        onChanged: repositories.refresh,
+      ),
+    );
+  }
+
   late final RouteDefinerRouter _router = buildRoutes(
     (context, tab) => WorkspaceShell(
       tab: tab,
@@ -78,6 +94,9 @@ class _WorkspaceAppState extends State<WorkspaceApp> {
           ? RepositoriesPage(
               repositories: repositories,
               actions: {
+                if (widget.branches != null)
+                  RepositoryAction.branches: (repo) =>
+                      _openBranches(context, repo),
                 if (widget.synchronize != null) ...{
                   RepositoryAction.synchronize: (repo) =>
                       _openSynchronize(context, repo),

@@ -1,0 +1,180 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../repositories/repositories.dart';
+import 'branches.dart';
+import 'git_failure.dart';
+
+class BranchesDialog extends StatefulWidget {
+  const BranchesDialog({
+    required this.checkout,
+    required this.operations,
+    required this.onChanged,
+    super.key,
+  });
+
+  final Checkout checkout;
+  final BranchOperations operations;
+  final Future<void> Function() onChanged;
+
+  @override
+  State<BranchesDialog> createState() => _BranchesDialogState();
+}
+
+class _BranchesDialogState extends State<BranchesDialog> {
+  List<BranchRef> _branches = [];
+  String? _source;
+  String _query = '';
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  Future<void> _reload({BranchRef? checkout}) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (checkout != null) {
+        await widget.operations.checkoutBranch(widget.checkout.path, checkout);
+        if (!mounted) return;
+        setState(() => _branches = []);
+        await widget.onChanged();
+      }
+      final branches = await widget.operations.listBranches(
+        widget.checkout.path,
+      );
+      if (!mounted) return;
+      setState(() {
+        _branches = branches;
+        if (_source != '' &&
+            !branches.any((branch) => branch.remote == _source)) {
+          _source = null;
+        }
+      });
+    } on GitFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = 'Could not update the branch list. Try refreshing.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final remotes = {
+      for (final branch in _branches)
+        if (branch.remote case final remote?) remote,
+    };
+    final matches = _branches.where((branch) {
+      return (_source == null || (branch.remote ?? '') == _source) &&
+          branch.name.toLowerCase().contains(_query);
+    }).toList();
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
+        title: Text('Branches · ${widget.checkout.name}'),
+        scrollable: true,
+        content: SizedBox(
+          width: 540,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                decoration: const InputDecoration(
+                  labelText: 'Filter branches',
+                  prefixIcon: Icon(Icons.search),
+                ),
+                onChanged: (query) =>
+                    setState(() => _query = query.trim().toLowerCase()),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final (source, label) in [
+                    (null, 'All branches'),
+                    ('', 'Local branches'),
+                    for (final remote in remotes) (remote, remote),
+                  ])
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: source == _source,
+                      onSelected: (selected) {
+                        if (selected) setState(() => _source = source);
+                      },
+                    ),
+                ],
+              ),
+              if (_busy)
+                const LinearProgressIndicator(
+                  semanticsLabel: 'Updating branches',
+                ),
+              if (_error case final error?)
+                Semantics(liveRegion: true, child: Text(error)),
+              if (matches.isNotEmpty)
+                SizedBox(
+                  height: 250,
+                  child: ListView.builder(
+                    itemCount: matches.length,
+                    itemBuilder: (context, index) {
+                      final branch = matches[index];
+                      return ListTile(
+                        key: ValueKey(branch.fullName),
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(branch.name),
+                        subtitle: Text(
+                          branch.remote == null
+                              ? 'Local'
+                              : 'Remote · ${branch.remote}',
+                        ),
+                        trailing: branch.isCurrent
+                            ? const Text('Current')
+                            : TextButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _reload(checkout: branch),
+                                child: const Text('Checkout'),
+                              ),
+                      );
+                    },
+                  ),
+                )
+              else if (!_busy && _error == null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Text(
+                    _branches.isEmpty
+                        ? 'This repository has no branches yet.'
+                        : 'No branches match the current filter.',
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: _busy ? null : _reload,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Refresh branches'),
+          ),
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+}
