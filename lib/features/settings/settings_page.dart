@@ -11,9 +11,11 @@ class SettingsPage extends StatefulWidget {
     required this.store,
     this.chooseDirectory,
     this.onFoldersChanged,
+    this.backgroundFetchAvailable = false,
     super.key,
   });
   final WorkspaceStore store;
+  final bool backgroundFetchAvailable;
   final ChooseDirectory? chooseDirectory;
   final Future<void> Function()? onFoldersChanged;
 
@@ -97,9 +99,33 @@ class _SettingsPageState extends State<SettingsPage> {
                     chooseDirectory: widget.chooseDirectory,
                   )
                 else if (title == 'Synchronization') ...[
-                  const ListTile(
-                    title: Text('Background fetch'),
-                    trailing: Text('Manual only'),
+                  SwitchListTile(
+                    title: const Text('Background fetch'),
+                    subtitle: Text(
+                      widget.backgroundFetchAvailable
+                          ? 'Fetch repository updates while Git Workspace is running.'
+                          : 'Available in the desktop app.',
+                    ),
+                    value: widget.store.get<bool>('backgroundFetch') ?? false,
+                    onChanged: widget.backgroundFetchAvailable
+                        ? (enabled) async {
+                            try {
+                              await widget.store.change(
+                                (data) => data['backgroundFetch'] = enabled,
+                              );
+                            } catch (_) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Could not save background fetch settings.',
+                                    ),
+                                  ),
+                                );
+                              }
+                            }
+                          }
+                        : null,
                   ),
                   const ListTile(
                     title: Text('Pull strategy'),

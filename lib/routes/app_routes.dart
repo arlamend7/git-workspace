@@ -78,6 +78,7 @@ class WorkspaceNavigation {
         store: dependencies.store,
         chooseDirectory: dependencies.chooseDirectory,
         onFoldersChanged: dependencies.repositories.refresh,
+        backgroundFetchAvailable: dependencies.synchronize != null,
       ),
     },
   );

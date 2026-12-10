@@ -10,6 +10,7 @@ import '../domains/repositories/contracts/clone_repository.dart';
 import '../domains/repositories/contracts/repository_discovery.dart';
 import '../domains/repositories/contracts/repository_launcher.dart';
 import '../domains/repositories/contracts/synchronize_operations.dart';
+import '../domains/repositories/services/background_fetch.dart';
 import '../domains/repositories/services/repositories.dart';
 import '../domains/storage/contracts/workspace_storage.dart';
 import '../domains/storage/services/workspace_store.dart';
@@ -43,6 +44,7 @@ final class WorkspaceDependencies {
   }
 
   final WorkspaceStore store;
+  BackgroundFetch? _backgroundFetch;
   late final AccountRepository accounts;
   late final Repositories repositories;
   final Future<GitIdentity?> Function()? readGlobalGitIdentity;
@@ -61,9 +63,14 @@ final class WorkspaceDependencies {
       globalGitIdentity = await read();
     }
     unawaited(repositories.refresh());
+    if (synchronize case final operations?) {
+      _backgroundFetch = BackgroundFetch(store, repositories, operations)
+        ..start();
+    }
   }
 
   void dispose() {
+    _backgroundFetch?.dispose();
     repositories.dispose();
     store.dispose();
   }
