@@ -1,7 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
 import 'package:git_workspace/features/accounts/accounts.dart';
 import 'package:git_workspace/features/accounts/accounts_page.dart';
-import 'package:git_workspace/platform/storage/workspace_store.dart';
+import 'package:git_workspace/domains/storage/services/workspace_store.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {

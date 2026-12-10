@@ -1,10 +1,12 @@
+import '../data/storage/memory_workspace_storage.dart';
+import '../domains/storage/contracts/workspace_storage.dart';
 import '../features/accounts/accounts.dart';
 import '../features/git_operations/branches.dart';
 import '../features/git_operations/synchronize.dart';
 import '../features/repositories/clone.dart';
 import '../features/repositories/repositories.dart';
 import '../features/settings/folders_section.dart';
-import '../platform/storage/workspace_store.dart';
+import '../domains/storage/services/workspace_store.dart';
 
 /// Owns the application services and the adapters supplied to each entry point.
 final class WorkspaceDependencies {

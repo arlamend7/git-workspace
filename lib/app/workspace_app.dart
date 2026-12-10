@@ -5,7 +5,7 @@ import '../features/git_operations/synchronize.dart';
 import '../features/repositories/clone.dart';
 import '../features/repositories/repositories.dart';
 import '../features/settings/folders_section.dart';
-import '../platform/storage/workspace_store.dart';
+import '../domains/storage/contracts/workspace_storage.dart';
 import 'workspace_app_state.dart';
 
 class WorkspaceApp extends StatefulWidget {

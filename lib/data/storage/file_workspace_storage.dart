@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'workspace_store.dart';
+import '../../domains/storage/contracts/workspace_storage.dart';
 
 class FileWorkspaceStorage implements WorkspaceStorage {
   FileWorkspaceStorage(this.file);

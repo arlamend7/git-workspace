@@ -1,4 +1,4 @@
-import '../../platform/storage/workspace_store.dart';
+import '../../domains/storage/services/workspace_store.dart';
 
 class GitAccount {
   const GitAccount({

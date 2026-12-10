@@ -6,7 +6,7 @@ import '../platform/git/local_branch_operations.dart';
 import '../platform/git/local_discovery.dart';
 import '../platform/git/local_clone.dart';
 import '../platform/git/local_synchronize.dart';
-import '../platform/storage/file_workspace_storage.dart';
+import '../data/storage/file_workspace_storage.dart';
 
 WorkspaceApp buildDesktopApp() {
   const git = GitCli();

@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import '../../platform/storage/workspace_store.dart';
+import '../../domains/storage/services/workspace_store.dart';
 
 class GitRemote {
   const GitRemote(this.name, this.url);

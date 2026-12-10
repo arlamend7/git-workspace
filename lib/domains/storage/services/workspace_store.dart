@@ -2,20 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
-abstract interface class WorkspaceStorage {
-  Future<String?> read();
-  Future<void> write(String data);
-}
-
-class MemoryWorkspaceStorage implements WorkspaceStorage {
-  String? _data;
-
-  @override
-  Future<String?> read() async => _data;
-
-  @override
-  Future<void> write(String data) async => _data = data;
-}
+import '../contracts/workspace_storage.dart';
 
 class WorkspaceStore extends ChangeNotifier {
   WorkspaceStore(this.storage);
