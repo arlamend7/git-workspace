@@ -104,7 +104,11 @@ jobs:
           set -euo pipefail
           app=build/macos/Build/Products/Release/git_workspace.app
           for binary in Contents/MacOS/git_workspace Contents/Frameworks/App.framework/App Contents/Frameworks/FlutterMacOS.framework/FlutterMacOS; do
-            lipo -verify_arch x86_64 arm64 "$app/$binary"
+            architectures=" $(lipo -archs "$app/$binary") "
+            if [[ "$architectures" != *" x86_64 "* || "$architectures" != *" arm64 "* ]]; then
+              echo "Expected x86_64 and arm64 in $binary. Found:$architectures" >&2
+              exit 1
+            fi
           done
           codesign --verify --deep --strict "$app"
           image=Git-Workspace-macOS-universal.dmg
