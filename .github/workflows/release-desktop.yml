@@ -63,7 +63,7 @@ jobs:
           - platform: windows
             runner: windows-2022
           - platform: macos
-            runner: macos-15
+            runner: macos-26
           - platform: linux
             runner: ubuntu-22.04
     steps:
