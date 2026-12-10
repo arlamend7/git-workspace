@@ -5,6 +5,7 @@ import '../../../../domains/repositories/models/checkout.dart';
 import '../../../../domains/repositories/models/git_failure.dart';
 import '../../../../domains/repositories/models/git_remote.dart';
 import '../../../../domains/repositories/models/remote_outcome.dart';
+import '../../../../shared/themes/workspace_theme.dart';
 import '../widgets/repository_action_menu.dart';
 
 enum SyncMode { fetch, pull }
@@ -113,6 +114,7 @@ class _SynchronizeDialogState extends State<SynchronizeDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final layout = WorkspaceLayout.of(context);
     final checkout = widget.checkout;
     final fetching = _mode == SyncMode.fetch;
     final pullRemote = _pullRemote;
@@ -123,13 +125,13 @@ class _SynchronizeDialogState extends State<SynchronizeDialog> {
         title: Text('Synchronize ${checkout.name}'),
         scrollable: true,
         content: SizedBox(
-          width: 500,
+          width: layout.formWidth,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Wrap(
-                spacing: 8,
+                spacing: layout.sm,
                 children: [
                   for (final (mode, label) in [
                     (SyncMode.fetch, 'Fetch only'),

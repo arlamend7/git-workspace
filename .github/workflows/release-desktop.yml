@@ -1,0 +1,172 @@
+name: Package a desktop release
+on:
+  push:
+    tags: ['v*.*.*']
+    branches: [main]
+    paths:
+      - 'pubspec.yaml'
+      - '.github/workflows/release-desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: git-workspace-desktop-release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-22.04
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      already_public: ${{ steps.version.outputs.already_public }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve release version and verify the source commit
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)(\+[0-9]+)?$/\1/p' pubspec.yaml)
+          tag="v$version"
+          [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "$tag"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft | grep -qx false; then
+            echo 'already_public=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-parse "refs/tags/$tag^{commit}")" = "$GITHUB_SHA"
+          fi
+
+  package:
+    needs: version
+    if: needs.version.outputs.already_public != 'true'
+    name: Package ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            runner: windows-2022
+          - platform: macos
+            runner: macos-15
+          - platform: linux
+            runner: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace-flutter
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-pub
+      - name: Install Linux desktop build dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev
+      - run: flutter build ${{ matrix.platform }} --release --no-pub
+      - name: Stage the x64 Visual C++ runtime
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'Visual Studio C++ build tools are missing.' }
+          $redist = Get-ChildItem (Join-Path $vs 'VC/Redist/MSVC') -Directory |
+            Where-Object { Test-Path (Join-Path $_.FullName 'x64/Microsoft.VC143.CRT') } |
+            Sort-Object { [version]$_.Name } -Descending |
+            Select-Object -First 1
+          if (-not $redist) { throw 'The x64 VC143 redistributable is missing.' }
+          $runtime = Join-Path $redist.FullName 'x64/Microsoft.VC143.CRT/*.dll'
+          Copy-Item $runtime 'build/windows/x64/runner/Release' -ErrorAction Stop
+      - name: Package Windows ZIP
+        if: matrix.platform == 'windows'
+        run: python tool/package_windows.py build/windows/x64/runner/Release dist
+      - name: Package macOS disk image
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: |
+          set -euo pipefail
+          app=build/macos/Build/Products/Release/git_workspace.app
+          for binary in Contents/MacOS/git_workspace Contents/Frameworks/App.framework/App Contents/Frameworks/FlutterMacOS.framework/FlutterMacOS; do
+            lipo -verify_arch x86_64 arm64 "$app/$binary"
+          done
+          codesign --verify --deep --strict "$app"
+          image=Git-Workspace-macOS-universal.dmg
+          mkdir -p dist "$RUNNER_TEMP/git-workspace-dmg"
+          ditto "$app" "$RUNNER_TEMP/git-workspace-dmg/Git Workspace.app"
+          hdiutil create -volname "Git Workspace" -srcfolder "$RUNNER_TEMP/git-workspace-dmg" -format UDZO "dist/$image"
+          hdiutil verify "dist/$image"
+          cd dist
+          shasum -a 256 "$image" > "$image.sha256"
+      - name: Package Linux archive
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle=build/linux/x64/release/bundle
+          archive=Git-Workspace-Linux-x64.tar.gz
+          test -x "$bundle/git_workspace"
+          test -s "$bundle/lib/libflutter_linux_gtk.so"
+          test -s "$bundle/lib/libapp.so"
+          test -s "$bundle/data/icudtl.dat"
+          test -d "$bundle/data/flutter_assets"
+          mkdir -p dist
+          tar -czf "dist/$archive" -C "$bundle" .
+          tar -tzf "dist/$archive" > /dev/null
+          cd dist
+          sha256sum "$archive" > "$archive.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: git-workspace-${{ matrix.platform }}
+          path: dist/
+          if-no-files-found: error
+
+  draft:
+    needs: [version, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: git-workspace-*
+          path: dist
+          merge-multiple: true
+      - name: Attach checked assets to a draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          packages=(Git-Workspace-Windows-x64.zip Git-Workspace-macOS-universal.dmg Git-Workspace-Linux-x64.tar.gz)
+          assets=()
+          for package in "${packages[@]}"; do
+            (cd dist && sha256sum -c "$package.sha256")
+            assets+=("dist/$package" "dist/$package.sha256")
+          done
+          if status=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft); then
+            if [[ "$status" != true ]]; then
+              echo "Release $RELEASE_TAG is already public."
+              exit 1
+            fi
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --generate-notes
+          fi

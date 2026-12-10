@@ -1,24 +1,28 @@
 # Publishing Git Workspace
 
-The landing page is published through GitHub Pages. The Windows ZIP is stored as a versioned GitHub Release asset and linked from the website once the release is public.
+GitHub Pages hosts the landing page. GitHub Releases hosts the versioned desktop downloads and their SHA-256 checksums. The landing page links directly to each platform's package when both files are present in the latest public stable release. Other platform buttons open the repository's Releases page.
 
 | Workflow | Trigger | Result |
 | --- | --- | --- |
-| [CI](../.github/workflows/ci.yml) | Push or pull request | Analysis, Flutter tests, packaging tests, and a downloadable web preview artifact |
-| [Windows release](../.github/workflows/release-windows.yml) | Push a stable `vMAJOR.MINOR.PATCH` tag on a commit reachable from `main` | Windows x64 portable ZIP and matching SHA-256 checksum on a draft release |
-| [Pages](../.github/workflows/pages.yml) | Landing-page changes on `main`, manual dispatch, or a release published, unpublished, or deleted | Deploys the landing page with download links for the latest complete stable release |
+| [CI](../.github/workflows/ci.yml) | Push or pull request | Analysis, Flutter tests, packaging tests, and a web preview artifact |
+| [Desktop release](../.github/workflows/release-desktop.yml) | Release workflow or version changes on `main`, manual dispatch from `main`, or a matching stable tag | Windows x64 ZIP, macOS universal DMG, Linux x64 tar.gz, and their checksums on a draft release |
+| [Pages](../.github/workflows/pages.yml) | Landing-page changes on `main`, manual dispatch, or a release published, unpublished, or deleted | Deploys the landing page with the available desktop downloads |
 
 ## Enable the site
 
-After the workflow is on GitHub `main`, select **Settings → Pages → Build and deployment → Source → GitHub Actions**. Run **Publish Git Workspace website** from `main` if the first push ran before Pages was enabled. GitHub should report the deployment URL in the workflow. The expected project site is [arlamend7.github.io/git-workspace](https://arlamend7.github.io/git-workspace/). See [GitHub Pages publishing sources](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+After the workflow is on GitHub `main`, select **Settings → Pages → Build and deployment → Source → GitHub Actions**. Run **Publish Git Workspace website** from `main` if the first push ran before Pages was enabled. The deployment URL appears in the workflow. The project site is [arlamend7.github.io/git-workspace](https://arlamend7.github.io/git-workspace/). The web preview remains a CI artifact.
 
-Before the first public Windows release, the site shows **In development**. The web preview is a CI artifact until it has synthetic data and runnable browser controls.
+## Prepare and publish a desktop release
 
-## Prepare and publish a Windows build
+1. Run CI on the intended `main` commit. Set the version in `pubspec.yaml`. An update to the version or desktop release workflow on `main` starts a build. You can also run it manually from `main` or push a matching tag. For `version: 0.1.0+1`, the release is `v0.1.0`.
+2. Wait for **Package a desktop release** to create the draft. Download the three packages and their matching checksums.
+3. Verify each checksum, then smoke-test the packaged app without Flutter installed. Use Windows 11 x64, macOS on Apple Silicon and Intel, and a compatible Linux x64 desktop with GTK 3. Check startup, settings persistence, repository discovery, clone, fetch/pull, and branch operations with Git installed. Include a repository path with spaces and verify the missing-Git error.
+4. Publish the verified draft. Pages redeploys from `main`. Confirm that the three download buttons and **Release notes & checksums** point to the same release.
 
-1. Run CI on the intended `main` commit. Create and push a version tag matching `pubspec.yaml`. For `version: 0.1.0+1`, the tag is `v0.1.0`.
-2. Wait for **Package a Windows release** to create the GitHub draft. Download `Git-Workspace-Windows-x64.zip` and `Git-Workspace-Windows-x64.zip.sha256`.
-3. On a clean Windows 11 x64 machine, verify the checksum and extract the entire ZIP into a new folder. Run `git_workspace.exe` and verify startup, settings persistence, local discovery, clone, fetch/pull, and local and remote branch checkout and creation with Git installed. Verify the missing-Git error separately. Test with a path containing spaces and confirm the app runs without Flutter or Visual Studio installed.
-4. Record the results, then publish the draft in **Releases**. The Pages workflow redeploys from `main`. Verify that **Download for Windows** opens the versioned ZIP and **Release notes & checksums** opens the same release.
+| Package | How to open |
+| --- | --- |
+| `Git-Workspace-Windows-x64.zip` | Extract the complete ZIP and run `git_workspace.exe`. The archive includes the Visual C++ runtime. |
+| `Git-Workspace-macOS-universal.dmg` | Open the disk image and copy **Git Workspace.app** into Applications. The build uses ad hoc signing. Developer ID signing and notarization are required for a standard Gatekeeper distribution. |
+| `Git-Workspace-Linux-x64.tar.gz` | Extract the complete archive into a folder and run `./git_workspace`. The executable loads the bundled Flutter libraries and data from that folder. |
 
-The packaging script includes the executable, Flutter and plugin DLLs, Visual C++ runtime, and application data. It verifies the ZIP and generates the checksum consumed by the draft workflow. See [Flutter's Windows bundle requirements](https://docs.flutter.dev/platform-integration/windows/building).
+The direct-distribution macOS Release configuration runs outside the App Sandbox so Git can access user-selected repositories, remote hosts, and system Git and SSH configuration. Any future Mac App Store build needs its own sandbox-compatible design.

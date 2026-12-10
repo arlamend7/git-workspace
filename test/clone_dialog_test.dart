@@ -19,7 +19,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(NavigationDestination).at(1));
+      await tester.tap(find.widgetWithText(Tab, 'Repositories'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Clone'));
       await tester.pumpAndSettle();

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../domains/repositories/models/checkout.dart';
 import '../../../../domains/repositories/models/git_remote.dart';
+import '../../../../shared/themes/workspace_theme.dart';
 
 enum RepositoryAction {
   synchronize('Synchronize', Icons.sync),
@@ -52,31 +53,35 @@ class RepositoryActionMenu extends StatelessWidget {
   final Map<RepositoryAction, ValueChanged<Checkout>> actions;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Divider(),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            for (final action in RepositoryAction.values) _actionButton(action),
-          ],
-        ),
-        if (checkout.remotes.isNotEmpty) ...[
+  Widget build(BuildContext context) {
+    final layout = WorkspaceLayout.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(layout.md, 0, layout.md, layout.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           const Divider(),
-          Text(
-            'Associated credentials',
-            style: Theme.of(context).textTheme.labelLarge,
+          Wrap(
+            spacing: layout.sm,
+            runSpacing: layout.xs,
+            children: [
+              for (final action in RepositoryAction.values)
+                _actionButton(action),
+            ],
           ),
-          for (final remote in checkout.remotes)
-            Text('${remote.name} · ${remoteCredentialLabel(remote)}'),
+          if (checkout.remotes.isNotEmpty) ...[
+            const Divider(),
+            Text(
+              'Associated credentials',
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+            for (final remote in checkout.remotes)
+              Text('${remote.name} · ${remoteCredentialLabel(remote)}'),
+          ],
         ],
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
   Widget _actionButton(RepositoryAction action) {
     final callback = actions[action];
