@@ -96,7 +96,10 @@ Future<void> withSetupReleaseInstaller(
     } finally {
       await sink.close();
     }
-    if (written != asset.size || !await _matchesDigest(file, asset.digest)) {
+    if (written != asset.size) {
+      throw StateError('The installer download was incomplete. Try again.');
+    }
+    if (!await setupInstallerMatchesDigest(file, asset.digest)) {
       throw StateError('The installer failed its SHA-256 check.');
     }
     await install(file);
@@ -137,7 +140,7 @@ Future<HttpClientResponse> _get(
   throw StateError('Could not download the official installer.');
 }
 
-Future<bool> _matchesDigest(File file, String expected) async {
+Future<bool> setupInstallerMatchesDigest(File file, String expected) async {
   final systemRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';
   final (command, args) = switch (Platform.operatingSystem) {
     'windows' => (
@@ -149,8 +152,8 @@ Future<bool> _matchesDigest(File file, String expected) async {
   };
   final result = await Process.run(command, args);
   return result.exitCode == 0 &&
-      RegExp(
-        '(?:^|\\\\s)$expected(?:\\\\s|\$)',
-        caseSensitive: false,
-      ).hasMatch(result.stdout as String);
+      (result.stdout as String)
+          .toLowerCase()
+          .split(RegExp(r'\s+'))
+          .contains(expected.toLowerCase());
 }

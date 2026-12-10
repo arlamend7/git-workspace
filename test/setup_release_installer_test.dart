@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/data/integrations/setup_release_installer.dart';
 
@@ -17,6 +19,19 @@ Map<String, Object> _asset(
 };
 
 void main() {
+  test('checks the digest of a downloaded installer file', () async {
+    final directory = await Directory.systemTemp.createTemp('installer check ');
+    addTearDown(() => directory.delete(recursive: true));
+    final file = await File('${directory.path}/test installer')
+        .writeAsString('abc');
+    const digest =
+        'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+    expect(await setupInstallerMatchesDigest(file, digest), isTrue);
+
+    await file.writeAsString('abd');
+    expect(await setupInstallerMatchesDigest(file, digest), isFalse);
+  });
+
   const names = {
     SetupInstallerTarget.windowsX64: 'Git-2.54.0-64-bit.exe',
     SetupInstallerTarget.windowsArm64: 'Git-2.54.0-arm64.exe',
