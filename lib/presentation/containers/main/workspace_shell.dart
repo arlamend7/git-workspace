@@ -5,15 +5,13 @@ import '../../../shared/themes/workspace_theme.dart';
 
 class WorkspaceShell extends StatefulWidget {
   const WorkspaceShell({
-    required this.tab,
-    required this.child,
-    required this.onSelected,
+    required this.initialTab,
+    required this.pages,
     super.key,
   });
 
-  final WorkspaceTab tab;
-  final Widget child;
-  final ValueChanged<WorkspaceTab> onSelected;
+  final WorkspaceTab initialTab;
+  final Map<WorkspaceTab, WidgetBuilder> pages;
 
   @override
   State<WorkspaceShell> createState() => _WorkspaceShellState();
@@ -21,17 +19,13 @@ class WorkspaceShell extends StatefulWidget {
 
 class _WorkspaceShellState extends State<WorkspaceShell>
     with SingleTickerProviderStateMixin {
+  late WorkspaceTab _selected = widget.initialTab;
+  late final _visited = <WorkspaceTab>{_selected};
   late final _tabs = TabController(
     length: WorkspaceTab.values.length,
-    initialIndex: widget.tab.index,
+    initialIndex: _selected.index,
     vsync: this,
   );
-
-  @override
-  void didUpdateWidget(WorkspaceShell oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (_tabs.index != widget.tab.index) _tabs.index = widget.tab.index;
-  }
 
   @override
   void dispose() {
@@ -51,7 +45,11 @@ class _WorkspaceShellState extends State<WorkspaceShell>
       dividerHeight: segmented ? 0 : null,
       onTap: (index) {
         final tab = WorkspaceTab.values[index];
-        if (tab != widget.tab) widget.onSelected(tab);
+        if (tab == _selected) return;
+        setState(() {
+          _selected = tab;
+          _visited.add(tab);
+        });
       },
       tabs: [
         for (final tab in WorkspaceTab.values)
@@ -63,6 +61,7 @@ class _WorkspaceShellState extends State<WorkspaceShell>
     );
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         centerTitle: segmented,
         toolbarHeight: segmented ? layout.toolbarHeight : 40,
         backgroundColor: theme.colorScheme.surfaceContainerLow,
@@ -129,7 +128,26 @@ class _WorkspaceShellState extends State<WorkspaceShell>
                 ),
               ),
       ),
-      body: widget.child,
+      body: IndexedStack(
+        index: _selected.index,
+        sizing: StackFit.expand,
+        children: [
+          for (final tab in WorkspaceTab.values)
+            if (_visited.contains(tab))
+              TickerMode(
+                enabled: tab == _selected,
+                child: ExcludeFocus(
+                  excluding: tab != _selected,
+                  child: Offstage(
+                    offstage: tab != _selected,
+                    child: Builder(builder: widget.pages[tab]!),
+                  ),
+                ),
+              )
+            else
+              const SizedBox.shrink(),
+        ],
+      ),
     );
   }
 

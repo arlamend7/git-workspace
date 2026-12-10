@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/app/workspace_app.dart';
+import 'package:git_workspace/presentation/containers/main/workspace_shell.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -41,6 +42,7 @@ void main() {
         await tester.pumpWidget(const WorkspaceApp());
         await tester.pumpAndSettle();
         final tabBar = find.byType(TabBar);
+        final shell = tester.state(find.byType(WorkspaceShell));
         int? activeTab() => tester.widget<TabBar>(tabBar).controller?.index;
 
         expect(
@@ -61,6 +63,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(activeTab(), 1);
         expect(find.byType(TextField), findsOneWidget);
+        await tester.enterText(find.byType(TextField), 'workspace');
         await tester.tap(find.widgetWithText(Tab, 'Settings'));
         await tester.pumpAndSettle();
         expect(activeTab(), 2);
@@ -68,6 +71,11 @@ void main() {
         await tester.tap(find.widgetWithText(Tab, 'Accounts'));
         await tester.pumpAndSettle();
         expect(activeTab(), 0);
+        await tester.tap(find.widgetWithText(Tab, 'Repositories'));
+        await tester.pumpAndSettle();
+        expect(tester.state(find.byType(WorkspaceShell)), same(shell));
+        expect(find.text('workspace'), findsOneWidget);
+        expect(find.byType(BackButton), findsNothing);
       },
     );
   }

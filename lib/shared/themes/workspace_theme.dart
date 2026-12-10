@@ -1,5 +1,3 @@
-import 'dart:ui' show FontVariation;
-
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
@@ -186,6 +184,9 @@ ThemeData workspaceTheme(Brightness brightness) {
       style: FilledButton.styleFrom(
         padding: buttonPadding,
         minimumSize: buttonSize,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.standard,
+        textStyle: text.labelMedium,
         shape: control,
       ),
     ),
@@ -193,6 +194,9 @@ ThemeData workspaceTheme(Brightness brightness) {
       style: OutlinedButton.styleFrom(
         padding: buttonPadding,
         minimumSize: buttonSize,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.standard,
+        textStyle: text.labelMedium,
         shape: control,
         side: outline,
         foregroundColor: colors.onSurface,
@@ -202,11 +206,21 @@ ThemeData workspaceTheme(Brightness brightness) {
       style: TextButton.styleFrom(
         padding: buttonPadding,
         minimumSize: buttonSize,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.standard,
+        textStyle: text.labelMedium,
         shape: control,
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
-      style: IconButton.styleFrom(shape: control, iconSize: layout.iconSize),
+      style: IconButton.styleFrom(
+        shape: control,
+        iconSize: layout.iconSize,
+        minimumSize: Size.square(layout.controlHeight),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.standard,
+      ),
     ),
     chipTheme: base.chipTheme.copyWith(
       backgroundColor: colors.surfaceContainerLow,

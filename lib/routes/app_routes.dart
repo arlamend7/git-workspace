@@ -25,12 +25,12 @@ class WorkspaceNavigation {
     routes: [
       RouteDefiner<void>.simple(
         path: '/',
-        builder: (context) => _buildTab(context, WorkspaceTab.accounts),
+        builder: (_) => _buildWorkspace(WorkspaceTab.accounts),
       ),
       for (final tab in WorkspaceTab.values)
         RouteDefiner<void>.simple(
           path: tab.path,
-          builder: (context) => _buildTab(context, tab),
+          builder: (_) => _buildWorkspace(tab),
         ),
       RouteDefiner<void>.simple(
         path: '/accounts/new',
@@ -48,18 +48,17 @@ class WorkspaceNavigation {
     ],
   );
 
-  Widget _buildTab(BuildContext context, WorkspaceTab tab) => WorkspaceShell(
-    tab: tab,
-    onSelected: (selected) => router.go(selected.path),
-    child: switch (tab) {
-      WorkspaceTab.accounts => AccountsPage(
+  Widget _buildWorkspace(WorkspaceTab initialTab) => WorkspaceShell(
+    initialTab: initialTab,
+    pages: {
+      WorkspaceTab.accounts: (_) => AccountsPage(
         accounts: dependencies.accounts,
         globalGitIdentity: dependencies.globalGitIdentity,
         onAdd: () => router.push<void>('/accounts/new'),
         onEdit: _openAccount,
       ),
-      WorkspaceTab.repositories => _buildRepositories(context),
-      WorkspaceTab.settings => SettingsPage(
+      WorkspaceTab.repositories: _buildRepositories,
+      WorkspaceTab.settings: (_) => SettingsPage(
         store: dependencies.store,
         chooseDirectory: dependencies.chooseDirectory,
         onFoldersChanged: dependencies.repositories.refresh,
