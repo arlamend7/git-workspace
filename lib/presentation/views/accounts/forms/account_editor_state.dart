@@ -74,134 +74,170 @@ class AccountEditorState extends State<AccountEditor> {
     }
   }
 
+  static const _providers = {
+    'GitHub': 'github.com',
+    'Azure DevOps': 'dev.azure.com',
+    'GitLab': 'gitlab.com',
+    'Bitbucket': 'bitbucket.org',
+    'Custom Git': '',
+  };
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final layout = WorkspaceLayout.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.account == null ? 'Add account' : 'Edit account'),
+    final title = widget.account == null ? 'Add credential' : 'Edit credential';
+    final provider = DropdownButtonFormField<String>(
+      initialValue: _provider,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'Provider'),
+      items: [
+        for (final name in _providers.keys)
+          DropdownMenuItem(value: name, child: Text(name)),
+      ],
+      onChanged: _saving
+          ? null
+          : (value) {
+              if (value == null) return;
+              setState(() {
+                _provider = value;
+                _host.text = _providers[value]!;
+              });
+            },
+    );
+    final label = TextFormField(
+      controller: _label,
+      enabled: !_saving,
+      decoration: const InputDecoration(
+        labelText: 'Account label',
+        hintText: 'e.g. Personal GitHub',
       ),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: layout.formWidth),
-          child: Form(
-            key: _form,
-            child: ListView(
-              padding: layout.pagePadding,
-              children: [
-                Card(
-                  child: Padding(
-                    padding: EdgeInsets.all(layout.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: layout.md,
-                      children: [
-                        DropdownButtonFormField<String>(
-                          initialValue: _provider,
-                          decoration: const InputDecoration(
-                            labelText: 'Provider',
-                          ),
-                          items: [
-                            for (final provider in [
-                              'GitHub',
-                              'GitLab',
-                              'Azure DevOps',
-                              'Bitbucket',
-                              'Custom Git',
-                            ])
-                              DropdownMenuItem(
-                                value: provider,
-                                child: Text(provider),
-                              ),
-                          ],
-                          onChanged: _saving
-                              ? null
-                              : (value) {
-                                  if (value == null) return;
-                                  setState(() {
-                                    _provider = value;
-                                    _host.text = switch (value) {
-                                      'GitHub' => 'github.com',
-                                      'GitLab' => 'gitlab.com',
-                                      'Azure DevOps' => 'dev.azure.com',
-                                      'Bitbucket' => 'bitbucket.org',
-                                      _ => '',
-                                    };
-                                  });
-                                },
-                        ),
-                        TextFormField(
-                          controller: _host,
-                          style: workspaceMono,
-                          enabled: !_saving,
-                          decoration: const InputDecoration(labelText: 'Host'),
-                          validator: _validateHost,
-                        ),
-                        TextFormField(
-                          controller: _label,
-                          enabled: !_saving,
-                          decoration: const InputDecoration(labelText: 'Label'),
-                          validator: _required,
-                        ),
-                        TextFormField(
-                          controller: _username,
-                          style: workspaceMono,
-                          enabled: !_saving,
-                          decoration: const InputDecoration(
-                            labelText: 'Username',
-                          ),
-                          validator: _required,
-                        ),
-                        DropdownButtonFormField<String>(
-                          initialValue: _method,
-                          decoration: const InputDecoration(
-                            labelText: 'Authentication',
-                          ),
-                          items: [
-                            for (final method in [
-                              'System Git',
-                              'Existing SSH identity',
-                            ])
-                              DropdownMenuItem(
-                                value: method,
-                                child: Text(method),
-                              ),
-                          ],
-                          onChanged: _saving
-                              ? null
-                              : (value) => setState(() => _method = value!),
-                        ),
-                        if (_error != null)
-                          Text(
-                            _error!,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                          ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            TextButton(
-                              onPressed: _saving
-                                  ? null
-                                  : () => Navigator.of(context).pop(),
-                              child: const Text('Cancel'),
-                            ),
-                            FilledButton(
-                              onPressed: _saving ? null : _save,
-                              child: Text(_saving ? 'Saving…' : 'Save account'),
-                            ),
-                          ],
-                        ),
-                      ],
+      validator: _required,
+    );
+    final host = TextFormField(
+      controller: _host,
+      enabled: !_saving,
+      style: workspaceMono,
+      decoration: const InputDecoration(labelText: 'Host'),
+      validator: _validateHost,
+    );
+    final username = TextFormField(
+      controller: _username,
+      enabled: !_saving,
+      style: workspaceMono,
+      decoration: const InputDecoration(labelText: 'Username'),
+      validator: _required,
+    );
+    return PopScope(
+      canPop: !_saving,
+      child: AlertDialog(
+        title: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title),
+                  Text(
+                    'Saved locally. Authentication uses your system Git settings.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Close dialog',
+              onPressed: _saving ? null : () => Navigator.of(context).pop(),
+              icon: const Icon(Icons.close),
+            ),
+          ],
+        ),
+        scrollable: true,
+        content: SizedBox(
+          width: layout.formWidth,
+          child: Form(
+            key: _form,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final wide = constraints.maxWidth >= 360;
+                final fieldWidth = wide
+                    ? (constraints.maxWidth - layout.sm) / 2
+                    : constraints.maxWidth;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: layout.md,
+                  children: [
+                    Wrap(
+                      spacing: layout.sm,
+                      runSpacing: layout.sm,
+                      children: [
+                        for (final field in [provider, label, host, username])
+                          SizedBox(width: fieldWidth, child: field),
+                      ],
+                    ),
+                    Text(
+                      'Authentication method',
+                      style: theme.textTheme.labelMedium,
+                    ),
+                    SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(
+                          value: 'System Git',
+                          label: Text('System Git'),
+                        ),
+                        ButtonSegment(
+                          value: 'Existing SSH identity',
+                          label: Text('Existing SSH identity'),
+                        ),
+                      ],
+                      selected: {_method},
+                      onSelectionChanged: _saving
+                          ? null
+                          : (selection) {
+                              setState(() => _method = selection.single);
+                            },
+                    ),
+                    Text(
+                      _method == 'System Git'
+                          ? 'HTTPS remotes use Git’s configured credential helper.'
+                          : 'SSH remotes use your SSH configuration and agent.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    if (_error case final error?)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          error,
+                          style: TextStyle(color: theme.colorScheme.error),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
           ),
         ),
+        actions: [
+          OutlinedButton(
+            onPressed: _saving ? null : () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            child: Text(
+              _saving
+                  ? 'Saving…'
+                  : widget.account == null
+                  ? 'Add credential'
+                  : 'Save changes',
+            ),
+          ),
+        ],
       ),
     );
   }

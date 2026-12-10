@@ -34,7 +34,8 @@ class WorkspaceNavigation {
         ),
       RouteDefiner<void>.simple(
         path: '/accounts/new',
-        builder: (_) => AccountEditor(accounts: dependencies.accounts),
+        builder: (_) =>
+            Scaffold(body: AccountEditor(accounts: dependencies.accounts)),
       ),
       RouteDefiner<void>(
         path: '/accounts/:id/edit',
@@ -51,11 +52,11 @@ class WorkspaceNavigation {
   Widget _buildWorkspace(WorkspaceTab initialTab) => WorkspaceShell(
     initialTab: initialTab,
     pages: {
-      WorkspaceTab.accounts: (_) => AccountsPage(
+      WorkspaceTab.accounts: (context) => AccountsPage(
         accounts: dependencies.accounts,
         globalGitIdentity: dependencies.globalGitIdentity,
-        onAdd: () => router.push<void>('/accounts/new'),
-        onEdit: _openAccount,
+        onAdd: () => _openAccount(context),
+        onEdit: (account) => _openAccount(context, account),
       ),
       WorkspaceTab.repositories: _buildRepositories,
       WorkspaceTab.settings: (_) => SettingsPage(
@@ -66,14 +67,21 @@ class WorkspaceNavigation {
     },
   );
 
-  void _openAccount(GitAccount account) {
-    router.push<void>('/accounts/${account.id}/edit');
+  void _openAccount(BuildContext context, [GitAccount? account]) {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) =>
+          AccountEditor(accounts: dependencies.accounts, account: account),
+    );
   }
 
   Widget _editAccount(String id) {
     final account = dependencies.accounts.find(id);
     if (account != null) {
-      return AccountEditor(accounts: dependencies.accounts, account: account);
+      return Scaffold(
+        body: AccountEditor(accounts: dependencies.accounts, account: account),
+      );
     }
     return Scaffold(
       appBar: AppBar(title: const Text('Account unavailable')),

@@ -38,7 +38,7 @@ class AccountsPage extends StatelessWidget {
                 FilledButton.icon(
                   onPressed: onAdd,
                   icon: const Icon(Icons.add),
-                  label: const Text('Add account'),
+                  label: const Text('Add credential'),
                 ),
             ],
           ),
