@@ -170,7 +170,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Checkout a branch before pulling.'), findsOneWidget);
       expect(find.text('This repository has no remotes.'), findsNWidgets(2));
-      await tester.tap(find.text('Branches'));
+      final branches = find.text('Branches');
+      await tester.ensureVisible(branches);
+      await tester.tap(branches);
       expect(selected.last, (RepositoryAction.branches, beta));
     },
   );
