@@ -1,0 +1,78 @@
+name: Publish Git Workspace website
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'tool/stage_pages.py'
+      - 'tool/package_windows.py'
+      - '.github/workflows/pages.yml'
+  release:
+    types: [published, unpublished, deleted]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: git-workspace-pages-${{ github.event_name == 'release' && 'requests' || 'deploy' }}
+  cancel-in-progress: false
+
+jobs:
+  request-main-deploy:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref main --repo "$GITHUB_REPOSITORY"
+
+  stage:
+    if: github.event_name != 'release' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+      - name: Stage the landing page with the latest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/github-release.json"
+          errors="$RUNNER_TEMP/github-release-error.txt"
+          if ! gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$release" 2> "$errors"; then
+            if grep -Fq '(HTTP 404)' "$errors"; then
+              printf '{}\n' > "$release"
+            else
+              cat "$errors" >&2
+              exit 1
+            fi
+          fi
+          python3 tool/stage_pages.py site "$RUNNER_TEMP/git-workspace-site" \
+            --repository "$GITHUB_REPOSITORY" --release-json "$release"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/git-workspace-site
+
+  deploy:
+    needs: stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4
