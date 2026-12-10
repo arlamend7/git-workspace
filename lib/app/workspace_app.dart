@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/repositories/memory_discovery.dart';
+import '../domains/accounts/contracts/hosted_account_access.dart';
 import '../domains/accounts/models/git_identity.dart';
 import '../domains/repositories/contracts/branch_operations.dart';
 import '../domains/repositories/contracts/clone_repository.dart';
@@ -14,6 +15,7 @@ class WorkspaceApp extends StatefulWidget {
   const WorkspaceApp({
     this.storage,
     this.readGlobalGitIdentity,
+    this.hostedAccountAccess,
     this.clone,
     this.chooseDirectory,
     this.synchronize,
@@ -24,6 +26,7 @@ class WorkspaceApp extends StatefulWidget {
 
   final WorkspaceStorage? storage;
   final Future<GitIdentity?> Function()? readGlobalGitIdentity;
+  final HostedAccountAccess? hostedAccountAccess;
   final CloneRepository? clone;
   final ChooseDirectory? chooseDirectory;
   final SynchronizeOperations? synchronize;

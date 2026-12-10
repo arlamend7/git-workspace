@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../domains/repositories/models/branch_ref.dart';
 import '../../../../domains/repositories/models/git_failure.dart';
 import '../../../../shared/themes/workspace_theme.dart';
+import '../../../../shared/widgets/workspace_dropdown.dart';
 
 class CreateBranchDialog extends StatefulWidget {
   const CreateBranchDialog({
@@ -111,26 +112,16 @@ class _CreateBranchDialogState extends State<CreateBranchDialog> {
                   onChanged: (_) => setState(() {}),
                 ),
                 SizedBox(height: layout.sm),
-                DropdownButtonFormField<String>(
-                  initialValue: _base,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Based on'),
-                  items: [
-                    const DropdownMenuItem(
-                      value: 'HEAD',
-                      child: Text('HEAD (current commit)'),
-                    ),
+                WorkspaceDropdown<String>(
+                  value: _base,
+                  label: 'Based on',
+                  options: {
+                    'HEAD': 'HEAD (current commit)',
                     for (final branch in widget.branches)
-                      DropdownMenuItem(
-                        value: branch.fullName,
-                        child: Text(
-                          branch.remote == null
-                              ? branch.name
-                              : '${branch.remote}/${branch.name} (remote)',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
+                      branch.fullName: branch.remote == null
+                          ? branch.name
+                          : '${branch.remote}/${branch.name} (remote)',
+                  },
                   onChanged: _busy
                       ? null
                       : (value) {

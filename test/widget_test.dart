@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/app/workspace_app.dart';
 import 'package:git_workspace/presentation/containers/main/workspace_shell.dart';
+import 'package:git_workspace/shared/widgets/workspace_dropdown.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -59,6 +60,8 @@ void main() {
               : const Color(0xfffaf8ff),
         );
 
+        expect(header.toolbarHeight, 0);
+        expect(tester.getTopLeft(tabBar).dy, lessThanOrEqualTo(24));
         expect(activeTab(), 0);
         await tester.tap(find.widgetWithText(Tab, 'Repositories'));
         await tester.pumpAndSettle();
@@ -69,6 +72,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(activeTab(), 2);
         expect(find.text('General'), findsOneWidget);
+        final appearance = tester.getSize(
+          find.byType(WorkspaceDropdown<ThemeMode>),
+        );
+        expect(appearance.height, greaterThanOrEqualTo(48));
+        expect(appearance.width, greaterThanOrEqualTo(160));
         await tester.tap(find.widgetWithText(Tab, 'Accounts'));
         await tester.pumpAndSettle();
         expect(activeTab(), 0);

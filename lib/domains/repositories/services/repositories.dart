@@ -1,14 +1,19 @@
 import 'package:flutter/foundation.dart';
 
+import '../../accounts/contracts/account_repository.dart';
+import '../../accounts/contracts/hosted_account_access.dart';
 import '../../storage/services/workspace_store.dart';
 import '../contracts/repository_discovery.dart';
 import '../models/catalog_repository.dart';
 import '../models/checkout.dart';
 
 class Repositories extends ChangeNotifier {
-  Repositories(this.store, this.discovery);
+  Repositories(this.store, this.discovery, {this.accounts, this.hostedAccess});
   final WorkspaceStore store;
   final RepositoryDiscovery discovery;
+  final AccountRepository? accounts;
+  final HostedAccountAccess? hostedAccess;
+  Set<String> verifiedAccounts = {};
 
   List<String> get roots =>
       (store.get<List<dynamic>>('roots') ?? []).cast<String>();
@@ -51,6 +56,19 @@ class Repositories extends ChangeNotifier {
   Future<void> _discover() async {
     try {
       if (_disposed) return;
+      final local = _discoverLocal();
+      final hosted = _discoverHosted();
+      final localWarnings = await local;
+      if (!_disposed) notifyListeners();
+      warnings = [...localWarnings, ...await hosted];
+    } finally {
+      _activeRefresh = null;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<List<String>> _discoverLocal() async {
+    try {
       final result = await discovery.discover(
         [
           ...roots,
@@ -62,14 +80,51 @@ class Repositories extends ChangeNotifier {
       );
       checkouts = result.checkouts;
       warnings = result.warnings;
+      return result.warnings;
     } catch (_) {
-      warnings = [
+      return [
         'Could not refresh local repositories. Check Git and your monitored folders.',
       ];
-    } finally {
-      _activeRefresh = null;
-      if (!_disposed) notifyListeners();
     }
+  }
+
+  Future<List<String>> _discoverHosted() async {
+    final access = hostedAccess;
+    final accountRepository = accounts;
+    if (access == null || accountRepository == null) return [];
+    final repositories = <String, CatalogRepository>{};
+    final verified = <String>{};
+    final warnings = <String>[];
+    for (final account in accountRepository.all.where(access.supports)) {
+      try {
+        final result = await access.listRepositories(account);
+        verified.add(account.id);
+        for (final repo in result.repositories) {
+          final key = repo.url.toLowerCase();
+          final existing = repositories[key];
+          repositories[key] = CatalogRepository(
+            repo.name,
+            repo.url,
+            {...?existing?.accountIds, ...repo.accountIds}.toList(),
+          );
+        }
+        if (result.restricted) {
+          warnings.add(
+            '${account.label}: Some organization repositories require GitHub SSO authorization.',
+          );
+        }
+      } on HostedAccountFailure catch (error) {
+        warnings.add('${account.label}: ${error.message}');
+      } catch (_) {
+        warnings.add(
+          '${account.label}: Could not verify the GitHub account or load its repositories.',
+        );
+      }
+    }
+    verifiedAccounts = verified;
+    catalog = repositories.values.toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    return warnings;
   }
 
   @override

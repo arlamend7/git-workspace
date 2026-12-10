@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:route_definer/material.dart';
 
@@ -34,8 +36,7 @@ class WorkspaceNavigation {
         ),
       RouteDefiner<void>.simple(
         path: '/accounts/new',
-        builder: (_) =>
-            Scaffold(body: AccountEditor(accounts: dependencies.accounts)),
+        builder: (_) => Scaffold(body: _buildAccountEditor()),
       ),
       RouteDefiner<void>(
         path: '/accounts/:id/edit',
@@ -55,6 +56,7 @@ class WorkspaceNavigation {
       WorkspaceTab.accounts: (context) => AccountsPage(
         accounts: dependencies.accounts,
         globalGitIdentity: dependencies.globalGitIdentity,
+        repositories: dependencies.repositories,
         onAdd: () => _openAccount(context),
         onEdit: (account) => _openAccount(context, account),
       ),
@@ -71,17 +73,25 @@ class WorkspaceNavigation {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) =>
-          AccountEditor(accounts: dependencies.accounts, account: account),
+      builder: (_) => _buildAccountEditor(account),
     );
   }
+
+  Widget _buildAccountEditor([GitAccount? account]) => AccountEditor(
+    accounts: dependencies.accounts,
+    account: account,
+    hostedAccess: dependencies.hostedAccountAccess,
+    onSaved: () {
+      if (dependencies.hostedAccountAccess != null) {
+        unawaited(dependencies.repositories.refreshAfterGitOperation());
+      }
+    },
+  );
 
   Widget _editAccount(String id) {
     final account = dependencies.accounts.find(id);
     if (account != null) {
-      return Scaffold(
-        body: AccountEditor(accounts: dependencies.accounts, account: account),
-      );
+      return Scaffold(body: _buildAccountEditor(account));
     }
     return Scaffold(
       appBar: AppBar(title: const Text('Account unavailable')),
@@ -104,6 +114,14 @@ class WorkspaceNavigation {
       ),
       null => null,
     },
+    onCloneUrl: switch (dependencies.clone) {
+      final clone? => (url) => showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _buildClone(clone, url),
+      ),
+      null => null,
+    },
     actions: {
       if (dependencies.branches != null)
         RepositoryAction.branches: (repo) => _openBranches(context, repo),
@@ -116,7 +134,8 @@ class WorkspaceNavigation {
     },
   );
 
-  Widget _buildClone(CloneRepository clone) => CloneDialog(
+  Widget _buildClone(CloneRepository clone, [String? url]) => CloneDialog(
+    initialUrl: url,
     clone: (request) async {
       final result = await clone(request);
       await dependencies.repositories.register(result);

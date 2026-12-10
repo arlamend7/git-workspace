@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../domains/accounts/contracts/account_repository.dart';
 import '../../../../domains/accounts/models/git_account.dart';
 import '../../../../domains/accounts/models/git_identity.dart';
+import '../../../../domains/repositories/services/repositories.dart';
 import '../../../../shared/themes/workspace_theme.dart';
 import '../../../../shared/widgets/workspace_page.dart';
 
@@ -10,6 +11,7 @@ class AccountsPage extends StatelessWidget {
   const AccountsPage({
     required this.accounts,
     this.globalGitIdentity,
+    this.repositories,
     this.onAdd,
     this.onEdit,
     super.key,
@@ -17,12 +19,13 @@ class AccountsPage extends StatelessWidget {
 
   final AccountRepository accounts;
   final GitIdentity? globalGitIdentity;
+  final Repositories? repositories;
   final VoidCallback? onAdd;
   final ValueChanged<GitAccount>? onEdit;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: accounts,
+    listenable: Listenable.merge([accounts, repositories]),
     builder: (context, _) {
       final items = accounts.all;
       final layout = WorkspaceLayout.of(context);
@@ -65,7 +68,13 @@ class AccountsPage extends StatelessWidget {
                   spacing: layout.sm,
                   children: [
                     Text(account.label),
-                    Text('Unverified', style: theme.textTheme.labelMedium),
+                    Text(
+                      repositories?.verifiedAccounts.contains(account.id) ??
+                              false
+                          ? 'Verified'
+                          : 'Unverified',
+                      style: theme.textTheme.labelMedium,
+                    ),
                   ],
                 ),
                 subtitle: Column(

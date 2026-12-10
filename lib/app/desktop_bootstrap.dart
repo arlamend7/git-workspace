@@ -1,5 +1,6 @@
 import 'package:file_selector/file_selector.dart';
 
+import '../data/accounts/github/github_account_access.dart';
 import '../data/git/git_cli.dart';
 import '../data/repositories/git/local_branch_operations.dart';
 import '../data/repositories/git/local_clone.dart';
@@ -12,6 +13,7 @@ WorkspaceApp buildDesktopApp() {
   const git = GitCli();
   return WorkspaceApp(
     storage: FileWorkspaceStorage.forDesktop(),
+    hostedAccountAccess: const GitHubAccountAccess(git),
     readGlobalGitIdentity: git.readGlobalIdentity,
     chooseDirectory: getDirectoryPath,
     clone: const LocalClone(git).call,

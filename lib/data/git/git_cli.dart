@@ -84,6 +84,71 @@ class GitCli {
     }
   }
 
+  Future<bool> signInWithGitHub(String username) async {
+    final result = await _runCredentialCommand([
+      'credential-manager',
+      'github',
+      'login',
+      '--username',
+      username,
+      '--browser',
+      '--force',
+    ], browser: true);
+    return result.exitCode == 0;
+  }
+
+  Future<ProcessResult> readCredential(
+    String input, {
+    bool managerOnly = false,
+  }) => _runCredentialCommand([
+    '-c',
+    'core.askPass=',
+    '-c',
+    'credential.interactive=false',
+    if (managerOnly) ...[
+      '-c',
+      'credential.helper=',
+      '-c',
+      'credential.helper=manager',
+    ],
+    'credential',
+    'fill',
+  ], input: input);
+
+  Future<ProcessResult> _runCredentialCommand(
+    List<String> args, {
+    String? input,
+    bool browser = false,
+  }) async {
+    final process = await Process.start(
+      executable,
+      args,
+      workingDirectory: Directory.systemTemp.path,
+      environment: {
+        'GIT_TERMINAL_PROMPT': '0',
+        'GIT_ASKPASS': '',
+        'SSH_ASKPASS': '',
+        'GCM_INTERACTIVE': browser ? 'true' : 'false',
+        if (browser) 'GCM_GITHUB_AUTHMODES': 'browser',
+      },
+    );
+    final stdout = const Utf8Codec(allowMalformed: true).decoder
+        .bind(process.stdout)
+        .join();
+    final stderr = process.stderr.drain<void>();
+    try {
+      if (input != null) process.stdin.write(input);
+      await process.stdin.close();
+      final code = await process.exitCode.timeout(
+        browser ? const Duration(minutes: 3) : const Duration(seconds: 10),
+      );
+      await stderr;
+      return ProcessResult(process.pid, code, await stdout, '');
+    } finally {
+      process.kill();
+    }
+  }
+
   Future<String> require(
     List<String> args, {
     String? directory,

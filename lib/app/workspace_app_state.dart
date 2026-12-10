@@ -13,6 +13,7 @@ class WorkspaceAppState extends State<WorkspaceApp> {
     storage: widget.storage,
     readGlobalGitIdentity: widget.readGlobalGitIdentity,
     discovery: widget.discovery,
+    hostedAccountAccess: widget.hostedAccountAccess,
     clone: widget.clone,
     chooseDirectory: widget.chooseDirectory,
     synchronize: widget.synchronize,

@@ -4,6 +4,7 @@ import 'dart:io';
 import '../../../domains/repositories/contracts/repository_discovery.dart';
 import '../../../domains/repositories/models/checkout.dart';
 import '../../../domains/repositories/models/discovery_result.dart';
+import '../../../domains/repositories/models/git_failure.dart';
 import '../../../domains/repositories/models/git_remote.dart';
 import '../../git/git_cli.dart';
 
@@ -22,24 +23,34 @@ class LocalDiscovery implements RepositoryDiscovery {
     final pending = Queue<(Directory, int)>.of(
       roots.map((root) => (Directory(root), 0)),
     );
-    final seen = <String>{};
+    final inspected = <String>{};
+    final scanned = <String>{};
     final checkouts = <Checkout>[];
     final warnings = <String>[];
     while (pending.isNotEmpty) {
       final (directory, depth) = pending.removeFirst();
       try {
         final path = await directory.resolveSymbolicLinks();
-        if (!seen.add(Platform.isWindows ? path.toLowerCase() : path)) continue;
+        final key = Platform.isWindows ? path.toLowerCase() : path;
         final dotGit = await FileSystemEntity.type(
           '$path${Platform.pathSeparator}.git',
           followLinks: false,
         );
-        if (dotGit == FileSystemEntityType.directory ||
-            dotGit == FileSystemEntityType.file) {
-          final checkout = await inspect(path);
-          if (checkout != null) checkouts.add(checkout);
+        if (inspected.add(key) &&
+            (dotGit == FileSystemEntityType.directory ||
+                dotGit == FileSystemEntityType.file)) {
+          try {
+            final checkout = await inspect(path);
+            if (checkout == null) {
+              warnings.add('Could not inspect Git checkout at $path.');
+            } else {
+              checkouts.add(checkout);
+            }
+          } on GitFailure {
+            warnings.add('Could not inspect Git checkout at $path.');
+          }
         }
-        if (recursive || depth == 0) {
+        if ((recursive || depth == 0) && scanned.add(key)) {
           await for (final entry in Directory(path).list(followLinks: false)) {
             if (entry is! Directory) continue;
             final name = entry.uri.pathSegments

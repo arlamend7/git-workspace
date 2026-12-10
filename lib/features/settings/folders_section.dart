@@ -74,6 +74,9 @@ class _FoldersSectionState extends State<FoldersSection> {
       children: [
         ListTile(
           title: const Text('Monitored folders'),
+          subtitle: const Text(
+            'Local checkouts are discovered in these folders at startup.',
+          ),
           trailing: TextButton(
             child: const Text('Add folder'),
             onPressed: () async {

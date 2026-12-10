@@ -53,33 +53,8 @@ class _WorkspaceShellState extends State<WorkspaceShell>
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        centerTitle: segmented,
-        toolbarHeight: segmented ? layout.toolbarHeight : 40,
+        toolbarHeight: 0,
         backgroundColor: theme.colorScheme.surfaceContainerLow,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: layout.sm,
-          children: [
-            Image.asset(
-              'assets/branding/git-workspace.png',
-              width: 20,
-              height: 20,
-              excludeFromSemantics: true,
-            ),
-            Text(
-              'Git Workspace',
-              style: workspaceType(14, 20, 600, heading: true),
-            ),
-            if (!segmented) _localBadge(theme),
-          ],
-        ),
-        actions: [
-          if (segmented)
-            Padding(
-              padding: EdgeInsets.only(right: layout.md),
-              child: Center(child: _localBadge(theme)),
-            ),
-        ],
         bottom: segmented
             ? PreferredSize(
                 preferredSize: Size.fromHeight(
@@ -141,20 +116,4 @@ class _WorkspaceShellState extends State<WorkspaceShell>
       ),
     );
   }
-
-  Widget _localBadge(ThemeData theme) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: theme.colorScheme.surfaceContainer,
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      child: Text(
-        'Local',
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      ),
-    ),
-  );
 }

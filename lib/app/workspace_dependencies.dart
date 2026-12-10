@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import '../domains/accounts/contracts/hosted_account_access.dart';
 import '../data/accounts/workspace_account_repository.dart';
 import '../data/storage/memory_workspace_storage.dart';
 import '../domains/accounts/contracts/account_repository.dart';
@@ -17,19 +20,26 @@ final class WorkspaceDependencies {
     WorkspaceStorage? storage,
     required RepositoryDiscovery discovery,
     this.readGlobalGitIdentity,
+    this.hostedAccountAccess,
     this.clone,
     this.chooseDirectory,
     this.synchronize,
     this.branches,
   }) : store = WorkspaceStore(storage ?? MemoryWorkspaceStorage()) {
     accounts = WorkspaceAccountRepository(store);
-    repositories = Repositories(store, discovery);
+    repositories = Repositories(
+      store,
+      discovery,
+      accounts: accounts,
+      hostedAccess: hostedAccountAccess,
+    );
   }
 
   final WorkspaceStore store;
   late final AccountRepository accounts;
   late final Repositories repositories;
   final Future<GitIdentity?> Function()? readGlobalGitIdentity;
+  final HostedAccountAccess? hostedAccountAccess;
   GitIdentity? globalGitIdentity;
   final CloneRepository? clone;
   final ChooseDirectory? chooseDirectory;
@@ -38,13 +48,10 @@ final class WorkspaceDependencies {
 
   Future<void> initialize() async {
     await store.load();
-    await Future.wait([
-      repositories.refresh(),
-      if (readGlobalGitIdentity case final read?)
-        read().then<void>((identity) {
-          globalGitIdentity = identity;
-        }),
-    ]);
+    if (readGlobalGitIdentity case final read?) {
+      globalGitIdentity = await read();
+    }
+    unawaited(repositories.refresh());
   }
 
   void dispose() {

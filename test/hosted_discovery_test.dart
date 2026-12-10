@@ -1,0 +1,83 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:git_workspace/data/accounts/workspace_account_repository.dart';
+import 'package:git_workspace/data/repositories/memory_discovery.dart';
+import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
+import 'package:git_workspace/domains/accounts/contracts/hosted_account_access.dart';
+import 'package:git_workspace/domains/accounts/models/git_account.dart';
+import 'package:git_workspace/domains/repositories/models/catalog_repository.dart';
+import 'package:git_workspace/domains/repositories/services/repositories.dart';
+import 'package:git_workspace/domains/storage/services/workspace_store.dart';
+
+GitAccount _account(String username, {String provider = 'GitHub'}) =>
+    GitAccount(
+      id: username,
+      provider: provider,
+      host: provider == 'GitHub' ? 'github.com' : 'gitlab.com',
+      label: username,
+      username: username,
+      method: 'System Git',
+    );
+
+class _HostedAccess implements HostedAccountAccess {
+  final checked = <String>[];
+
+  @override
+  bool supports(GitAccount account) => account.provider == 'GitHub';
+
+  @override
+  Future<void> signIn(GitAccount account) async {}
+
+  @override
+  Future<({List<CatalogRepository> repositories, bool restricted})>
+  listRepositories(GitAccount account) async {
+    checked.add(account.id);
+    if (account.id == 'expired') {
+      throw const HostedAccountFailure('Sign in again.');
+    }
+    return (
+      repositories: [
+        CatalogRepository('org/shared', 'https://github.com/org/shared.git', [
+          account.id,
+        ]),
+      ],
+      restricted: account.id == 'work',
+    );
+  }
+}
+
+void main() {
+  test(
+    'merges accessible repositories and reports per-account failures',
+    () async {
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      final accounts = WorkspaceAccountRepository(store);
+      final hosted = _HostedAccess();
+      final repositories = Repositories(
+        store,
+        const MemoryDiscovery(),
+        accounts: accounts,
+        hostedAccess: hosted,
+      );
+      addTearDown(store.dispose);
+      addTearDown(repositories.dispose);
+      for (final account in [
+        _account('personal'),
+        _account('expired'),
+        _account('work'),
+        _account('other', provider: 'GitLab'),
+      ]) {
+        await accounts.save(account);
+      }
+
+      await repositories.refresh();
+
+      expect(hosted.checked, ['personal', 'expired', 'work']);
+      expect(repositories.verifiedAccounts, {'personal', 'work'});
+      expect(repositories.catalog.single.accountIds, ['personal', 'work']);
+      expect(repositories.warnings, [
+        'expired: Sign in again.',
+        contains('work: Some organization repositories require GitHub SSO'),
+      ]);
+    },
+  );
+}

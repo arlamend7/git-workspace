@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../domains/accounts/contracts/hosted_account_access.dart';
 import '../../../../domains/accounts/models/git_account.dart';
 import '../../../../shared/themes/workspace_theme.dart';
+import '../../../../shared/widgets/workspace_dropdown.dart';
 import 'account_editor.dart';
 
 class AccountEditorState extends State<AccountEditor> {
@@ -16,6 +18,20 @@ class AccountEditorState extends State<AccountEditor> {
   late String _provider = widget.account?.provider ?? 'GitHub';
   late String _method = widget.account?.method ?? 'System Git';
   bool _saving = false;
+  bool _signingIn = false;
+  bool get _busy => _saving || _signingIn;
+  bool _signedIn = false;
+  late final _id =
+      widget.account?.id ?? DateTime.now().microsecondsSinceEpoch.toString();
+
+  GitAccount get _draft => GitAccount(
+    id: _id,
+    provider: _provider,
+    host: _host.text.trim().toLowerCase(),
+    label: _label.text.trim(),
+    username: _username.text.trim(),
+    method: _method,
+  );
   String? _error;
 
   @override
@@ -48,18 +64,8 @@ class AccountEditorState extends State<AccountEditor> {
       _error = null;
     });
     try {
-      await widget.accounts.save(
-        GitAccount(
-          id:
-              widget.account?.id ??
-              DateTime.now().microsecondsSinceEpoch.toString(),
-          provider: _provider,
-          host: _host.text.trim().toLowerCase(),
-          label: _label.text.trim(),
-          username: _username.text.trim(),
-          method: _method,
-        ),
-      );
+      await widget.accounts.save(_draft);
+      widget.onSaved?.call();
       if (mounted) Navigator.of(context).pop();
     } on StateError catch (error) {
       if (mounted) setState(() => _error = error.message.toString());
@@ -71,6 +77,35 @@ class AccountEditorState extends State<AccountEditor> {
       }
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _signIn() async {
+    final access = widget.hostedAccess;
+    final account = _draft;
+    if (access == null || !access.supports(account)) return;
+    if (account.username.isEmpty) {
+      setState(() => _error = 'Enter your GitHub username before signing in.');
+      return;
+    }
+    setState(() {
+      _signingIn = true;
+      _signedIn = false;
+      _error = null;
+    });
+    try {
+      await access.signIn(account);
+      if (mounted) setState(() => _signedIn = true);
+    } on HostedAccountFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = 'Could not start GitHub sign-in. Check Git and Git Credential Manager.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _signingIn = false);
     }
   }
 
@@ -86,10 +121,10 @@ class AccountEditorState extends State<AccountEditor> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final layout = WorkspaceLayout.of(context);
-    final wide = MediaQuery.sizeOf(context).width >= 460;
+    final wide = MediaQuery.sizeOf(context).width >= 560;
     Widget fieldPair(Widget first, Widget second) => wide
         ? Row(
-            spacing: layout.sm,
+            spacing: layout.md,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(child: first),
@@ -102,27 +137,24 @@ class AccountEditorState extends State<AccountEditor> {
             children: [first, second],
           );
     final title = widget.account == null ? 'Add credential' : 'Edit credential';
-    final provider = DropdownButtonFormField<String>(
-      initialValue: _provider,
-      isExpanded: true,
-      decoration: const InputDecoration(labelText: 'Provider'),
-      items: [
-        for (final name in _providers.keys)
-          DropdownMenuItem(value: name, child: Text(name)),
-      ],
-      onChanged: _saving
+    final provider = WorkspaceDropdown<String>(
+      value: _provider,
+      label: 'Provider',
+      options: {for (final name in _providers.keys) name: name},
+      onChanged: _busy
           ? null
           : (value) {
               if (value == null) return;
               setState(() {
                 _provider = value;
+                _signedIn = false;
                 _host.text = _providers[value]!;
               });
             },
     );
     final label = TextFormField(
       controller: _label,
-      enabled: !_saving,
+      enabled: !_busy,
       decoration: const InputDecoration(
         labelText: 'Account label',
         hintText: 'e.g. Personal GitHub',
@@ -131,20 +163,22 @@ class AccountEditorState extends State<AccountEditor> {
     );
     final host = TextFormField(
       controller: _host,
-      enabled: !_saving,
+      enabled: !_busy,
       style: workspaceMono,
       decoration: const InputDecoration(labelText: 'Host'),
       validator: _validateHost,
+      onChanged: (_) => setState(() => _signedIn = false),
     );
     final username = TextFormField(
       controller: _username,
-      enabled: !_saving,
+      enabled: !_busy,
       style: workspaceMono,
       decoration: const InputDecoration(labelText: 'Username'),
+      onChanged: (_) => setState(() => _signedIn = false),
       validator: _required,
     );
     return PopScope(
-      canPop: !_saving,
+      canPop: !_busy,
       child: AlertDialog(
         title: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -165,7 +199,7 @@ class AccountEditorState extends State<AccountEditor> {
             ),
             IconButton(
               tooltip: 'Close dialog',
-              onPressed: _saving ? null : () => Navigator.of(context).pop(),
+              onPressed: _busy ? null : () => Navigator.of(context).pop(),
               icon: const Icon(Icons.close),
             ),
           ],
@@ -199,10 +233,13 @@ class AccountEditorState extends State<AccountEditor> {
                     ),
                   ],
                   selected: {_method},
-                  onSelectionChanged: _saving
+                  onSelectionChanged: _busy
                       ? null
                       : (selection) {
-                          setState(() => _method = selection.single);
+                          setState(() {
+                            _method = selection.single;
+                            _signedIn = false;
+                          });
                         },
                 ),
                 Text(
@@ -211,6 +248,21 @@ class AccountEditorState extends State<AccountEditor> {
                       : 'SSH remotes use your SSH configuration and agent.',
                   style: theme.textTheme.bodySmall,
                 ),
+                if (widget.hostedAccess?.supports(_draft) ?? false)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton.icon(
+                      onPressed: _busy || _signedIn ? null : _signIn,
+                      icon: Icon(_signedIn ? Icons.check : Icons.open_in_new),
+                      label: Text(
+                        _signedIn
+                            ? 'GitHub account verified'
+                            : _signingIn
+                            ? 'Signing in…'
+                            : 'Sign in with GitHub',
+                      ),
+                    ),
+                  ),
                 if (_error case final error?)
                   Semantics(
                     liveRegion: true,
@@ -225,11 +277,11 @@ class AccountEditorState extends State<AccountEditor> {
         ),
         actions: [
           OutlinedButton(
-            onPressed: _saving ? null : () => Navigator.of(context).pop(),
+            onPressed: _busy ? null : () => Navigator.of(context).pop(),
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: _saving ? null : _save,
+            onPressed: _busy ? null : _save,
             child: Text(
               _saving
                   ? 'Saving…'

@@ -48,6 +48,16 @@ void main() {
       isNull,
     );
     expect(result.warnings, hasLength(1));
+    final invalid = await Directory('${root.path}/invalid').create();
+    await File('${invalid.path}/.git').writeAsString('broken Git metadata');
+    final partial = await discovery.discover(
+      [root.path],
+      recursive: true,
+      excludes: [],
+    );
+    expect(partial.checkouts, hasLength(2));
+    expect(partial.warnings.single, contains('Could not inspect Git checkout'));
+
     final shallow = await discovery.discover(
       [root.path],
       recursive: false,

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../domains/storage/services/workspace_store.dart';
+import '../../shared/themes/workspace_theme.dart';
+import '../../shared/widgets/workspace_dropdown.dart';
 import '../../shared/widgets/workspace_page.dart';
 import 'folders_section.dart';
 
@@ -45,35 +47,46 @@ class _SettingsPageState extends State<SettingsPage> {
               title: Text(title),
               children: [
                 if (title == 'General')
-                  ListTile(
-                    title: const Text('Appearance'),
-                    trailing: DropdownButton<ThemeMode>(
-                      value: ThemeMode.values.byName(
-                        widget.store.get<String>('theme') ?? 'system',
-                      ),
-                      onChanged: (mode) async {
-                        if (mode == null) return;
-                        try {
-                          await widget.store.change(
-                            (data) => data['theme'] = mode.name,
-                          );
-                        } catch (_) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Could not save appearance.'),
+                  Padding(
+                    padding: EdgeInsets.all(WorkspaceLayout.of(context).md),
+                    child: Row(
+                      children: [
+                        const Expanded(child: Text('Appearance')),
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 240),
+                            child: WorkspaceDropdown<ThemeMode>(
+                              key: ValueKey(widget.store.get<String>('theme')),
+                              value: ThemeMode.values.byName(
+                                widget.store.get<String>('theme') ?? 'system',
                               ),
-                            );
-                          }
-                        }
-                      },
-                      items: [
-                        for (final (mode, label) in [
-                          (ThemeMode.system, 'System'),
-                          (ThemeMode.light, 'Light'),
-                          (ThemeMode.dark, 'Dark'),
-                        ])
-                          DropdownMenuItem(value: mode, child: Text(label)),
+                              options: const {
+                                ThemeMode.system: 'System',
+                                ThemeMode.light: 'Light',
+                                ThemeMode.dark: 'Dark',
+                              },
+                              onChanged: (mode) async {
+                                if (mode == null) return;
+                                try {
+                                  await widget.store.change(
+                                    (data) => data['theme'] = mode.name,
+                                  );
+                                } catch (_) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Could not save appearance.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   )

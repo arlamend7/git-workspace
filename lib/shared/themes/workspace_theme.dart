@@ -163,6 +163,7 @@ ThemeData workspaceTheme(Brightness brightness) {
       filled: true,
       fillColor: colors.surfaceContainerLowest,
       isDense: true,
+      constraints: BoxConstraints(minHeight: layout.inputHeight),
       prefixIconConstraints: BoxConstraints.tightFor(
         width: layout.controlHeight,
         height: layout.controlHeight,
@@ -172,8 +173,8 @@ ThemeData workspaceTheme(Brightness brightness) {
         height: layout.controlHeight,
       ),
       contentPadding: EdgeInsets.symmetric(
-        horizontal: layout.sm,
-        vertical: layout.sm - 2,
+        horizontal: layout.inputPadding,
+        vertical: 12,
       ),
       border: inputBorder,
       enabledBorder: inputBorder,
@@ -261,9 +262,11 @@ class WorkspaceLayout extends ThemeExtension<WorkspaceLayout> {
   double get branchListHeight => 250;
   double get iconSize => 18;
   double get iconFrameSize => 36;
-  double get controlHeight => 32;
+  double get controlHeight => 36;
+  double get inputHeight => 48;
+  double get inputPadding => 12;
   double get toolbarHeight => 44;
-  double get segmentedTabHeight => 24;
+  double get segmentedTabHeight => 36;
   double get segmentedBarWidth => 384;
 
   RoundedRectangleBorder panelShape(BorderSide side) => RoundedRectangleBorder(

@@ -12,11 +12,13 @@ class RepositoriesPage extends StatefulWidget {
   const RepositoriesPage({
     required this.repositories,
     this.onClone,
+    this.onCloneUrl,
     this.actions = const {},
     super.key,
   });
   final Repositories repositories;
   final VoidCallback? onClone;
+  final ValueChanged<String>? onCloneUrl;
   final Map<RepositoryAction, ValueChanged<Checkout>> actions;
 
   @override
@@ -43,7 +45,21 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                 repo.path.toLowerCase().contains(_query),
           )
           .toList();
+      String gitHubKey(String url) => url
+          .toLowerCase()
+          .replaceFirst(
+            RegExp(
+              r'^(https://github\.com/|ssh://git@github\.com/|git@github\.com:)',
+            ),
+            '',
+          )
+          .replaceFirst(RegExp(r'\.git/?$|/$'), '');
+      final downloaded = {
+        for (final checkout in repositories.checkouts)
+          for (final remote in checkout.remotes) gitHubKey(remote.url),
+      };
       final catalog = repositories.catalog
+          .where((repo) => !downloaded.contains(gitHubKey(repo.url)))
           .where((repo) => repo.name.toLowerCase().contains(_query))
           .toList();
       return WorkspacePage(
@@ -175,6 +191,12 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                 child: ListTile(
                   leading: const WorkspaceItemIcon(Icons.cloud_outlined),
                   title: Text(repo.name),
+                  trailing: widget.onCloneUrl == null
+                      ? null
+                      : OutlinedButton(
+                          onPressed: () => widget.onCloneUrl!(repo.url),
+                          child: const Text('Clone'),
+                        ),
                 ),
               ),
           if ((_filter == _Filter.clonable || checkouts.isEmpty) &&
