@@ -31,6 +31,9 @@ class PagesTest(unittest.TestCase):
             stage(self.site, output, release_metadata(self.repository, release))
             html = (output / "index.html").read_text(encoding="utf-8")
             self.assertIn('src="branch-flow.webp"', html)
+            for font in ("Geist.ttf", "SpaceGrotesk.ttf", "SpaceMono-Regular.ttf"):
+                self.assertIn(f'url("fonts/{font}")', html)
+                self.assertTrue((output / "fonts" / font).is_file())
             self.assertEqual(
                 (output / "branch-flow.webp").read_bytes(),
                 (self.site / "branch-flow.webp").read_bytes(),

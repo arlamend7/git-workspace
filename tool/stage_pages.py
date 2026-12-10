@@ -65,6 +65,7 @@ def stage(source: Path, target: Path, metadata: dict) -> None:
     payload = json.dumps(metadata).replace("<", r"\u003c")
     release_script = RELEASE_PLACEHOLDER.replace("{}", payload)
     shutil.copytree(source, target)
+    shutil.copytree(Path(__file__).resolve().parents[1] / "assets" / "fonts", target / "fonts")
     (target / "index.html").write_text(
         html.replace(RELEASE_PLACEHOLDER, release_script), encoding="utf-8"
     )

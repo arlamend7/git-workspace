@@ -8,6 +8,10 @@
   <meta name="theme-color" content="#faf8ff" media="(prefers-color-scheme: light)">
   <title>Git Workspace — Ship Code in Pure Flow</title>
   <style>
+    @font-face { font-family: Geist; src: url("fonts/Geist.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+    @font-face { font-family: "Space Grotesk"; src: url("fonts/SpaceGrotesk.ttf") format("truetype"); font-weight: 300 700; font-display: swap; }
+    @font-face { font-family: "Space Mono"; src: url("fonts/SpaceMono-Regular.ttf") format("truetype"); font-display: swap; }
+
     :root {
       color-scheme: light dark;
       --background: #11131b;
@@ -60,7 +64,7 @@
       min-height: 100svh;
       min-height: 100dvh;
       margin-inline: auto;
-      padding-inline: clamp(1rem, 3vw, 2rem);
+      padding-inline: 1.5rem;
     }
 
     .site-header, .site-footer, .brand, .platform {
@@ -75,7 +79,7 @@
       padding-block: clamp(.5rem, 1.6vh, 1rem);
     }
 
-    .brand { text-decoration: none; font-weight: 650; }
+    .brand { font-family: "Space Grotesk", Geist, sans-serif; text-decoration: none; font-weight: 600; }
     .brand-mark, .feature-icon {
       display: grid;
       place-items: center;
@@ -89,7 +93,7 @@
     .brand-mark { background: var(--brand); color: var(--brand-text); }
     .icon { width: 1.125rem; height: 1.125rem; flex: none; }
     .release-state, .platform-detail, .site-footer {
-      font: .75rem/1.5 ui-monospace, "SFMono-Regular", Consolas, monospace;
+      font: .75rem/1rem "Space Mono", ui-monospace, monospace;
       color: var(--muted);
     }
     .release-state {
@@ -111,8 +115,8 @@
     main {
       display: grid;
       align-content: center;
-      gap: clamp(.75rem, 2.6vh, 1.5rem);
-      padding-block: clamp(.5rem, 1.8vh, 1rem);
+      gap: 2rem;
+      padding-block: 1rem;
     }
     .hero {
       display: grid;
@@ -121,14 +125,14 @@
       gap: clamp(1.1rem, 3vw, 2rem);
     }
     h1, h2 { font-family: "Space Grotesk", Geist, "Segoe UI", system-ui, sans-serif; }
-    h1 { font-size: clamp(2.1rem, 4.2vw, 3.5rem); line-height: 1.06; letter-spacing: -.045em; }
+    h1 { font-size: clamp(1.75rem, 4vw, 2.25rem); line-height: 1.22; letter-spacing: -.03125rem; text-wrap: balance; }
     h1 span { color: var(--accent); }
-    .intro { margin-top: .65rem; color: var(--muted); line-height: 1.5; max-width: 36ch; }
-    .platforms { list-style: none; padding: 0; margin: .9rem 0 0; display: grid; gap: .45rem; }
+    .intro { margin-top: .5rem; color: var(--muted); font-size: .9375rem; line-height: 1.375rem; max-width: 42ch; }
+    .platforms { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: .5rem; }
     .platform {
       width: 100%;
       min-height: 3rem;
-      padding: .35rem .75rem;
+      padding: .5rem 1rem;
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: .75rem;
@@ -140,7 +144,7 @@
       border-color: var(--action);
     }
     .platform-download:hover { box-shadow: 0 .25rem .75rem var(--shadow); }
-    .platform-download .platform-label { font-weight: 650; }
+    .platform-download .platform-label { font-size: .875rem; font-weight: 500; }
     .platform .icon { color: var(--accent); }
     .platform-download.primary .icon, .platform-download.primary .platform-detail { color: inherit; }
     .platform .arrow { margin-inline-start: auto; }
@@ -164,18 +168,18 @@
       to { transform: translateY(0); opacity: 1; }
     }
 
-    .features { border-top: 1px solid var(--border); padding-top: .75rem; }
-    h2 { font-size: 1.4rem; letter-spacing: -.02em; }
-    .feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; margin-top: .55rem; }
-    .feature { padding: .65rem; border: 1px solid var(--border); border-top: 0; border-radius: .75rem; background: var(--panel); }
-    .feature h3 { display: flex; align-items: center; gap: .5rem; font-size: .975rem; }
-    .feature p { margin-top: .45rem; color: var(--muted); font-size: .875rem; line-height: 1.4; }
+    .features { border-top: 1px solid var(--border); padding-top: 1rem; }
+    h2 { font-size: 1.5rem; line-height: 2rem; font-weight: 600; letter-spacing: -.015625rem; }
+    .features-intro { margin-top: .25rem; color: var(--muted); font-size: .875rem; line-height: 1.25rem; }
+    .feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
+    .feature { padding: 1rem; border: 1px solid var(--border); border-top: 0; border-radius: .75rem; background: var(--panel); }
+    .feature h3 { display: flex; align-items: center; gap: .5rem; font-size: 1rem; font-weight: 600; }
+    .feature p { margin-top: .25rem; color: var(--muted); font-size: .75rem; line-height: 1.125rem; }
     .site-footer { border-top: 1px solid var(--border); }
 
     @media (min-width: 44.001rem) and (max-height: 45rem) {
       .hero { gap: 1rem; }
       .artwork { width: min(100%, 78vh); justify-self: end; }
-      h1 { font-size: clamp(1.8rem, 4vw, 3rem); }
     }
     @media (max-width: 44rem) {
       .hero { grid-template-columns: 1fr; }
@@ -201,7 +205,7 @@
       <section class="hero" aria-labelledby="hero-title">
         <div>
           <h1 id="hero-title">Ship Code in <span>Pure Flow</span></h1>
-          <p class="intro">One local workspace for your Git profiles, remotes, and branches.</p>
+          <p class="intro">One local workspace for your Git accounts, remotes, and branches.</p>
           <ul class="platforms" aria-label="Desktop releases">
             <li data-platform="windows" data-download-label="Download for Windows">
               <a class="platform platform-download primary" href="https://github.com/arlamend7/git-workspace/releases">
@@ -243,6 +247,7 @@
 
       <section class="features" aria-labelledby="features-title">
         <h2 id="features-title">Built for multi-identity workflows</h2>
+        <p class="features-intro">Manage accounts, repositories, and branches from one desktop workspace.</p>
         <div class="feature-grid">
           <article class="feature">
             <h3><span class="feature-icon" aria-hidden="true">⚿</span> Git profiles and remotes</h3>
@@ -253,8 +258,8 @@
             <p>Create and switch branches and check sync status.</p>
           </article>
           <article class="feature">
-            <h3><span class="feature-icon" aria-hidden="true">›_</span> Tray &amp; IDE launch planned</h3>
-            <p>Open checkouts in your terminal, file manager, or IDE.</p>
+            <h3><span class="feature-icon" aria-hidden="true">›_</span> Local repository discovery</h3>
+            <p>Monitor folders to find and organize your Git checkouts.</p>
           </article>
         </div>
       </section>
