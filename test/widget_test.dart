@@ -43,6 +43,7 @@ void main() {
         await tester.pumpAndSettle();
         final tabBar = find.byType(TabBar);
         final shell = tester.state(find.byType(WorkspaceShell));
+        final header = tester.widget<AppBar>(find.byType(AppBar));
         int? activeTab() => tester.widget<TabBar>(tabBar).controller?.index;
 
         expect(
@@ -74,6 +75,7 @@ void main() {
         await tester.tap(find.widgetWithText(Tab, 'Repositories'));
         await tester.pumpAndSettle();
         expect(tester.state(find.byType(WorkspaceShell)), same(shell));
+        expect(tester.widget<AppBar>(find.byType(AppBar)), same(header));
         expect(find.text('workspace'), findsOneWidget);
         expect(find.byType(BackButton), findsNothing);
       },

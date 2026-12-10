@@ -19,11 +19,10 @@ class WorkspaceShell extends StatefulWidget {
 
 class _WorkspaceShellState extends State<WorkspaceShell>
     with SingleTickerProviderStateMixin {
-  late WorkspaceTab _selected = widget.initialTab;
-  late final _visited = <WorkspaceTab>{_selected};
+  final _visited = <WorkspaceTab>{};
   late final _tabs = TabController(
     length: WorkspaceTab.values.length,
-    initialIndex: _selected.index,
+    initialIndex: widget.initialTab.index,
     vsync: this,
   );
 
@@ -43,14 +42,6 @@ class _WorkspaceShellState extends State<WorkspaceShell>
       isScrollable: !segmented,
       padding: segmented ? null : EdgeInsets.symmetric(horizontal: layout.md),
       dividerHeight: segmented ? 0 : null,
-      onTap: (index) {
-        final tab = WorkspaceTab.values[index];
-        if (tab == _selected) return;
-        setState(() {
-          _selected = tab;
-          _visited.add(tab);
-        });
-      },
       tabs: [
         for (final tab in WorkspaceTab.values)
           Tab(
@@ -128,25 +119,32 @@ class _WorkspaceShellState extends State<WorkspaceShell>
                 ),
               ),
       ),
-      body: IndexedStack(
-        index: _selected.index,
-        sizing: StackFit.expand,
-        children: [
-          for (final tab in WorkspaceTab.values)
-            if (_visited.contains(tab))
-              TickerMode(
-                enabled: tab == _selected,
-                child: ExcludeFocus(
-                  excluding: tab != _selected,
-                  child: Offstage(
-                    offstage: tab != _selected,
-                    child: Builder(builder: widget.pages[tab]!),
-                  ),
-                ),
-              )
-            else
-              const SizedBox.shrink(),
-        ],
+      body: ListenableBuilder(
+        listenable: _tabs,
+        builder: (context, _) {
+          final selected = WorkspaceTab.values[_tabs.index];
+          _visited.add(selected);
+          return IndexedStack(
+            index: _tabs.index,
+            sizing: StackFit.expand,
+            children: [
+              for (final tab in WorkspaceTab.values)
+                if (_visited.contains(tab))
+                  TickerMode(
+                    enabled: tab == selected,
+                    child: ExcludeFocus(
+                      excluding: tab != selected,
+                      child: Offstage(
+                        offstage: tab != selected,
+                        child: Builder(builder: widget.pages[tab]!),
+                      ),
+                    ),
+                  )
+                else
+                  const SizedBox.shrink(),
+            ],
+          );
+        },
       ),
     );
   }
