@@ -27,30 +27,22 @@ class _SettingsPageState extends State<SettingsPage> {
       children: [
         const WorkspacePageHeading(
           title: 'Settings',
-          description: 'Configure appearance and repository discovery.',
+          description: 'Configure the application, Git, and integrations.',
         ),
-        for (final (title, icon, description) in [
-          ('General', Icons.tune, 'Appearance and desktop behavior'),
-          (
-            'Repository discovery',
-            Icons.folder_open,
-            'Monitored folders and clone location',
-          ),
-          ('Synchronization', Icons.sync, 'Fetch and pull preferences'),
-          (
-            'Git & Authentication',
-            Icons.key_outlined,
-            'Git executable and credentials',
-          ),
-          ('Integrations', Icons.terminal, 'Terminal and editor'),
-          ('About', Icons.info_outline, 'Git Workspace'),
+        for (final (title, icon) in [
+          ('General', Icons.tune),
+          ('Repository discovery', Icons.folder_open),
+          ('Synchronization', Icons.sync),
+          ('Git & Authentication', Icons.key_outlined),
+          ('Integrations', Icons.extension_outlined),
+          ('About', Icons.info_outline),
         ])
           Card(
             child: ExpansionTile(
               key: PageStorageKey(title),
-              leading: WorkspaceItemIcon(icon),
+              initiallyExpanded: title == 'General',
+              leading: Icon(icon, size: 18),
               title: Text(title),
-              subtitle: Text(description),
               children: [
                 if (title == 'General')
                   ListTile(
@@ -91,8 +83,30 @@ class _SettingsPageState extends State<SettingsPage> {
                     onChanged: widget.onFoldersChanged ?? () async {},
                     chooseDirectory: widget.chooseDirectory,
                   )
+                else if (title == 'Synchronization') ...[
+                  const ListTile(
+                    title: Text('Background fetch'),
+                    trailing: Text('Manual only'),
+                  ),
+                  const ListTile(
+                    title: Text('Pull strategy'),
+                    trailing: Text('Fast-forward only'),
+                  ),
+                ] else if (title == 'Git & Authentication')
+                  const ListTile(
+                    title: Text('Credential helper'),
+                    trailing: Text('System Git configuration'),
+                  )
+                else if (title == 'Integrations')
+                  const ListTile(
+                    title: Text('Terminal and IDE integrations'),
+                    subtitle: Text('No integrations configured.'),
+                  )
                 else
-                  const ListTile(title: Text('No configurable options yet.')),
+                  const ListTile(
+                    title: Text('Git Workspace'),
+                    subtitle: Text('Repository settings are stored locally.'),
+                  ),
               ],
             ),
           ),

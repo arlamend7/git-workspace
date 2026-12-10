@@ -14,8 +14,6 @@ void main() {
       ),
     );
     expect(find.byType(ExpansionTile), findsNWidgets(6));
-    await tester.tap(find.text('General'));
-    await tester.pumpAndSettle();
     expect(find.text('Appearance'), findsOneWidget);
     await tester.tap(find.text('General'));
     await tester.pumpAndSettle();
@@ -29,8 +27,6 @@ void main() {
         home: Scaffold(body: SettingsPage(store: store)),
       ),
     );
-    await tester.tap(find.text('General'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('System'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dark').last);
