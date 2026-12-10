@@ -105,17 +105,23 @@
       color: var(--accent);
     }
     .icon { width: 1.125rem; height: 1.125rem; flex: none; }
-    .release-state, .platform-detail, .site-footer {
+    .header-badges { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+    .site-badge, .platform-detail, .site-footer {
       font: .75rem/1rem "Space Mono", ui-monospace, monospace;
       color: var(--muted);
     }
-    .release-state {
+    .site-badge {
       display: inline-flex;
       align-items: center;
       gap: .45rem;
       padding: .2rem .65rem;
       border: 1px solid var(--border);
       border-radius: 999px;
+    }
+    .repository-badge { text-decoration: none; }
+    .repository-badge:hover, .repository-badge:focus-visible {
+      color: var(--text);
+      border-color: var(--accent);
     }
     .release-state::before {
       content: "";
@@ -185,9 +191,14 @@
     h2 { font-size: 1.5rem; line-height: 2rem; font-weight: 600; letter-spacing: -.015625rem; }
     .features-intro { margin-top: .25rem; color: var(--muted); font-size: .875rem; line-height: 1.25rem; }
     .feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
-    .feature { padding: 1rem; border: solid var(--border); border-width: 0 1px 1px; border-radius: .75rem; background: var(--panel); }
+    .feature {
+      padding: 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: .75rem;
+      background: var(--panel);
+    }
     .feature h3 { display: flex; align-items: center; gap: .5rem; font-size: 1rem; font-weight: 600; }
-    .feature p { margin-top: .25rem; color: var(--muted); font-size: .75rem; line-height: 1.125rem; }
+    .feature p { margin-top: .625rem; color: var(--muted); font-size: .875rem; line-height: 1.25rem; }
     .site-footer { border-top: 1px solid var(--border); }
 
     @media (min-width: 44.001rem) and (max-height: 45rem) {
@@ -211,7 +222,10 @@
         <img class="brand-mark" src="branding/git-workspace.png" width="32" height="32" alt="">
         Git Workspace
       </a>
-      <span class="release-state" id="release-state">In development</span>
+      <div class="header-badges">
+        <span class="site-badge release-state" id="release-state">In development</span>
+        <a class="site-badge repository-badge" href="https://github.com/arlamend7/git-workspace" aria-label="Git Workspace repository on GitHub">GitHub</a>
+      </div>
     </header>
 
     <main>
