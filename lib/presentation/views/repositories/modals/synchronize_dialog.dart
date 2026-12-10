@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../domains/accounts/contracts/account_repository.dart';
 import '../../../../domains/repositories/contracts/synchronize_operations.dart';
 import '../../../../domains/repositories/models/checkout.dart';
 import '../../../../domains/repositories/models/git_failure.dart';
@@ -15,11 +16,13 @@ class SynchronizeDialog extends StatefulWidget {
     required this.checkout,
     required this.operations,
     required this.onCompleted,
+    this.accounts,
     this.initialMode = SyncMode.fetch,
     super.key,
   });
 
   final Checkout checkout;
+  final AccountRepository? accounts;
   final SynchronizeOperations operations;
   final Future<void> Function() onCompleted;
   final SyncMode initialMode;
@@ -163,7 +166,11 @@ class _SynchronizeDialogState extends State<SynchronizeDialog> {
                     subtitle: Text(
                       remote.url.isEmpty
                           ? 'Remove embedded credentials from the remote URL.'
-                          : remoteCredentialLabel(remote),
+                          : remoteCredentialLabel(
+                              remote,
+                              accounts: widget.accounts,
+                              path: checkout.path,
+                            ),
                     ),
                     value: _selected.contains(remote.name),
                     onChanged: _busy || remote.url.isEmpty
@@ -188,7 +195,11 @@ class _SynchronizeDialogState extends State<SynchronizeDialog> {
                   subtitle: Text(
                     pullRemote == null
                         ? 'System Git configuration'
-                        : remoteCredentialLabel(pullRemote),
+                        : remoteCredentialLabel(
+                            pullRemote,
+                            accounts: widget.accounts,
+                            path: checkout.path,
+                          ),
                   ),
                 ),
               if (reason != null) Text(reason),

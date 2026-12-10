@@ -60,4 +60,41 @@ void main() {
     await accounts.remove('personal');
     expect(resolver.forUrl(url), isEmpty);
   });
+
+  test('a remote binding is scoped to the path and exact URL and is cleared on removal', () async {
+    final store = WorkspaceStore(MemoryWorkspaceStorage());
+    addTearDown(store.dispose);
+    final accounts = WorkspaceAccountRepository(store);
+    final resolver = GitHubCredentialArguments(accounts);
+    await accounts.save(_profile('personal'), asDefault: true);
+    await accounts.save(_profile('work'));
+    const remote = (
+      path: '/checkout',
+      name: 'origin',
+      url: 'https://github.com/work/project.git',
+    );
+    await accounts.assignAccount(remote, 'work');
+    expect(
+      resolver.forRemote(remote),
+      contains('credential.https://github.com.username=work'),
+    );
+    expect(
+      resolver.forRemote((path: '/other', name: remote.name, url: remote.url)),
+      contains('credential.https://github.com.username=personal'),
+    );
+    expect(
+      resolver.forRemote((
+        path: remote.path,
+        name: remote.name,
+        url: 'https://github.com/other/project.git',
+      )),
+      contains('credential.https://github.com.username=personal'),
+    );
+    await accounts.remove('work');
+    expect(accounts.assignedAccountId(remote), isNull);
+    expect(
+      resolver.forRemote(remote),
+      contains('credential.https://github.com.username=personal'),
+    );
+  });
 }

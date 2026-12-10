@@ -39,6 +39,52 @@ final class WorkspaceAccountRepository implements AccountRepository {
   }
 
   @override
+  String? assignedAccountId(CredentialRemote remote) {
+    final bindings = _store.get<List<dynamic>>('remoteAccounts') ?? [];
+    for (final item in bindings) {
+      if (item['path'] == remote.path &&
+          item['remote'] == remote.name &&
+          item['url'] == remote.url)
+        return item['accountId'] as String;
+    }
+    return null;
+  }
+
+  @override
+  Future<void> assignAccount(CredentialRemote remote, String? accountId) =>
+      _store.change((data) {
+        final items = (data['accounts'] as List<dynamic>?) ?? [];
+        if (accountId != null &&
+            (!GitAccount.isGitHubHttpsRemote(remote.url) ||
+                !items
+                    .map((item) => _decode(item as Map<String, dynamic>))
+                    .any(
+                      (item) =>
+                          item.id == accountId &&
+                          item.usesGitHubHttps &&
+                          item.hasValidGitHubUsername,
+                    ))) {
+          throw StateError(
+            'Choose a saved account compatible with this remote.',
+          );
+        }
+        final bindings = (data['remoteAccounts'] as List<dynamic>?) ?? [];
+        bindings.removeWhere(
+          (item) =>
+              item['path'] == remote.path && item['remote'] == remote.name,
+        );
+        if (accountId != null) {
+          bindings.add({
+            'path': remote.path,
+            'remote': remote.name,
+            'url': remote.url,
+            'accountId': accountId,
+          });
+        }
+        data['remoteAccounts'] = bindings;
+      });
+
+  @override
   Future<void> save(GitAccount account, {bool? asDefault}) => _store.change((
     data,
   ) {
@@ -66,6 +112,11 @@ final class WorkspaceAccountRepository implements AccountRepository {
           value == account.id && (key != host || asDefault == false),
     );
     if (asDefault == true) defaults[host] = account.id;
+    if (!account.usesGitHubHttps || !account.hasValidGitHubUsername) {
+      (data['remoteAccounts'] as List<dynamic>?)?.removeWhere(
+        (item) => item['accountId'] == account.id,
+      );
+    }
     if (defaults.isNotEmpty || data.containsKey('accountDefaults')) {
       data['accountDefaults'] = defaults;
     }
@@ -73,6 +124,9 @@ final class WorkspaceAccountRepository implements AccountRepository {
 
   @override
   Future<void> remove(String id) => _store.change((data) {
+    (data['remoteAccounts'] as List<dynamic>?)?.removeWhere(
+      (item) => item['accountId'] == id,
+    );
     (data['accountDefaults'] as Map<String, dynamic>?)?.removeWhere(
       (_, value) => value == id,
     );

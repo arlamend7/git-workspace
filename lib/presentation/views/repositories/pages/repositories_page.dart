@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../domains/accounts/contracts/account_repository.dart';
 import '../../../../domains/repositories/models/checkout.dart';
 import '../../../../domains/repositories/services/repositories.dart';
 import '../../../../shared/themes/workspace_theme.dart';
@@ -12,12 +13,14 @@ class RepositoriesPage extends StatefulWidget {
   const RepositoriesPage({
     required this.repositories,
     this.onClone,
+    this.accounts,
     this.onLink,
     this.onCloneUrl,
     this.actions = const {},
     super.key,
   });
   final Repositories repositories;
+  final AccountRepository? accounts;
   final VoidCallback? onClone;
   final VoidCallback? onLink;
   final ValueChanged<String>? onCloneUrl;
@@ -189,6 +192,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                       RepositoryActionMenu(
                         checkout: repo,
                         actions: widget.actions,
+                        accounts: widget.accounts,
                       ),
                   ],
                 ),

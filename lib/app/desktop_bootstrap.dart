@@ -29,7 +29,10 @@ WorkspaceApp buildDesktopApp() {
     discovery: discovery,
     validateCheckout: discovery.validateCheckout,
     launchRepository: launchRepository,
-    synchronize: LocalSynchronize(git, credentialArguments: credentials.forUrl),
+    synchronize: LocalSynchronize(
+      git,
+      credentialArguments: credentials.forRemote,
+    ),
     branches: const LocalBranchOperations(git),
   );
 }

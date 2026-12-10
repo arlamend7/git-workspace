@@ -6,6 +6,13 @@ class GitHubCredentialArguments {
   const GitHubCredentialArguments(this.accounts);
   final AccountRepository accounts;
 
+  List<String> forRemote(CredentialRemote remote) {
+    final account = accounts.accountForRemote(remote);
+    return account == null
+        ? const []
+        : forUrl(remote.url, accountId: account.id);
+  }
+
   List<String> forUrl(String url, {String? accountId}) {
     final compatible = GitAccount.isGitHubHttpsRemote(url);
     final account = accountId == null

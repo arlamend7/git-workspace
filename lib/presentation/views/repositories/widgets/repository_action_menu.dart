@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../domains/accounts/contracts/account_repository.dart';
+import '../../../../domains/accounts/models/git_account.dart';
 import '../../../../domains/repositories/models/checkout.dart';
 import '../../../../domains/repositories/models/git_remote.dart';
 import '../../../../shared/themes/workspace_theme.dart';
+import '../../../../shared/widgets/workspace_dropdown.dart';
 
 enum RepositoryAction {
   synchronize('Synchronize', Icons.sync),
@@ -39,7 +42,19 @@ enum RepositoryAction {
   };
 }
 
-String remoteCredentialLabel(GitRemote remote) {
+String remoteCredentialLabel(
+  GitRemote remote, {
+  AccountRepository? accounts,
+  String? path,
+}) {
+  final account = path == null
+      ? null
+      : accounts?.accountForRemote((
+          path: path,
+          name: remote.name,
+          url: remote.url,
+        ));
+  if (account != null) return account.label;
   final url = remote.url;
   if (url.isEmpty) return 'Unavailable';
   if (url.startsWith('ssh://') ||
@@ -54,10 +69,12 @@ class RepositoryActionMenu extends StatelessWidget {
   const RepositoryActionMenu({
     required this.checkout,
     required this.actions,
+    this.accounts,
     super.key,
   });
 
   final Checkout checkout;
+  final AccountRepository? accounts;
   final Map<RepositoryAction, ValueChanged<Checkout>> actions;
 
   @override
@@ -90,7 +107,18 @@ class RepositoryActionMenu extends StatelessWidget {
               style: Theme.of(context).textTheme.labelLarge,
             ),
             for (final remote in checkout.remotes)
-              Text('${remote.name} · ${remoteCredentialLabel(remote)}'),
+              if (accounts != null &&
+                  GitAccount.isGitHubHttpsRemote(remote.url))
+                _RemoteAccountPicker(
+                  accounts: accounts!,
+                  remote: (
+                    path: checkout.path,
+                    name: remote.name,
+                    url: remote.url,
+                  ),
+                )
+              else
+                Text('${remote.name} · ${remoteCredentialLabel(remote)}'),
           ],
         ],
       ),
@@ -115,4 +143,53 @@ class RepositoryActionMenu extends StatelessWidget {
       ],
     );
   }
+}
+
+class _RemoteAccountPicker extends StatelessWidget {
+  const _RemoteAccountPicker({required this.accounts, required this.remote});
+
+  final AccountRepository accounts;
+  final CredentialRemote remote;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: accounts,
+    builder: (context, _) {
+      final choices = {
+        for (final item in accounts.all)
+          if (item.usesGitHubHttps && item.hasValidGitHubUsername)
+            item.id: item.label,
+      };
+      final assigned = accounts.assignedAccountId(remote);
+      final defaultAccount = accounts.defaultForHost('github.com');
+      return Padding(
+        padding: EdgeInsets.only(top: WorkspaceLayout.of(context).sm),
+        child: WorkspaceDropdown<String>(
+          key: ValueKey(assigned),
+          value: choices.containsKey(assigned) ? assigned! : '',
+          label: 'Credential for ${remote.name}',
+          options: {
+            '': defaultAccount == null
+                ? 'System Git configuration'
+                : 'Host default · ${defaultAccount.label}',
+            ...choices,
+          },
+          onChanged: (id) async {
+            if (id == null) return;
+            try {
+              await accounts.assignAccount(remote, id.isEmpty ? null : id);
+            } catch (_) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Could not save the remote credential.'),
+                  ),
+                );
+              }
+            }
+          },
+        ),
+      );
+    },
+  );
 }

@@ -157,6 +157,9 @@ class WorkspaceNavigation {
 
   Widget _buildRepositories(BuildContext context) => RepositoriesPage(
     repositories: dependencies.repositories,
+    accounts: dependencies.hostedAccountAccess == null
+        ? null
+        : dependencies.accounts,
     onLink: switch ((
       dependencies.chooseDirectory,
       dependencies.validateCheckout,
@@ -248,6 +251,9 @@ class WorkspaceNavigation {
       builder: (_) => SynchronizeDialog(
         checkout: checkout,
         operations: operations,
+        accounts: dependencies.hostedAccountAccess == null
+            ? null
+            : dependencies.accounts,
         onCompleted: dependencies.repositories.refreshAfterGitOperation,
         initialMode: mode,
       ),

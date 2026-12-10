@@ -1,3 +1,4 @@
+import '../../../domains/accounts/contracts/account_repository.dart';
 import '../../../domains/repositories/contracts/synchronize_operations.dart';
 import '../../../domains/repositories/models/checkout.dart';
 import '../../../domains/repositories/models/git_failure.dart';
@@ -8,7 +9,7 @@ import 'local_discovery.dart';
 class LocalSynchronize implements SynchronizeOperations {
   const LocalSynchronize(this.git, {this.credentialArguments});
   final GitCli git;
-  final List<String> Function(String url)? credentialArguments;
+  final List<String> Function(CredentialRemote remote)? credentialArguments;
 
   @override
   Future<List<RemoteOutcome>> fetch(Checkout checkout, {Set<String>? only}) =>
@@ -33,7 +34,11 @@ class LocalSynchronize implements SynchronizeOperations {
           try {
             await git.require(
               [
-                ...?credentialArguments?.call(remote.url),
+                ...?credentialArguments?.call((
+                  path: current.path,
+                  name: remote.name,
+                  url: remote.url,
+                )),
                 'fetch',
                 '--',
                 remote.name,
@@ -81,7 +86,12 @@ class LocalSynchronize implements SynchronizeOperations {
             ?.url;
         await git.require(
           [
-            if (remoteUrl != null) ...?credentialArguments?.call(remoteUrl),
+            if (remoteUrl != null)
+              ...?credentialArguments?.call((
+                path: current.path,
+                name: remote.trim(),
+                url: remoteUrl,
+              )),
             'pull',
             '--ff-only',
             '--no-rebase',
