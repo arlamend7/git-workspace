@@ -6,6 +6,7 @@ import '../domains/accounts/models/git_identity.dart';
 import '../domains/repositories/contracts/branch_operations.dart';
 import '../domains/repositories/contracts/clone_repository.dart';
 import '../domains/repositories/contracts/repository_discovery.dart';
+import '../domains/repositories/contracts/repository_launcher.dart';
 import '../domains/repositories/contracts/synchronize_operations.dart';
 import '../domains/storage/contracts/workspace_storage.dart';
 import '../features/settings/folders_section.dart';
@@ -19,6 +20,7 @@ class WorkspaceApp extends StatefulWidget {
     this.clone,
     this.chooseDirectory,
     this.validateCheckout,
+    this.launchRepository,
     this.synchronize,
     this.branches,
     this.discovery = const MemoryDiscovery(),
@@ -31,6 +33,7 @@ class WorkspaceApp extends StatefulWidget {
   final CloneRepository? clone;
   final ChooseDirectory? chooseDirectory;
   final ValidateCheckout? validateCheckout;
+  final RepositoryLauncher? launchRepository;
   final SynchronizeOperations? synchronize;
   final BranchOperations? branches;
   final RepositoryDiscovery discovery;

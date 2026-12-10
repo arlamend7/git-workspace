@@ -8,6 +8,7 @@ import '../domains/accounts/models/git_identity.dart';
 import '../domains/repositories/contracts/branch_operations.dart';
 import '../domains/repositories/contracts/clone_repository.dart';
 import '../domains/repositories/contracts/repository_discovery.dart';
+import '../domains/repositories/contracts/repository_launcher.dart';
 import '../domains/repositories/contracts/synchronize_operations.dart';
 import '../domains/repositories/services/repositories.dart';
 import '../domains/storage/contracts/workspace_storage.dart';
@@ -24,6 +25,7 @@ final class WorkspaceDependencies {
     this.clone,
     this.chooseDirectory,
     this.validateCheckout,
+    this.launchRepository,
     this.synchronize,
     this.branches,
   }) : store = WorkspaceStore(storage ?? MemoryWorkspaceStorage()) {
@@ -46,6 +48,7 @@ final class WorkspaceDependencies {
   final CloneRepository? clone;
   final ChooseDirectory? chooseDirectory;
   final ValidateCheckout? validateCheckout;
+  final RepositoryLauncher? launchRepository;
   final SynchronizeOperations? synchronize;
   final BranchOperations? branches;
 

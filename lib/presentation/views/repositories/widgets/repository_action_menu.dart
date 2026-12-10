@@ -8,12 +8,20 @@ enum RepositoryAction {
   synchronize('Synchronize', Icons.sync),
   fetch('Fetch', Icons.cloud_download_outlined),
   pull('Pull', Icons.arrow_downward),
-  branches('Branches', Icons.alt_route);
+  branches('Branches', Icons.alt_route),
+  openFolder('Open folder', Icons.folder_open),
+  openTerminal('Open terminal', Icons.terminal),
+  openEditor('Open in VS Code', Icons.code);
 
   const RepositoryAction(this.label, this.icon);
 
   final String label;
   final IconData icon;
+
+  bool get isLaunch => switch (this) {
+    openFolder || openTerminal || openEditor => true,
+    _ => false,
+  };
 
   String? unavailableReason(Checkout checkout) => switch (this) {
     synchronize ||
@@ -71,7 +79,8 @@ class RepositoryActionMenu extends StatelessWidget {
             runSpacing: layout.xs,
             children: [
               for (final action in RepositoryAction.values)
-                _actionButton(action),
+                if (!action.isLaunch || actions.containsKey(action))
+                  _actionButton(action),
             ],
           ),
           if (checkout.remotes.isNotEmpty) ...[

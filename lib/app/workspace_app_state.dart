@@ -17,6 +17,7 @@ class WorkspaceAppState extends State<WorkspaceApp> {
     clone: widget.clone,
     chooseDirectory: widget.chooseDirectory,
     validateCheckout: widget.validateCheckout,
+    launchRepository: widget.launchRepository,
     synchronize: widget.synchronize,
     branches: widget.branches,
   );

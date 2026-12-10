@@ -6,7 +6,9 @@ import 'package:route_definer/material.dart';
 import '../app/workspace_dependencies.dart';
 import '../domains/accounts/models/git_account.dart';
 import '../domains/repositories/contracts/clone_repository.dart';
+import '../domains/repositories/contracts/repository_launcher.dart';
 import '../domains/repositories/models/checkout.dart';
+import '../domains/repositories/models/git_failure.dart';
 import '../features/settings/settings_page.dart';
 import '../presentation/containers/main/workspace_shell.dart';
 import '../presentation/views/accounts/forms/account_editor.dart';
@@ -186,6 +188,13 @@ class WorkspaceNavigation {
       null => null,
     },
     actions: {
+      if (dependencies.launchRepository != null)
+        for (final (action, target) in [
+          (RepositoryAction.openFolder, RepositoryTarget.folder),
+          (RepositoryAction.openTerminal, RepositoryTarget.terminal),
+          (RepositoryAction.openEditor, RepositoryTarget.editor),
+        ])
+          action: (repo) => _launch(context, repo, target),
       if (dependencies.branches != null)
         RepositoryAction.branches: (repo) => _openBranches(context, repo),
       if (dependencies.synchronize != null) ...{
@@ -196,6 +205,21 @@ class WorkspaceNavigation {
       },
     },
   );
+
+  Future<void> _launch(
+    BuildContext context,
+    Checkout checkout,
+    RepositoryTarget target,
+  ) async {
+    try {
+      await dependencies.launchRepository!(checkout.path, target);
+    } on GitFailure catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    }
+  }
 
   Widget _buildClone(CloneRepository clone, [String? url]) => CloneDialog(
     initialUrl: url,
