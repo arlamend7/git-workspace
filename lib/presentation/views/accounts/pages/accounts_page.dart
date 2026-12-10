@@ -26,12 +26,13 @@ class AccountsPage extends StatelessWidget {
     builder: (context, _) {
       final items = accounts.all;
       final layout = WorkspaceLayout.of(context);
+      final theme = Theme.of(context);
       return WorkspacePage(
         children: [
           WorkspacePageHeading(
             title: 'Accounts & Credentials',
             description:
-                'Manage the Git identities you use across repositories.',
+                'Manage your Git accounts and view your global Git identity.',
             actions: [
               if (onAdd != null)
                 FilledButton.icon(
@@ -46,12 +47,7 @@ class AccountsPage extends StatelessWidget {
               child: ListTile(
                 leading: const WorkspaceItemIcon(Icons.computer),
                 title: const Text('Global Git identity'),
-                subtitle: Text(
-                  [
-                    if (identity.name case final name?) name,
-                    if (identity.email case final email?) email,
-                  ].join('\n'),
-                ),
+                subtitle: Text([?identity.name, ?identity.email].join('\n')),
                 isThreeLine: identity.name != null && identity.email != null,
               ),
             ),
@@ -64,14 +60,28 @@ class AccountsPage extends StatelessWidget {
             Card(
               child: ListTile(
                 leading: const WorkspaceItemIcon(Icons.code),
-                title: Text(account.label),
-                subtitle: Text(
-                  '${account.provider} · ${account.username}@${account.host}\n${account.method} · Unverified',
+                title: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: layout.sm,
+                  children: [
+                    Text(account.label),
+                    Text('Unverified', style: theme.textTheme.labelMedium),
+                  ],
+                ),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${account.username}@${account.host}',
+                      style: workspaceMono,
+                    ),
+                    Text('${account.provider} · ${account.method}'),
+                  ],
                 ),
                 isThreeLine: true,
                 trailing: onEdit == null
                     ? null
-                    : IconButton(
+                    : IconButton.outlined(
                         tooltip: 'Edit ${account.label}',
                         onPressed: () => onEdit!(account),
                         icon: const Icon(Icons.edit_outlined),
