@@ -28,6 +28,9 @@ class _HostedAccess implements HostedAccountAccess {
   Future<void> signIn(GitAccount account) async {}
 
   @override
+  Future<void> verify(GitAccount account) async {}
+
+  @override
   Future<({List<CatalogRepository> repositories, bool restricted})>
   listRepositories(GitAccount account) async {
     checked.add(account.id);

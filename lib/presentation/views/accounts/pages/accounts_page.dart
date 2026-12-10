@@ -14,6 +14,7 @@ class AccountsPage extends StatelessWidget {
     this.repositories,
     this.onAdd,
     this.onEdit,
+    this.onTestConnection,
     super.key,
   });
 
@@ -22,6 +23,7 @@ class AccountsPage extends StatelessWidget {
   final Repositories? repositories;
   final VoidCallback? onAdd;
   final ValueChanged<GitAccount>? onEdit;
+  final ValueChanged<GitAccount>? onTestConnection;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -88,13 +90,23 @@ class AccountsPage extends StatelessWidget {
                   ],
                 ),
                 isThreeLine: true,
-                trailing: onEdit == null
-                    ? null
-                    : IconButton.outlined(
+                trailing: Wrap(
+                  spacing: layout.xs,
+                  children: [
+                    if (onTestConnection != null)
+                      IconButton.outlined(
+                        tooltip: 'Test connection for ${account.label}',
+                        onPressed: () => onTestConnection!(account),
+                        icon: const Icon(Icons.wifi_tethering),
+                      ),
+                    if (onEdit != null)
+                      IconButton.outlined(
                         tooltip: 'Edit ${account.label}',
                         onPressed: () => onEdit!(account),
                         icon: const Icon(Icons.edit_outlined),
                       ),
+                  ],
+                ),
               ),
             ),
         ],

@@ -10,6 +10,7 @@ import '../domains/repositories/models/checkout.dart';
 import '../features/settings/settings_page.dart';
 import '../presentation/containers/main/workspace_shell.dart';
 import '../presentation/views/accounts/forms/account_editor.dart';
+import '../presentation/views/accounts/modals/account_connection_dialog.dart';
 import '../presentation/views/accounts/pages/accounts_page.dart';
 import '../presentation/views/repositories/modals/branches_dialog.dart';
 import '../presentation/views/repositories/modals/clone_dialog.dart';
@@ -60,6 +61,14 @@ class WorkspaceNavigation {
         repositories: dependencies.repositories,
         onAdd: () => _openAccount(context),
         onEdit: (account) => _openAccount(context, account),
+        onTestConnection: switch (dependencies.hostedAccountAccess) {
+          final access? => (account) => showDialog<void>(
+            context: context,
+            builder: (_) =>
+                AccountConnectionDialog(account: account, access: access),
+          ),
+          null => null,
+        },
       ),
       WorkspaceTab.repositories: _buildRepositories,
       WorkspaceTab.settings: (_) => SettingsPage(

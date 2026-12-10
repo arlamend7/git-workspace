@@ -27,7 +27,17 @@ class GitHubAccountAccess implements HostedAccountAccess {
         'GitHub sign-in did not complete. Check that Git Credential Manager is installed and try again.',
       );
     }
-    final token = await _credential(account, managerOnly: true);
+    await _verifySaved(account, managerOnly: true);
+  }
+
+  @override
+  Future<void> verify(GitAccount account) => _verifySaved(account);
+
+  Future<void> _verifySaved(
+    GitAccount account, {
+    bool managerOnly = false,
+  }) async {
+    final token = await _credential(account, managerOnly: managerOnly);
     final client = HttpClient()..connectionTimeout = _networkTimeout;
     try {
       await _verify(client, token, account);

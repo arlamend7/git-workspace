@@ -6,6 +6,8 @@ abstract interface class HostedAccountAccess {
 
   Future<void> signIn(GitAccount account);
 
+  Future<void> verify(GitAccount account);
+
   Future<({List<CatalogRepository> repositories, bool restricted})>
   listRepositories(GitAccount account);
 }
