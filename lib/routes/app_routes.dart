@@ -61,6 +61,7 @@ class WorkspaceNavigation {
         repositories: dependencies.repositories,
         onAdd: () => _openAccount(context),
         onEdit: (account) => _openAccount(context, account),
+        onRemove: (account) => _removeAccount(context, account),
         onTestConnection: switch (dependencies.hostedAccountAccess) {
           final access? => (account) => showDialog<void>(
             context: context,
@@ -85,6 +86,44 @@ class WorkspaceNavigation {
       barrierDismissible: false,
       builder: (_) => _buildAccountEditor(account),
     );
+  }
+
+  Future<void> _removeAccount(BuildContext context, GitAccount account) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Remove ${account.label}?'),
+        content: const Text(
+          'This removes the profile from Git Workspace. Your Git credential helper, '
+          'SSH configuration, and local repositories keep their existing data.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Remove profile'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await dependencies.accounts.remove(account.id);
+      if (context.mounted && dependencies.hostedAccountAccess != null) {
+        unawaited(dependencies.repositories.refreshAfterGitOperation());
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not remove the profile. Try again.'),
+          ),
+        );
+      }
+    }
   }
 
   Widget _buildAccountEditor([GitAccount? account]) => AccountEditor(

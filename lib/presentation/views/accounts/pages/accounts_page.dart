@@ -15,6 +15,7 @@ class AccountsPage extends StatelessWidget {
     this.onAdd,
     this.onEdit,
     this.onTestConnection,
+    this.onRemove,
     super.key,
   });
 
@@ -24,6 +25,7 @@ class AccountsPage extends StatelessWidget {
   final VoidCallback? onAdd;
   final ValueChanged<GitAccount>? onEdit;
   final ValueChanged<GitAccount>? onTestConnection;
+  final ValueChanged<GitAccount>? onRemove;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -104,6 +106,12 @@ class AccountsPage extends StatelessWidget {
                         tooltip: 'Edit ${account.label}',
                         onPressed: () => onEdit!(account),
                         icon: const Icon(Icons.edit_outlined),
+                      ),
+                    if (onRemove != null)
+                      IconButton.outlined(
+                        tooltip: 'Remove ${account.label}',
+                        onPressed: () => onRemove!(account),
+                        icon: const Icon(Icons.delete_outline),
                       ),
                   ],
                 ),

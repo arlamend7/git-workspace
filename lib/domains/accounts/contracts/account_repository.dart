@@ -6,4 +6,5 @@ abstract interface class AccountRepository implements Listenable {
   List<GitAccount> get all;
   GitAccount? find(String id);
   Future<void> save(GitAccount account);
+  Future<void> remove(String id);
 }

@@ -49,6 +49,13 @@ final class WorkspaceAccountRepository implements AccountRepository {
     data['accounts'] = items;
   });
 
+  @override
+  Future<void> remove(String id) => _store.change((data) {
+    (data['accounts'] as List<dynamic>?)?.removeWhere(
+      (item) => item['id'] == id,
+    );
+  });
+
   static GitAccount _decode(Map<String, dynamic> json) => GitAccount(
     id: json['id'] as String,
     provider: json['provider'] as String,

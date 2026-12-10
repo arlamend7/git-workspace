@@ -40,6 +40,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Unsaved'), findsNothing);
       expect(find.text('Work GitHub'), findsOneWidget);
+      await tester.tap(find.byTooltip('Remove Work GitHub'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Work GitHub'), findsOneWidget);
+      await tester.tap(find.byTooltip('Remove Work GitHub'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove profile'));
+      await tester.pumpAndSettle();
+      expect(find.text('No Git accounts added.'), findsOneWidget);
     },
   );
 }
