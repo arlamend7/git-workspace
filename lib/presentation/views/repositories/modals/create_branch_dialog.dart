@@ -102,11 +102,13 @@ class _CreateBranchDialogState extends State<CreateBranchDialog> {
               children: [
                 TextFormField(
                   controller: _name,
+                  style: workspaceMono,
                   autofocus: true,
                   enabled: !_busy,
                   decoration: const InputDecoration(labelText: 'Branch name'),
                   validator: _validateName,
                   onFieldSubmitted: (_) => _create(),
+                  onChanged: (_) => setState(() {}),
                 ),
                 SizedBox(height: layout.sm),
                 DropdownButtonFormField<String>(
@@ -145,6 +147,17 @@ class _CreateBranchDialogState extends State<CreateBranchDialog> {
                           setState(() => _checkout = value ?? false);
                         },
                 ),
+                InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Command preview',
+                  ),
+                  child: Text(
+                    'git ${_checkout ? 'switch -c' : 'branch --'} '
+                    '${_validateName(_name.text) == null ? _name.text : '<branch-name>'}'
+                    '${_checkout ? ' --' : ''} $_base',
+                    style: workspaceMono,
+                  ),
+                ),
                 if (_busy)
                   const LinearProgressIndicator(
                     semanticsLabel: 'Creating branch',
@@ -156,7 +169,7 @@ class _CreateBranchDialogState extends State<CreateBranchDialog> {
           ),
         ),
         actions: [
-          TextButton(
+          OutlinedButton(
             onPressed: _busy ? null : () => Navigator.pop(context),
             child: const Text('Cancel'),
           ),
