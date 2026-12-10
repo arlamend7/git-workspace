@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../domains/repositories/models/branch_ref.dart';
 import '../../../../domains/repositories/models/git_failure.dart';
+import '../../../../shared/themes/workspace_theme.dart';
 
 class CreateBranchDialog extends StatefulWidget {
   const CreateBranchDialog({
@@ -84,84 +85,87 @@ class _CreateBranchDialogState extends State<CreateBranchDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_busy,
-    child: AlertDialog(
-      title: const Text('Create branch'),
-      scrollable: true,
-      content: SizedBox(
-        width: 460,
-        child: Form(
-          key: _form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextFormField(
-                controller: _name,
-                autofocus: true,
-                enabled: !_busy,
-                decoration: const InputDecoration(labelText: 'Branch name'),
-                validator: _validateName,
-                onFieldSubmitted: (_) => _create(),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: _base,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Based on'),
-                items: [
-                  const DropdownMenuItem(
-                    value: 'HEAD',
-                    child: Text('HEAD (current commit)'),
-                  ),
-                  for (final branch in widget.branches)
-                    DropdownMenuItem(
-                      value: branch.fullName,
-                      child: Text(
-                        branch.remote == null
-                            ? branch.name
-                            : '${branch.remote}/${branch.name} (remote)',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: _busy
-                    ? null
-                    : (value) {
-                        if (value != null) setState(() => _base = value);
-                      },
-              ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Checkout after creating'),
-                value: _checkout,
-                onChanged: _busy
-                    ? null
-                    : (value) {
-                        setState(() => _checkout = value ?? false);
-                      },
-              ),
-              if (_busy)
-                const LinearProgressIndicator(
-                  semanticsLabel: 'Creating branch',
+  Widget build(BuildContext context) {
+    final layout = WorkspaceLayout.of(context);
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
+        title: const Text('Create branch'),
+        scrollable: true,
+        content: SizedBox(
+          width: layout.formWidth,
+          child: Form(
+            key: _form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextFormField(
+                  controller: _name,
+                  autofocus: true,
+                  enabled: !_busy,
+                  decoration: const InputDecoration(labelText: 'Branch name'),
+                  validator: _validateName,
+                  onFieldSubmitted: (_) => _create(),
                 ),
-              if (_error case final error?)
-                Semantics(liveRegion: true, child: Text(error)),
-            ],
+                SizedBox(height: layout.sm),
+                DropdownButtonFormField<String>(
+                  initialValue: _base,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Based on'),
+                  items: [
+                    const DropdownMenuItem(
+                      value: 'HEAD',
+                      child: Text('HEAD (current commit)'),
+                    ),
+                    for (final branch in widget.branches)
+                      DropdownMenuItem(
+                        value: branch.fullName,
+                        child: Text(
+                          branch.remote == null
+                              ? branch.name
+                              : '${branch.remote}/${branch.name} (remote)',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: _busy
+                      ? null
+                      : (value) {
+                          if (value != null) setState(() => _base = value);
+                        },
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Checkout after creating'),
+                  value: _checkout,
+                  onChanged: _busy
+                      ? null
+                      : (value) {
+                          setState(() => _checkout = value ?? false);
+                        },
+                ),
+                if (_busy)
+                  const LinearProgressIndicator(
+                    semanticsLabel: 'Creating branch',
+                  ),
+                if (_error case final error?)
+                  Semantics(liveRegion: true, child: Text(error)),
+              ],
+            ),
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: _busy ? null : _create,
+            child: const Text('Create'),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: _busy ? null : _create,
-          child: const Text('Create'),
-        ),
-      ],
-    ),
-  );
+    );
+  }
 }

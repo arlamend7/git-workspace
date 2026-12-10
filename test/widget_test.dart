@@ -1,21 +1,54 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/app/workspace_app.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('opens on accounts and visits each tab', (tester) async {
-    await tester.pumpWidget(const WorkspaceApp());
-    await tester.pumpAndSettle();
-    final tabs = find.byType(NavigationBar);
-    expect(tester.widget<NavigationBar>(tabs).selectedIndex, 0);
-    await tester.tap(find.byType(NavigationDestination).at(1));
-    await tester.pumpAndSettle();
-    expect(tester.widget<NavigationBar>(tabs).selectedIndex, 1);
-    await tester.tap(find.byType(NavigationDestination).at(2));
-    await tester.pumpAndSettle();
-    expect(tester.widget<NavigationBar>(tabs).selectedIndex, 2);
-    await tester.tap(find.byType(NavigationDestination).at(0));
-    await tester.pumpAndSettle();
-    expect(tester.widget<NavigationBar>(tabs).selectedIndex, 0);
-  });
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'visits workspace tabs in ${brightness.name} mode',
+      variant: const TargetPlatformVariant({
+        TargetPlatform.windows,
+        TargetPlatform.macOS,
+      }),
+      (tester) async {
+        tester.binding.platformDispatcher.platformBrightnessTestValue =
+            brightness;
+        addTearDown(
+          tester.binding.platformDispatcher.clearPlatformBrightnessTestValue,
+        );
+
+        await tester.pumpWidget(const WorkspaceApp());
+        await tester.pumpAndSettle();
+        final tabBar = find.byType(TabBar);
+        int? activeTab() => tester.widget<TabBar>(tabBar).controller?.index;
+
+        expect(
+          tester.widget<TabBar>(tabBar).isScrollable,
+          defaultTargetPlatform == TargetPlatform.windows,
+        );
+        final theme = Theme.of(tester.element(tabBar));
+        expect(theme.brightness, brightness);
+        expect(
+          theme.scaffoldBackgroundColor,
+          brightness == Brightness.dark
+              ? const Color(0xff11131b)
+              : const Color(0xfffaf8ff),
+        );
+
+        expect(activeTab(), 0);
+        await tester.tap(find.widgetWithText(Tab, 'Repositories'));
+        await tester.pumpAndSettle();
+        expect(activeTab(), 1);
+        expect(find.byType(TextField), findsOneWidget);
+        await tester.tap(find.widgetWithText(Tab, 'Settings'));
+        await tester.pumpAndSettle();
+        expect(activeTab(), 2);
+        expect(find.text('General'), findsOneWidget);
+        await tester.tap(find.widgetWithText(Tab, 'Accounts'));
+        await tester.pumpAndSettle();
+        expect(activeTab(), 0);
+      },
+    );
+  }
 }

@@ -4,6 +4,7 @@ import '../../../../domains/repositories/contracts/branch_operations.dart';
 import '../../../../domains/repositories/models/branch_ref.dart';
 import '../../../../domains/repositories/models/checkout.dart';
 import '../../../../domains/repositories/models/git_failure.dart';
+import '../../../../shared/themes/workspace_theme.dart';
 import 'create_branch_dialog.dart';
 
 class BranchesDialog extends StatefulWidget {
@@ -96,6 +97,7 @@ class _BranchesDialogState extends State<BranchesDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final layout = WorkspaceLayout.of(context);
     final remotes = {for (final branch in _branches) ?branch.remote};
     final matches = _branches.where((branch) {
       return (_source == null || (branch.remote ?? '') == _source) &&
@@ -107,7 +109,7 @@ class _BranchesDialogState extends State<BranchesDialog> {
         title: Text('Branches · ${widget.checkout.name}'),
         scrollable: true,
         content: SizedBox(
-          width: 540,
+          width: layout.formWidth,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -120,9 +122,9 @@ class _BranchesDialogState extends State<BranchesDialog> {
                 onChanged: (query) =>
                     setState(() => _query = query.trim().toLowerCase()),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: layout.sm),
               Wrap(
-                spacing: 8,
+                spacing: layout.sm,
                 children: [
                   for (final (source, label) in [
                     (null, 'All branches'),
@@ -146,7 +148,7 @@ class _BranchesDialogState extends State<BranchesDialog> {
                 Semantics(liveRegion: true, child: Text(error)),
               if (matches.isNotEmpty)
                 SizedBox(
-                  height: 250,
+                  height: layout.branchListHeight,
                   child: ListView.builder(
                     itemCount: matches.length,
                     itemBuilder: (context, index) {
@@ -174,7 +176,7 @@ class _BranchesDialogState extends State<BranchesDialog> {
                 )
               else if (!_busy && _error == null)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  padding: EdgeInsets.symmetric(vertical: layout.md),
                   child: Text(
                     _branches.isEmpty
                         ? 'This repository has no branches yet.'

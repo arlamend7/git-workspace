@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from package_windows import WINDOWS_CHECKSUM, WINDOWS_ZIP
+from package_windows import WINDOWS_ZIP
 from stage_pages import release_metadata, stage
 
 
@@ -12,10 +12,11 @@ class PagesTest(unittest.TestCase):
     repository = "arlamend7/git-workspace"
     site = Path(__file__).resolve().parents[1] / "site"
 
-    def assets(self):
+    def assets(self, archive=WINDOWS_ZIP):
+        checksum = archive + ".sha256"
         return [
             {"name": name, "state": "uploaded", "size": 12}
-            for name in (WINDOWS_ZIP, WINDOWS_CHECKSUM)
+            for name in (archive, checksum)
         ]
 
     def test_stages_the_public_zip_from_the_versioned_release(self):
@@ -29,6 +30,12 @@ class PagesTest(unittest.TestCase):
             output = Path(folder) / "pages"
             stage(self.site, output, release_metadata(self.repository, release))
             html = (output / "index.html").read_text(encoding="utf-8")
+            self.assertIn('src="branch-flow.webp"', html)
+            self.assertEqual(
+                (output / "branch-flow.webp").read_bytes(),
+                (self.site / "branch-flow.webp").read_bytes(),
+            )
+            self.assertIn(f'href="https://github.com/{self.repository}/releases"', html)
             snippet = re.search(
                 r'<script id="release-data" type="application/json">(.*?)</script>', html
             )
@@ -41,7 +48,43 @@ class PagesTest(unittest.TestCase):
             )
             self.assertEqual(set(metadata["platforms"]), {"windows"})
 
-    def test_incomplete_or_nonpublic_release_hides_the_download(self):
+    def test_links_macos_and_linux_independently_of_windows(self):
+        macos = "Git-Workspace-macOS-universal.dmg"
+        linux = "Git-Workspace-Linux-x64.tar.gz"
+        for archives in ((macos,), (linux,), (macos, linux, WINDOWS_ZIP)):
+            with self.subTest(archives=archives):
+                release = {
+                    "tag_name": "v0.1.0",
+                    "assets": [
+                        asset for archive in archives for asset in self.assets(archive)
+                    ],
+                }
+                metadata = release_metadata(self.repository, release)
+                self.assertEqual(metadata["version"], "v0.1.0")
+                self.assertEqual(
+                    {item["url"] for item in metadata["platforms"].values()},
+                    {
+                        f"https://github.com/{self.repository}/releases/download/v0.1.0/{archive}"
+                        for archive in archives
+                    },
+                )
+
+    def test_skips_a_platform_with_a_missing_empty_or_unuploaded_asset(self):
+        macos = "Git-Workspace-macOS-universal.dmg"
+        archive, checksum = self.assets(macos)
+        for macos_assets in (
+            [archive],
+            [archive, {**checksum, "size": 0}],
+            [{**archive, "state": "new"}, checksum],
+        ):
+            with self.subTest(macos_assets=macos_assets):
+                metadata = release_metadata(
+                    self.repository,
+                    {"tag_name": "v0.1.0", "assets": self.assets() + macos_assets},
+                )
+                self.assertEqual(set(metadata["platforms"]), {"windows"})
+
+    def test_incomplete_or_nonpublic_release_omits_the_direct_download(self):
         complete = {"tag_name": "v0.1.0", "assets": self.assets()}
         for release in (
             {},

@@ -31,8 +31,10 @@ class WorkspaceAppState extends State<WorkspaceApp> {
     future: _load,
     builder: (context, loading) {
       if (loading.hasError) {
-        return const MaterialApp(
-          home: Scaffold(
+        return MaterialApp(
+          theme: workspaceTheme(Brightness.light),
+          darkTheme: workspaceTheme(Brightness.dark),
+          home: const Scaffold(
             body: Center(
               child: Text(
                 'Could not load workspace data. Check the app data folder and restart.',
@@ -42,8 +44,12 @@ class WorkspaceAppState extends State<WorkspaceApp> {
         );
       }
       if (loading.connectionState != ConnectionState.done) {
-        return const MaterialApp(
-          home: Scaffold(body: Center(child: CircularProgressIndicator())),
+        return MaterialApp(
+          theme: workspaceTheme(Brightness.light),
+          darkTheme: workspaceTheme(Brightness.dark),
+          home: const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          ),
         );
       }
       return ListenableBuilder(

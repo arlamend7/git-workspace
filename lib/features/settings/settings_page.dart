@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../domains/storage/services/workspace_store.dart';
+import '../../shared/widgets/workspace_page.dart';
 import 'folders_section.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -22,11 +23,12 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.store,
-    builder: (context, _) => ListView(
-      padding: const EdgeInsets.all(24),
+    builder: (context, _) => WorkspacePage(
       children: [
-        Text('Settings', style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: 12),
+        const WorkspacePageHeading(
+          title: 'Settings',
+          description: 'Configure appearance and repository discovery.',
+        ),
         for (final (title, icon, description) in [
           ('General', Icons.tune, 'Appearance and desktop behavior'),
           (
@@ -46,8 +48,9 @@ class _SettingsPageState extends State<SettingsPage> {
           Card(
             child: ExpansionTile(
               key: PageStorageKey(title),
-              leading: Icon(icon),
+              leading: WorkspaceItemIcon(icon),
               title: Text(title),
+              subtitle: Text(description),
               children: [
                 if (title == 'General')
                   ListTile(
@@ -89,7 +92,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     chooseDirectory: widget.chooseDirectory,
                   )
                 else
-                  ListTile(title: Text(description)),
+                  const ListTile(title: Text('No configurable options yet.')),
               ],
             ),
           ),

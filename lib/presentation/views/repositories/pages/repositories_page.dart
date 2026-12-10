@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../domains/repositories/models/checkout.dart';
 import '../../../../domains/repositories/services/repositories.dart';
+import '../../../../shared/themes/workspace_theme.dart';
+import '../../../../shared/widgets/workspace_page.dart';
 import '../widgets/repository_action_menu.dart';
 
 enum _Filter { all, downloaded, clonable }
@@ -30,6 +32,8 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.repositories,
     builder: (context, _) {
+      final layout = WorkspaceLayout.of(context);
+      final colors = Theme.of(context).colorScheme;
       final repositories = widget.repositories;
       final checkouts = repositories.checkouts
           .where(
@@ -41,16 +45,18 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
       final catalog = repositories.catalog
           .where((repo) => repo.name.toLowerCase().contains(_query))
           .toList();
-      return ListView(
-        padding: const EdgeInsets.all(24),
+      return WorkspacePage(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Repositories',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
+          WorkspacePageHeading(
+            title: 'Repositories',
+            description: 'Manage your local and remote repositories.',
+            actions: [
+              IconButton.outlined(
+                tooltip: 'Refresh repositories',
+                onPressed: repositories.refreshing
+                    ? null
+                    : repositories.refresh,
+                icon: const Icon(Icons.refresh),
               ),
               if (widget.onClone != null)
                 FilledButton.icon(
@@ -58,16 +64,8 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                   icon: const Icon(Icons.add),
                   label: const Text('Clone'),
                 ),
-              IconButton(
-                tooltip: 'Refresh repositories',
-                onPressed: repositories.refreshing
-                    ? null
-                    : repositories.refresh,
-                icon: const Icon(Icons.refresh),
-              ),
             ],
           ),
-          const SizedBox(height: 12),
           TextField(
             decoration: const InputDecoration(
               prefixIcon: Icon(Icons.search),
@@ -76,9 +74,10 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
             onChanged: (value) =>
                 setState(() => _query = value.trim().toLowerCase()),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: layout.sm),
           Wrap(
-            spacing: 8,
+            spacing: layout.sm,
+            runSpacing: layout.xs,
             children: [
               for (final (filter, label) in [
                 (_Filter.all, 'All (${checkouts.length + catalog.length})'),
@@ -92,26 +91,27 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                 ),
             ],
           ),
+          SizedBox(height: layout.md),
           if (repositories.refreshing)
             const LinearProgressIndicator(
               semanticsLabel: 'Refreshing repositories',
             ),
           for (final warning in repositories.warnings)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                warning,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+              padding: EdgeInsets.symmetric(vertical: layout.sm),
+              child: Text(warning, style: TextStyle(color: colors.error)),
             ),
           if (_filter != _Filter.clonable)
             for (final repo in checkouts)
               Card(
+                shape: _expandedPath == repo.path
+                    ? layout.panelShape(BorderSide(color: colors.primary))
+                    : null,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ListTile(
-                      leading: const Icon(Icons.folder_outlined),
+                      leading: const WorkspaceItemIcon(Icons.folder_outlined),
                       title: Text(repo.name),
                       subtitle: Text(
                         '${repo.path}\n${repo.branch ?? 'Detached HEAD'} · ${repo.changedFiles} changed'
@@ -143,14 +143,14 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
             for (final repo in catalog)
               Card(
                 child: ListTile(
-                  leading: const Icon(Icons.cloud_outlined),
+                  leading: const WorkspaceItemIcon(Icons.cloud_outlined),
                   title: Text(repo.name),
                 ),
               ),
           if ((_filter == _Filter.clonable || checkouts.isEmpty) &&
               (_filter == _Filter.downloaded || catalog.isEmpty))
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 24),
+              padding: layout.emptyPadding,
               child: Text(
                 _query.isEmpty &&
                         repositories.roots.isEmpty &&

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../domains/repositories/contracts/clone_repository.dart';
 import '../../../../domains/repositories/models/clone_request.dart';
 import '../../../../features/settings/folders_section.dart';
+import '../../../../shared/themes/workspace_theme.dart';
 
 class CloneDialog extends StatefulWidget {
   const CloneDialog({
@@ -57,18 +58,21 @@ class _CloneDialogState extends State<CloneDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final layout = WorkspaceLayout.of(context);
     final name = CloneRequest.checkoutName(_url.text.trim());
     return PopScope(
       canPop: !_busy,
       child: AlertDialog(
         title: const Text('Clone repository'),
         content: SizedBox(
-          width: 520,
+          width: layout.formWidth,
           child: SingleChildScrollView(
             child: Form(
               key: _form,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: layout.md,
                 children: [
                   TextFormField(
                     controller: _url,
@@ -114,7 +118,16 @@ class _CloneDialogState extends State<CloneDialog> {
                     const LinearProgressIndicator(
                       semanticsLabel: 'Cloning repository',
                     ),
-                  if (_error != null) Text(_error!),
+                  if (_error != null)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

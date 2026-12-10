@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domains/accounts/models/git_account.dart';
+import '../../../../shared/themes/workspace_theme.dart';
 import 'account_editor.dart';
 
 class AccountEditorState extends State<AccountEditor> {
@@ -74,102 +75,132 @@ class AccountEditorState extends State<AccountEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(widget.account == null ? 'Add account' : 'Edit account'),
-    ),
-    body: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: Form(
-          key: _form,
-          child: ListView(
-            padding: const EdgeInsets.all(24),
-            shrinkWrap: true,
-            children: [
-              DropdownButtonFormField<String>(
-                initialValue: _provider,
-                decoration: const InputDecoration(labelText: 'Provider'),
-                items: [
-                  for (final provider in [
-                    'GitHub',
-                    'GitLab',
-                    'Azure DevOps',
-                    'Bitbucket',
-                    'Custom Git',
-                  ])
-                    DropdownMenuItem(value: provider, child: Text(provider)),
-                ],
-                onChanged: _saving
-                    ? null
-                    : (value) {
-                        if (value == null) return;
-                        setState(() {
-                          _provider = value;
-                          _host.text = switch (value) {
-                            'GitHub' => 'github.com',
-                            'GitLab' => 'gitlab.com',
-                            'Azure DevOps' => 'dev.azure.com',
-                            'Bitbucket' => 'bitbucket.org',
-                            _ => '',
-                          };
-                        });
-                      },
-              ),
-              TextFormField(
-                controller: _host,
-                enabled: !_saving,
-                decoration: const InputDecoration(labelText: 'Host'),
-                validator: _validateHost,
-              ),
-              TextFormField(
-                controller: _label,
-                enabled: !_saving,
-                decoration: const InputDecoration(labelText: 'Label'),
-                validator: _required,
-              ),
-              TextFormField(
-                controller: _username,
-                enabled: !_saving,
-                decoration: const InputDecoration(labelText: 'Username'),
-                validator: _required,
-              ),
-              DropdownButtonFormField<String>(
-                initialValue: _method,
-                decoration: const InputDecoration(labelText: 'Authentication'),
-                items: [
-                  for (final method in ['System Git', 'Existing SSH identity'])
-                    DropdownMenuItem(value: method, child: Text(method)),
-                ],
-                onChanged: _saving
-                    ? null
-                    : (value) => setState(() => _method = value!),
-              ),
-              const SizedBox(height: 16),
-              if (_error != null)
-                Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+  Widget build(BuildContext context) {
+    final layout = WorkspaceLayout.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.account == null ? 'Add account' : 'Edit account'),
+      ),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: layout.formWidth),
+          child: Form(
+            key: _form,
+            child: ListView(
+              padding: layout.pagePadding,
+              children: [
+                Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(layout.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: layout.md,
+                      children: [
+                        DropdownButtonFormField<String>(
+                          initialValue: _provider,
+                          decoration: const InputDecoration(
+                            labelText: 'Provider',
+                          ),
+                          items: [
+                            for (final provider in [
+                              'GitHub',
+                              'GitLab',
+                              'Azure DevOps',
+                              'Bitbucket',
+                              'Custom Git',
+                            ])
+                              DropdownMenuItem(
+                                value: provider,
+                                child: Text(provider),
+                              ),
+                          ],
+                          onChanged: _saving
+                              ? null
+                              : (value) {
+                                  if (value == null) return;
+                                  setState(() {
+                                    _provider = value;
+                                    _host.text = switch (value) {
+                                      'GitHub' => 'github.com',
+                                      'GitLab' => 'gitlab.com',
+                                      'Azure DevOps' => 'dev.azure.com',
+                                      'Bitbucket' => 'bitbucket.org',
+                                      _ => '',
+                                    };
+                                  });
+                                },
+                        ),
+                        TextFormField(
+                          controller: _host,
+                          enabled: !_saving,
+                          decoration: const InputDecoration(labelText: 'Host'),
+                          validator: _validateHost,
+                        ),
+                        TextFormField(
+                          controller: _label,
+                          enabled: !_saving,
+                          decoration: const InputDecoration(labelText: 'Label'),
+                          validator: _required,
+                        ),
+                        TextFormField(
+                          controller: _username,
+                          enabled: !_saving,
+                          decoration: const InputDecoration(
+                            labelText: 'Username',
+                          ),
+                          validator: _required,
+                        ),
+                        DropdownButtonFormField<String>(
+                          initialValue: _method,
+                          decoration: const InputDecoration(
+                            labelText: 'Authentication',
+                          ),
+                          items: [
+                            for (final method in [
+                              'System Git',
+                              'Existing SSH identity',
+                            ])
+                              DropdownMenuItem(
+                                value: method,
+                                child: Text(method),
+                              ),
+                          ],
+                          onChanged: _saving
+                              ? null
+                              : (value) => setState(() => _method = value!),
+                        ),
+                        if (_error != null)
+                          Text(
+                            _error!,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            TextButton(
+                              onPressed: _saving
+                                  ? null
+                                  : () => Navigator.of(context).pop(),
+                              child: const Text('Cancel'),
+                            ),
+                            FilledButton(
+                              onPressed: _saving ? null : _save,
+                              child: Text(_saving ? 'Saving…' : 'Save account'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: _saving
-                        ? null
-                        : () => Navigator.of(context).pop(),
-                    child: const Text('Cancel'),
-                  ),
-                  FilledButton(
-                    onPressed: _saving ? null : _save,
-                    child: Text(_saving ? 'Saving…' : 'Save account'),
-                  ),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

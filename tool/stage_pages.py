@@ -8,6 +8,19 @@ import shutil
 
 from package_windows import WINDOWS_CHECKSUM, WINDOWS_ZIP
 
+PLATFORM_ASSETS = {
+    "windows": (WINDOWS_ZIP, WINDOWS_CHECKSUM, "Windows 11 · x64 portable ZIP"),
+    "macos": (
+        "Git-Workspace-macOS-universal.dmg",
+        "Git-Workspace-macOS-universal.dmg.sha256",
+        "Apple Silicon and Intel · universal DMG",
+    ),
+    "linux": (
+        "Git-Workspace-Linux-x64.tar.gz",
+        "Git-Workspace-Linux-x64.tar.gz.sha256",
+        "Linux · x64 archive",
+    ),
+}
 RELEASE_PLACEHOLDER = '<script id="release-data" type="application/json">{}</script>'
 STABLE_TAG = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 
@@ -27,19 +40,21 @@ def release_metadata(repository: str, release: dict) -> dict:
         for asset in release.get("assets", [])
         if asset.get("state") == "uploaded" and asset.get("size", 0) > 0
     }
-    if not {WINDOWS_ZIP, WINDOWS_CHECKSUM}.issubset(names):
-        return {}
-
     release_root = f"https://github.com/{repository}/releases"
+    platforms = {
+        platform: {
+            "url": f"{release_root}/download/{tag}/{archive}",
+            "detail": detail,
+        }
+        for platform, (archive, checksum, detail) in PLATFORM_ASSETS.items()
+        if {archive, checksum}.issubset(names)
+    }
+    if not platforms:
+        return {}
     return {
         "version": tag,
         "notesUrl": f"{release_root}/tag/{tag}",
-        "platforms": {
-            "windows": {
-                "url": f"{release_root}/download/{tag}/{WINDOWS_ZIP}",
-                "detail": "Windows 11 · x64 portable ZIP",
-            },
-        },
+        "platforms": platforms,
     }
 
 
