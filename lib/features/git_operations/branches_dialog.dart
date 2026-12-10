@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../repositories/repositories.dart';
 import 'branches.dart';
+import 'create_branch_dialog.dart';
 import 'git_failure.dart';
 
 class BranchesDialog extends StatefulWidget {
@@ -33,7 +34,27 @@ class _BranchesDialogState extends State<BranchesDialog> {
     _reload();
   }
 
-  Future<void> _reload({BranchRef? checkout}) async {
+  Future<void> _create() async {
+    final created = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => CreateBranchDialog(
+        branches: _branches,
+        create: (name, base, checkout) => widget.operations.createBranch(
+          widget.checkout.path,
+          name,
+          base,
+          checkout: checkout,
+        ),
+      ),
+    );
+    if (created == true && mounted) await _reload(repositoryChanged: true);
+  }
+
+  Future<void> _reload({
+    BranchRef? checkout,
+    bool repositoryChanged = false,
+  }) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -42,6 +63,8 @@ class _BranchesDialogState extends State<BranchesDialog> {
     try {
       if (checkout != null) {
         await widget.operations.checkoutBranch(widget.checkout.path, checkout);
+      }
+      if (checkout != null || repositoryChanged) {
         if (!mounted) return;
         setState(() => _branches = []);
         await widget.onChanged();
@@ -72,10 +95,7 @@ class _BranchesDialogState extends State<BranchesDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final remotes = {
-      for (final branch in _branches)
-        if (branch.remote case final remote?) remote,
-    };
+    final remotes = {for (final branch in _branches) ?branch.remote};
     final matches = _branches.where((branch) {
       return (_source == null || (branch.remote ?? '') == _source) &&
           branch.name.toLowerCase().contains(_query);
@@ -168,6 +188,13 @@ class _BranchesDialogState extends State<BranchesDialog> {
             onPressed: _busy ? null : _reload,
             icon: const Icon(Icons.refresh),
             label: const Text('Refresh branches'),
+          ),
+          FilledButton.icon(
+            onPressed: _busy || _error != null && _branches.isEmpty
+                ? null
+                : _create,
+            icon: const Icon(Icons.add),
+            label: const Text('New branch'),
           ),
           TextButton(
             onPressed: _busy ? null : () => Navigator.pop(context),
