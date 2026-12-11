@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import '../data/startup/macos_login_startup.dart';
+import '../data/startup/linux_login_startup.dart';
+import '../data/startup/windows_login_startup.dart';
 import '../data/storage/desktop_preferences_files.dart';
 import '../domains/settings/app_settings.dart';
 import '../domains/settings/settings_service.dart';
@@ -51,7 +53,15 @@ WorkspaceApp buildDesktopApp() {
     scanCheckoutFolders: discovery.scanCheckoutFolders,
     launchRepository: launchRepository,
     preferencesFiles: const DesktopPreferencesFiles(),
-    loginStartup: Platform.isMacOS ? const MacLoginStartup() : null,
+    loginStartup: switch (Platform.operatingSystem) {
+      'macos' => const MacLoginStartup(),
+      'windows' => WindowsLoginStartup(Platform.resolvedExecutable),
+      'linux' => LinuxLoginStartup.forEnvironment(
+        Platform.environment,
+        Platform.resolvedExecutable,
+      ),
+      _ => null,
+    },
     synchronize: LocalSynchronize(
       git,
       credentialArguments: credentials.forRemote,
