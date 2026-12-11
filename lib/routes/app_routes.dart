@@ -144,8 +144,7 @@ class WorkspaceNavigation {
         account: account,
         access: access,
         reauthenticate: reauthenticate,
-        onVerified: () =>
-            unawaited(dependencies.repositories.refreshAfterGitOperation()),
+        onVerified: () => unawaited(dependencies.repositories.refreshHosted()),
       ),
     );
   }
@@ -187,7 +186,7 @@ class WorkspaceNavigation {
       }
       await dependencies.accounts.remove(account.id);
       if (context.mounted && dependencies.hostedAccountAccess != null) {
-        unawaited(dependencies.repositories.refreshAfterGitOperation());
+        unawaited(dependencies.repositories.refreshHosted());
       }
     } catch (_) {
       if (context.mounted) {
@@ -206,7 +205,7 @@ class WorkspaceNavigation {
     hostedAccess: dependencies.hostedAccountAccess,
     onSaved: () {
       if (dependencies.hostedAccountAccess != null) {
-        unawaited(dependencies.repositories.refreshAfterGitOperation());
+        unawaited(dependencies.repositories.refreshHosted());
       }
     },
   );

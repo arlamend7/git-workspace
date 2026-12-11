@@ -158,8 +158,10 @@ class Repositories extends ChangeNotifier {
   }
 
   List<String> hostedWarnings = [];
-  List<String> warnings = [];
+  List<String> _localWarnings = [];
+  List<String> get warnings => [..._localWarnings, ...hostedWarnings];
   Future<void>? _activeRefresh;
+  Future<List<String>>? _activeHostedScan;
   Future<List<String>>? _activeLocalScan;
   bool _disposed = false;
 
@@ -178,24 +180,32 @@ class Repositories extends ChangeNotifier {
     await refresh();
   }
 
+  /// Called after authentication changes. Reuses the current local results.
+  Future<void> refreshHosted() async {
+    await _activeHostedScan;
+    if (_disposed) return;
+    hostedWarnings = await _loadHosted();
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<List<String>> _loadHosted() {
+    return _activeHostedScan ??= _discoverHosted().whenComplete(() {
+      _activeHostedScan = null;
+    });
+  }
+
   Future<void> _discover() async {
     try {
       if (_disposed) return;
-      var localWarnings = <String>[];
-      void updateWarnings() {
-        warnings = [...localWarnings, ...hostedWarnings];
-        if (!_disposed) notifyListeners();
-      }
-
       final local = _activeLocalScan = _discoverLocal();
-      final hosted = _discoverHosted().then((result) {
+      final hosted = _loadHosted().then((result) {
         hostedWarnings = result;
-        updateWarnings();
+        if (!_disposed) notifyListeners();
       });
       await local.then((result) {
-        localWarnings = result;
+        _localWarnings = result;
         _activeLocalScan = null;
-        updateWarnings();
+        if (!_disposed) notifyListeners();
       });
       await hosted;
     } finally {

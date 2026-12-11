@@ -4,6 +4,8 @@ import 'package:git_workspace/data/repositories/memory_discovery.dart';
 import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
 import 'package:git_workspace/domains/accounts/contracts/hosted_account_access.dart';
 import 'package:git_workspace/domains/accounts/models/git_account.dart';
+import 'package:git_workspace/domains/repositories/contracts/repository_discovery.dart';
+import 'package:git_workspace/domains/repositories/models/discovery_result.dart';
 import 'package:git_workspace/domains/repositories/models/catalog_repository.dart';
 import 'package:git_workspace/domains/repositories/models/checkout.dart';
 import 'package:git_workspace/domains/repositories/models/git_remote.dart';
@@ -55,7 +57,40 @@ class _HostedAccess implements HostedAccountAccess {
   }
 }
 
+class _UnexpectedLocalScan implements RepositoryDiscovery {
+  @override
+  Future<DiscoveryResult> discover(
+    List<String> roots, {
+    required bool recursive,
+    required List<String> excludes,
+  }) => throw StateError('Hosted refresh must not request a local scan');
+}
+
 void main() {
+  test(
+    'authentication refresh updates the catalog independently of local scan',
+    () async {
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      final accounts = WorkspaceAccountRepository(store);
+      final service = Repositories(
+        store,
+        _UnexpectedLocalScan(),
+        accounts: accounts,
+        hostedAccess: _HostedAccess(),
+      );
+      addTearDown(store.dispose);
+      addTearDown(service.dispose);
+      await accounts.save(_account('work'));
+      await service.refreshHosted();
+      expect(service.catalog.single.accountIds, ['work']);
+      expect(service.warnings, everyElement(contains('SSO')));
+      await accounts.remove('work');
+      await service.refreshHosted();
+      expect(service.catalog, isEmpty);
+      expect(service.warnings, isEmpty);
+    },
+  );
+
   test(
     'merges accessible repositories and reports per-account failures',
     () async {
