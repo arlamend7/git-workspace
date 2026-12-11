@@ -67,6 +67,35 @@ class _UnexpectedLocalScan implements RepositoryDiscovery {
 }
 
 void main() {
+  test('remote identity recognizes documented hosted transport endpoints', () {
+    expect(
+      identifyRemote('ssh://git@ssh.github.com:443/Owner/Repo.git'),
+      identifyRemote('https://github.com/owner/repo'),
+    );
+    expect(
+      identifyRemote('ssh://git@ssh.github.com:2222/Owner/Repo.git'),
+      isNot(identifyRemote('https://github.com/owner/repo')),
+    );
+    expect(
+      identifyRemote('git@ssh.dev.azure.com:v3/org/Project/Repository'),
+      identifyRemote('https://dev.azure.com/org/Project/_git/Repository'),
+    );
+    expect(
+      identifyRemote('git@ssh.dev.azure.com:v3/org/Other/Repository'),
+      isNot(
+        identifyRemote('https://dev.azure.com/org/Project/_git/Repository'),
+      ),
+    );
+    expect(identifyRemote(r'C:\sources\repo.git'), isNull);
+    expect(
+      identifyRemote('https://example.test/org/repo?token=hidden'),
+      isNull,
+    );
+    expect(
+      identifyRemote('https://someone:secret@example.test/org/repo'),
+      isNull,
+    );
+  });
   test(
     'authentication refresh updates the catalog independently of local scan',
     () async {
