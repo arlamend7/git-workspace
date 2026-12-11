@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/data/git/git_cli.dart';
 import 'package:git_workspace/data/repositories/git/local_discovery.dart';
 import 'package:git_workspace/domains/repositories/models/git_failure.dart';
+import 'package:git_workspace/domains/repositories/models/checkout.dart';
 
 void main() {
   test('finds linked worktrees, nested roots, dirty state and reports missing folders', () async {
@@ -35,7 +36,13 @@ void main() {
     await run(['worktree', 'add', '--detach', linked]);
     final discovery = LocalDiscovery(git);
     expect((await discovery.validateCheckout(primary.path)).name, 'répo');
-    expect((await discovery.validateCheckout(linked)).name, 'linked');
+    final checkedLinked = await discovery.validateCheckout(linked);
+    expect(checkedLinked.name, 'linked');
+    expect(checkedLinked.kind, CheckoutKind.linkedWorktree);
+    expect(
+      checkedLinked.gitCommonDirectory,
+      (await discovery.validateCheckout(primary.path)).gitDirectory,
+    );
     await expectLater(
       discovery.validateCheckout(root.path),
       throwsA(isA<GitFailure>()),
@@ -284,6 +291,42 @@ void main() {
         )).checkouts.map((repo) => repo.name).toSet();
 
     expect(await scan([]), {'project', 'real'});
+    expect(
+      (await discovery.validateCheckout('${parent.path}/modules/real')).kind,
+      CheckoutKind.submodule,
+    );
     expect(await scan(['modules']), {'project'});
+  });
+
+  test('classifies separate Git metadata and rejects bare repositories as checkouts', () async {
+    final temp = await Directory.systemTemp.createTemp(
+      'git-workspace-repository-kinds-',
+    );
+    addTearDown(() => temp.delete(recursive: true));
+    const git = GitCli();
+    final worktree = await Directory('${temp.path}/checkout').create();
+    final bare = await Directory('${temp.path}/bare').create();
+    await git.require(
+      ['init', '-q', '--separate-git-dir', '${temp.path}/metadata'],
+      directory: worktree.path,
+      failure: 'fixture separate Git init failed',
+    );
+    await git.require(
+      ['init', '-q', '--bare'],
+      directory: bare.path,
+      failure: 'fixture bare init failed',
+    );
+    const discovery = LocalDiscovery(git);
+    final checkout = await discovery.validateCheckout(worktree.path);
+    expect(checkout.kind, CheckoutKind.separateGitDirectory);
+    expect(
+      checkout.gitDirectory,
+      await Directory('${temp.path}/metadata').resolveSymbolicLinks(),
+    );
+    expect(checkout.gitDirectory, checkout.gitCommonDirectory);
+    await expectLater(
+      discovery.validateCheckout(bare.path),
+      throwsA(isA<GitFailure>()),
+    );
   });
 }

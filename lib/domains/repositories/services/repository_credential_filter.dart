@@ -75,8 +75,9 @@ class RepositoryCredentialFilter {
         matches.add(forRelationship(CredentialRelationship.system));
       }
     }
-    if (!managed)
+    if (!managed) {
       matches.add(forRelationship(CredentialRelationship.unmanaged));
+    }
     return matches;
   }
 

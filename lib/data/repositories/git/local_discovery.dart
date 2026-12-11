@@ -335,6 +335,46 @@ class LocalDiscovery implements RepositoryDiscovery {
     }
   }
 
+  Future<
+    ({CheckoutKind kind, String? gitDirectory, String? gitCommonDirectory})
+  >
+  _gitMetadata(String path) async {
+    final marker = _childPath(path, '.git');
+    if (await FileSystemEntity.type(marker, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return (
+        kind: CheckoutKind.standard,
+        gitDirectory: marker,
+        gitCommonDirectory: marker,
+      );
+    }
+
+    final result = await git.run([
+      'rev-parse',
+      '--path-format=absolute',
+      '--absolute-git-dir',
+      '--git-common-dir',
+      '--show-superproject-working-tree',
+    ], directory: path);
+    final lines = (result.stdout as String).trimRight().split(RegExp(r'\r?\n'));
+    if (result.exitCode != 0 ||
+        lines.length < 2 ||
+        lines.length > 3 ||
+        lines.any((line) => !Directory(line).isAbsolute)) {
+      return (
+        kind: CheckoutKind.separateGitDirectory,
+        gitDirectory: null,
+        gitCommonDirectory: null,
+      );
+    }
+    final kind = lines.length == 3
+        ? CheckoutKind.submodule
+        : _pathKey(lines[0]) == _pathKey(lines[1])
+        ? CheckoutKind.separateGitDirectory
+        : CheckoutKind.linkedWorktree;
+    return (kind: kind, gitDirectory: lines[0], gitCommonDirectory: lines[1]);
+  }
+
   Future<Checkout?> inspect(String path) async {
     final status = await git.run([
       '--no-optional-locks',
@@ -409,8 +449,12 @@ class LocalDiscovery implements RepositoryDiscovery {
         upstreamRemote = (config.stdout as String).trimRight();
       }
     }
+    final metadata = await _gitMetadata(path);
     return Checkout(
       path: path,
+      kind: metadata.kind,
+      gitDirectory: metadata.gitDirectory,
+      gitCommonDirectory: metadata.gitCommonDirectory,
       name: Directory(path).uri.pathSegments
           .where((part) => part.isNotEmpty)
           .last,
