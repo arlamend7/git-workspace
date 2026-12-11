@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../domains/accounts/contracts/hosted_account_access.dart';
 import '../../../../domains/accounts/models/authenticated_identity.dart';
 import '../../../../domains/accounts/models/git_account.dart';
+import '../../../../domains/accounts/models/git_credential.dart';
 import '../../../../domains/accounts/models/git_provider.dart';
 import '../../../../shared/themes/workspace_theme.dart';
 import '../../../../shared/widgets/workspace_dropdown.dart';
@@ -216,10 +217,10 @@ class AccountEditorState extends State<AccountEditor> {
     }
   }
 
-  static final _providers = {
-    for (final provider in GitProvider.values)
-      provider.label: provider.defaultHost,
-  };
+  static const _fallbackMethods = [
+    GitAuthenticationMethod.systemGit,
+    GitAuthenticationMethod.sshKey,
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -252,8 +253,8 @@ class AccountEditorState extends State<AccountEditor> {
     final provider = WorkspaceDropdown<String>(
       value: _provider,
       options: {
-        for (final name in _providers.keys) name: name,
-        if (!_providers.containsKey(_provider)) _provider: _provider,
+        for (final preset in GitProvider.values) preset.label: preset.label,
+        if (GitProvider.find(_provider) == null) _provider: _provider,
       },
       onChanged: _busy
           ? null
@@ -263,12 +264,18 @@ class AccountEditorState extends State<AccountEditor> {
                 _provider = value;
                 _asDefault = null;
                 _signedIn = false;
-                _host.text = _providers[value] ?? '';
+                final preset = GitProvider.find(value);
+                _host.text = preset?.defaultHost ?? '';
                 _repository.clear();
-                if (_method == 'Access Token' && value != 'GitHub') {
-                  _method = 'System Git';
-                  _token.clear();
+                final methods =
+                    preset?.authenticationMethods(
+                      managedTokenStorage: _managedTokens != null,
+                    ) ??
+                    _fallbackMethods;
+                if (!methods.any((method) => method.legacyValue == _method)) {
+                  _method = GitAuthenticationMethod.systemGit.legacyValue;
                 }
+                _token.clear();
               });
             },
     );
@@ -284,6 +291,11 @@ class AccountEditorState extends State<AccountEditor> {
       }),
     );
     final draft = _draft;
+    final methods =
+        draft.preset?.authenticationMethods(
+          managedTokenStorage: _managedTokens != null,
+        ) ??
+        _fallbackMethods;
     final canProbeRepository =
         widget.hostedAccess is RepositoryAccountConnection;
     final username = TextFormField(
@@ -359,23 +371,11 @@ class AccountEditorState extends State<AccountEditor> {
                     ),
                   ),
                   segments: [
-                    if (_provider == 'GitHub' && _managedTokens != null)
-                      const ButtonSegment(
-                        value: 'Access Token',
-                        label: Text('Access Token'),
+                    for (final method in methods)
+                      ButtonSegment(
+                        value: method.legacyValue,
+                        label: Text(method.label),
                       ),
-                    ButtonSegment(
-                      value: 'System Git',
-                      label: Text(
-                        draft.preset?.credentialManager != null
-                            ? 'OAuth (GCM)'
-                            : 'System Git',
-                      ),
-                    ),
-                    const ButtonSegment(
-                      value: 'Existing SSH identity',
-                      label: Text('SSH Key'),
-                    ),
                   ],
                   selected: {_method},
                   onSelectionChanged: _busy
@@ -441,7 +441,7 @@ class AccountEditorState extends State<AccountEditor> {
                 else
                   Text(
                     _method == 'System Git'
-                        ? (_provider == 'GitHub'
+                        ? (draft.usesGitHubHttps
                               ? 'Sign in with GitHub in your browser to find the repositories your account can access.'
                               : 'Uses credentials configured in system Git. Use the repository clone URL to test access.')
                         : 'Uses keys from your SSH configuration and agent.',

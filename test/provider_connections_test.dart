@@ -10,6 +10,7 @@ import 'package:git_workspace/data/git/github_credential_arguments.dart';
 import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
 import 'package:git_workspace/domains/accounts/contracts/hosted_account_access.dart';
 import 'package:git_workspace/domains/accounts/models/git_account.dart';
+import 'package:git_workspace/domains/accounts/models/git_credential.dart';
 import 'package:git_workspace/domains/accounts/models/git_provider.dart';
 import 'package:git_workspace/domains/repositories/models/git_failure.dart';
 import 'package:git_workspace/domains/storage/services/workspace_store.dart';
@@ -35,6 +36,13 @@ const _cases = <(GitProvider, String, String, String, String?)>[
     'https://dev.azure.com/org/team/_git/project',
     'git@ssh.dev.azure.com:v3/org/team/project',
     'azure-repos',
+  ),
+  (
+    GitProvider.azureServer,
+    'tfs.example.org',
+    'https://tfs.example.org/tfs/Collection/Project/_git/repository',
+    'ssh://git@tfs.example.org:2222/tfs/Collection/Project/_git/repository',
+    null,
   ),
   (
     GitProvider.gitlab,
@@ -95,6 +103,34 @@ const _cases = <(GitProvider, String, String, String, String?)>[
 ];
 
 void main() {
+  test('every preset declares its supported editor authentication methods', () {
+    expect(
+      _cases.map((entry) => entry.$1),
+      unorderedEquals(GitProvider.values),
+    );
+    for (final provider in GitProvider.values) {
+      expect(GitProvider.find(provider.label), provider);
+      expect(Uri.parse(provider.documentation).scheme, 'https');
+      final methods = provider.authenticationMethods(managedTokenStorage: true);
+      expect(methods, contains(GitAuthenticationMethod.sshKey));
+      expect(
+        methods.contains(GitAuthenticationMethod.accessToken),
+        provider.accountCatalog,
+      );
+      expect(
+        methods.contains(GitAuthenticationMethod.credentialManager),
+        provider.credentialManager != null,
+      );
+      expect(
+        provider.authenticationMethods(managedTokenStorage: false),
+        isNot(contains(GitAuthenticationMethod.accessToken)),
+      );
+    }
+    expect(GitProvider.azureServer.requiresInstance, isTrue);
+    expect(GitProvider.azure.requiresInstance, isFalse);
+    expect(GitProvider.find('unknown-provider'), isNull);
+  });
+
   for (final (provider, host, https, ssh, manager) in _cases) {
     test('${provider.label}: connection, failure, and scoped Git operations', () async {
       GitAccount account(String method, String url) => GitAccount(

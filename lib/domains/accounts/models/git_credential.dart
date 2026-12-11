@@ -1,8 +1,13 @@
 enum GitAuthenticationMethod {
-  systemGit,
-  credentialManager,
-  accessToken,
-  sshKey,
+  systemGit('System Git', 'System Git'),
+  credentialManager('System Git', 'OAuth (GCM)'),
+  accessToken('Access Token', 'Access Token'),
+  sshKey('Existing SSH identity', 'SSH Key');
+
+  const GitAuthenticationMethod(this.legacyValue, this.label);
+
+  final String legacyValue;
+  final String label;
 }
 
 enum GitTransport { https, ssh }
