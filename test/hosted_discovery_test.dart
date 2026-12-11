@@ -308,4 +308,37 @@ void main() {
       expect(store.get<List<dynamic>>('remoteAccounts'), isNull);
     },
   );
+
+  test(
+    'clonable results are reused until catalog or checkout metadata changes',
+    () {
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      final repositories = Repositories(store, const MemoryDiscovery());
+      addTearDown(store.dispose);
+      addTearDown(repositories.dispose);
+      const hosted = CatalogRepository(
+        'org/project',
+        'https://github.com/org/project.git',
+        [],
+      );
+      repositories.catalog = [hosted];
+      final result = repositories.clonable;
+      expect(result, [hosted]);
+      expect(repositories.clonable, same(result));
+      repositories.checkouts = const [
+        Checkout(
+          path: '/repo',
+          name: 'project',
+          branch: null,
+          changedFiles: 0,
+          remotes: [GitRemote('origin', 'git@github.com:org/project.git')],
+        ),
+      ];
+      expect(repositories.clonable, isEmpty);
+      repositories.checkouts = [];
+      expect(repositories.clonable, [hosted]);
+      repositories.catalog = [];
+      expect(repositories.clonable, isEmpty);
+    },
+  );
 }

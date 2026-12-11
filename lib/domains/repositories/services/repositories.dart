@@ -81,14 +81,23 @@ class Repositories extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  List<Checkout> checkouts = [];
+  List<Checkout> _checkouts = const [];
+  List<CatalogRepository>? _clonable;
   List<CatalogRepository> _catalog = const [];
   Map<RemoteIdentity, CatalogRepository> _catalogIndex = const {};
+
+  List<Checkout> get checkouts => _checkouts;
+
+  set checkouts(List<Checkout> value) {
+    _checkouts = List.unmodifiable(value);
+    _clonable = null;
+  }
 
   List<CatalogRepository> get catalog => _catalog;
 
   set catalog(List<CatalogRepository> value) {
     _catalog = List.unmodifiable(value);
+    _clonable = null;
     _catalogIndex = {
       for (final repo in _catalog) ?identifyRemote(repo.url): repo,
     };
@@ -197,14 +206,16 @@ class Repositories extends ChangeNotifier {
     return links;
   }
 
-  List<CatalogRepository> get clonable {
+  List<CatalogRepository> get clonable => _clonable ??= _buildClonable();
+
+  List<CatalogRepository> _buildClonable() {
     final downloaded = {
       for (final checkout in checkouts)
         for (final remote in checkout.remotes) ?identifyRemote(remote.url),
     };
-    return catalog
-        .where((repo) => !downloaded.contains(identifyRemote(repo.url)))
-        .toList();
+    return List.unmodifiable(
+      catalog.where((repo) => !downloaded.contains(identifyRemote(repo.url))),
+    );
   }
 
   List<String> hostedWarnings = [];
@@ -243,6 +254,7 @@ class Repositories extends ChangeNotifier {
       final found = <String, Checkout>{};
       final warnings = <String>[];
       for (final path in changed) {
+        _localWarnings.remove('Could not read repository at $path.');
         try {
           final checkout = await validate(path);
           found[checkout.path] = checkout;
