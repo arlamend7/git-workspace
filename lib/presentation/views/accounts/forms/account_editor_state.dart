@@ -635,14 +635,14 @@ class AccountEditorState extends State<AccountEditor> {
           ),
           FilledButton(
             onPressed: _busy ? null : _save,
-            child: Text(
-              _saving
-                  ? 'Saving…'
-                  : widget.account != null
+            child: WorkspaceBusyLabel(
+              widget.account != null
                   ? 'Save changes'
                   : draft.usesAccessToken
                   ? 'Verify and connect'
                   : 'Add credential',
+              'Saving…',
+              busy: _saving,
             ),
           ),
         ],

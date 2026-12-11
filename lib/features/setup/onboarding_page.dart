@@ -365,12 +365,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     : _step == _Step.review
                     ? _finish
                     : next,
-                child: Text(
-                  _saving
-                      ? 'Saving…'
-                      : _step == _Step.review
-                      ? 'Finish setup'
-                      : 'Continue',
+                child: WorkspaceBusyLabel(
+                  _step == _Step.review ? 'Finish setup' : 'Continue',
+                  'Saving…',
+                  busy: _saving,
                 ),
               ),
             ],

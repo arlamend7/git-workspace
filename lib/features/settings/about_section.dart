@@ -103,8 +103,10 @@ class _AboutSectionState extends State<AboutSection> {
                 ? null
                 : OutlinedButton(
                     onPressed: checks.checking ? null : checks.check,
-                    child: Text(
-                      checks.checking ? 'Checking…' : 'Check for updates',
+                    child: WorkspaceBusyLabel(
+                      'Check for updates',
+                      'Checking…',
+                      busy: checks.checking,
                     ),
                   ),
           ),

@@ -275,6 +275,37 @@ class WorkspaceButtonLabel extends StatelessWidget {
   );
 }
 
+/// Reserves the space required by both labels during an asynchronous action.
+class WorkspaceBusyLabel extends StatelessWidget {
+  const WorkspaceBusyLabel(
+    this.label,
+    this.busyLabel, {
+    required this.busy,
+    super.key,
+  });
+
+  final String label;
+  final String busyLabel;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    alignment: Alignment.center,
+    children: [
+      _label(label, visible: !busy),
+      _label(busyLabel, visible: busy),
+    ],
+  );
+
+  Widget _label(String text, {required bool visible}) => Visibility(
+    visible: visible,
+    maintainState: true,
+    maintainAnimation: true,
+    maintainSize: true,
+    child: Text(text),
+  );
+}
+
 ThemeData _controlTheme(ThemeData base, WorkspaceControlSize size) {
   final colors = base.colorScheme;
   final layout = base.extension<WorkspaceLayout>() ?? const WorkspaceLayout();

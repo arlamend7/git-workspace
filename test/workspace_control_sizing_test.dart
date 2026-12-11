@@ -181,4 +181,25 @@ void main() {
       expect(tester.getSize(find.byType(type)).height, greaterThan(36));
     }
   });
+  testWidgets('busy and disabled buttons keep the same bounds', (tester) async {
+    Widget view({required bool busy}) => MaterialApp(
+      theme: workspaceTheme(Brightness.light),
+      home: Scaffold(
+        body: FilledButton(
+          onPressed: busy ? null : () {},
+          child: WorkspaceBusyLabel(
+            'Check for updates',
+            'Checking…',
+            busy: busy,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(view(busy: false));
+    final button = find.byType(FilledButton);
+    final bounds = tester.getRect(button);
+    await tester.pumpWidget(view(busy: true));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(button), bounds);
+  });
 }

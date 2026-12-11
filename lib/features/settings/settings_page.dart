@@ -133,7 +133,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _action(String label, Future<void> Function() work) => OutlinedButton(
     onPressed: _activity == null ? () => _run(label, work) : null,
-    child: Text(_activity == label ? 'Working…' : label),
+    child: WorkspaceBusyLabel(label, 'Working…', busy: _activity == label),
   );
 
   Widget _section(
