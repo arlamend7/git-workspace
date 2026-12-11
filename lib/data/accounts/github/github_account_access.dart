@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../../domains/accounts/contracts/hosted_account_access.dart';
+import '../../../domains/accounts/models/authenticated_identity.dart';
 import '../../../domains/accounts/models/git_account.dart';
 import '../../../domains/repositories/models/catalog_repository.dart';
 import '../../git/git_cli.dart';
 
-class GitHubAccountAccess implements HostedAccountAccess, ManagedTokenAccess {
+class GitHubAccountAccess
+    implements HostedAccountAccess, ManagedTokenAccess, AccountIdentityAccess {
   const GitHubAccountAccess(this.git);
   final GitCli git;
 
@@ -18,6 +20,15 @@ class GitHubAccountAccess implements HostedAccountAccess, ManagedTokenAccess {
 
   @override
   Future<void> signIn(GitAccount account) async {
+    await authenticateIdentity(account, interactive: true);
+  }
+
+  @override
+  Future<AuthenticatedIdentity> authenticateIdentity(
+    GitAccount account, {
+    required bool interactive,
+  }) async {
+    if (!interactive) return _verifySaved(account);
     _validate(account);
     await _requireCredentialManager();
     if (Platform.isLinux && await git.credentialStore() == null) {
@@ -40,7 +51,7 @@ class GitHubAccountAccess implements HostedAccountAccess, ManagedTokenAccess {
         'Could not launch Git Credential Manager. Recheck it in Desktop setup.',
       );
     }
-    await _verifySaved(account, managerOnly: true);
+    return _verifySaved(account, managerOnly: true);
   }
 
   Future<void> _requireCredentialManager() async {
@@ -61,6 +72,14 @@ class GitHubAccountAccess implements HostedAccountAccess, ManagedTokenAccess {
 
   @override
   Future<void> storeToken(GitAccount account, String token) async {
+    await storeTokenAndIdentify(account, token);
+  }
+
+  @override
+  Future<AuthenticatedIdentity> storeTokenAndIdentify(
+    GitAccount account,
+    String token,
+  ) async {
     _validate(account);
     if (!account.usesAccessToken ||
         token.isEmpty ||
@@ -70,7 +89,7 @@ class GitHubAccountAccess implements HostedAccountAccess, ManagedTokenAccess {
     await _requireCredentialManager();
     final client = HttpClient()..connectionTimeout = _networkTimeout;
     try {
-      await _verify(client, token, account);
+      final identity = await _verify(client, token, account);
       final result = await git.writeProtectedCredential(
         '${_credentialInput(account)}password=$token\n\n',
         account.id,
@@ -80,6 +99,7 @@ class GitHubAccountAccess implements HostedAccountAccess, ManagedTokenAccess {
           'Could not save the token in the OS credential store. Check Git Credential Manager and try again.',
         );
       }
+      return identity;
     } finally {
       client.close(force: true);
     }
@@ -101,16 +121,18 @@ class GitHubAccountAccess implements HostedAccountAccess, ManagedTokenAccess {
   }
 
   @override
-  Future<void> verify(GitAccount account) => _verifySaved(account);
+  Future<void> verify(GitAccount account) async {
+    await _verifySaved(account);
+  }
 
-  Future<void> _verifySaved(
+  Future<AuthenticatedIdentity> _verifySaved(
     GitAccount account, {
     bool managerOnly = false,
   }) async {
     final token = await _credential(account, managerOnly: managerOnly);
     final client = HttpClient()..connectionTimeout = _networkTimeout;
     try {
-      await _verify(client, token, account);
+      return await _verify(client, token, account);
     } finally {
       client.close(force: true);
     }
@@ -198,7 +220,7 @@ class GitHubAccountAccess implements HostedAccountAccess, ManagedTokenAccess {
     );
   }
 
-  Future<void> _verify(
+  Future<AuthenticatedIdentity> _verify(
     HttpClient client,
     String token,
     GitAccount account,
@@ -206,6 +228,7 @@ class GitHubAccountAccess implements HostedAccountAccess, ManagedTokenAccess {
     final result = await _get(client, token, '/user');
     final body = result.body;
     if (body is! Map<String, dynamic> ||
+        body['id'] is! int ||
         body['login'] is! String ||
         (body['login'] as String).toLowerCase() !=
             account.username.toLowerCase()) {
@@ -213,6 +236,12 @@ class GitHubAccountAccess implements HostedAccountAccess, ManagedTokenAccess {
         'The signed-in GitHub account does not match the username entered.',
       );
     }
+    return AuthenticatedIdentity.user(
+      id: body['id'].toString(),
+      username: body['login'] as String,
+      displayName: body['name'] is String ? body['name'] as String : null,
+      email: body['email'] is String ? body['email'] as String : null,
+    );
   }
 
   Future<({Object? body, bool hasNext, bool partial})> _get(

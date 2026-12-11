@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domains/accounts/contracts/hosted_account_access.dart';
+import '../../../../domains/accounts/models/authenticated_identity.dart';
 import '../../../../domains/accounts/models/git_account.dart';
 import '../../../../domains/accounts/models/git_provider.dart';
 import '../../../../shared/themes/workspace_theme.dart';
@@ -32,6 +33,12 @@ class AccountEditorState extends State<AccountEditor> {
   bool _signingIn = false;
   bool get _busy => _saving || _signingIn;
   bool _signedIn = false;
+  AuthenticatedIdentity? _verifiedIdentity;
+
+  AccountIdentityAccess? get _identityAccess => switch (widget.hostedAccess) {
+    final AccountIdentityAccess access => access,
+    _ => null,
+  };
   bool? _asDefault;
 
   bool get _isSavedDefault {
@@ -53,14 +60,16 @@ class AccountEditorState extends State<AccountEditor> {
         : null;
   }
 
-  GitAccount get _draft => GitAccount(
+  GitAccount get _draft => _account(_signedIn ? _verifiedIdentity : null);
+
+  GitAccount _account(AuthenticatedIdentity? identity) => GitAccount(
     id: _id,
     provider: _provider,
     host: _host.text.trim().toLowerCase(),
-    label: widget.account?.label ?? _username.text.trim(),
+    label: widget.account?.legacyLabel ?? _username.text.trim(),
     username: _username.text.trim(),
     method: _method,
-    identity: _existingIdentity?.identity,
+    identity: identity ?? _existingIdentity?.identity,
     credentialMetadata: _existingIdentity?.credentialMetadata ?? const [],
     repositoryUrl: _repository.text.trim().isEmpty
         ? null
@@ -100,10 +109,19 @@ class AccountEditorState extends State<AccountEditor> {
       _saving = true;
       _error = null;
     });
-    final account = _draft;
+    var account = _draft;
     try {
       if (account.usesAccessToken && _token.text.trim().isNotEmpty) {
-        await _managedTokens!.storeToken(account, _token.text.trim());
+        final identityAccess = _identityAccess;
+        if (identityAccess == null) {
+          await _managedTokens!.storeToken(account, _token.text.trim());
+        } else {
+          final identity = await identityAccess.storeTokenAndIdentify(
+            account,
+            _token.text.trim(),
+          );
+          if (identity != null) account = account.withIdentity(identity);
+        }
       }
       await widget.accounts.save(
         account,
@@ -164,11 +182,26 @@ class AccountEditorState extends State<AccountEditor> {
     setState(() {
       _signingIn = true;
       _signedIn = false;
+      _verifiedIdentity = null;
       _error = null;
     });
     try {
-      await (verifyOnly ? access.verify(account) : access.signIn(account));
-      if (mounted) setState(() => _signedIn = true);
+      final identityAccess = _identityAccess;
+      AuthenticatedIdentity? identity;
+      if (identityAccess == null) {
+        await (verifyOnly ? access.verify(account) : access.signIn(account));
+      } else {
+        identity = await identityAccess.authenticateIdentity(
+          account,
+          interactive: !verifyOnly,
+        );
+      }
+      if (mounted) {
+        setState(() {
+          _verifiedIdentity = identity;
+          _signedIn = true;
+        });
+      }
     } on HostedAccountFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {

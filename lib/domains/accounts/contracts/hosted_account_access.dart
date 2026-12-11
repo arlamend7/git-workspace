@@ -1,4 +1,5 @@
 import '../../repositories/models/catalog_repository.dart';
+import '../models/authenticated_identity.dart';
 import '../models/git_account.dart';
 
 abstract interface class HostedAccountAccess {
@@ -22,6 +23,19 @@ extension AccountSignInSupport on HostedAccountAccess {
     final RepositoryAccountConnection access => access.canSignIn(account),
     _ => supports(account) && !account.usesSsh,
   };
+}
+
+/// Account adapters can return a principal when the provider verifies it.
+abstract interface class AccountIdentityAccess {
+  Future<AuthenticatedIdentity?> authenticateIdentity(
+    GitAccount account, {
+    required bool interactive,
+  });
+
+  Future<AuthenticatedIdentity?> storeTokenAndIdentify(
+    GitAccount account,
+    String token,
+  );
 }
 
 abstract interface class ManagedTokenAccess {

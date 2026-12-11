@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import '../../domains/accounts/contracts/hosted_account_access.dart';
+import '../../domains/accounts/models/authenticated_identity.dart';
 import '../../domains/accounts/models/git_account.dart';
 import '../../domains/repositories/models/catalog_repository.dart';
 import '../../domains/repositories/models/clone_request.dart';
@@ -14,6 +15,7 @@ final class DesktopAccountAccess
     implements
         HostedAccountAccess,
         ManagedTokenAccess,
+        AccountIdentityAccess,
         RepositoryAccountConnection {
   DesktopAccountAccess(this.git) : _github = GitHubAccountAccess(git);
 
@@ -100,6 +102,24 @@ final class DesktopAccountAccess
       throw HostedAccountFailure(error.message);
     }
   }
+
+  @override
+  Future<AuthenticatedIdentity?> authenticateIdentity(
+    GitAccount account, {
+    required bool interactive,
+  }) async {
+    if (_github.supports(account)) {
+      return _github.authenticateIdentity(account, interactive: interactive);
+    }
+    await (interactive ? signIn(account) : verify(account));
+    return null;
+  }
+
+  @override
+  Future<AuthenticatedIdentity> storeTokenAndIdentify(
+    GitAccount account,
+    String token,
+  ) => _github.storeTokenAndIdentify(account, token);
 
   @override
   Future<void> storeToken(GitAccount account, String token) =>

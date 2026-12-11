@@ -108,7 +108,10 @@ class AccountsPage extends StatelessWidget {
                     spacing: layout.sm,
                     runSpacing: layout.xs,
                     children: [
-                      Text(account.label, style: theme.textTheme.titleMedium),
+                      Text(
+                        account.contextualLabel(accounts.all),
+                        style: theme.textTheme.titleMedium,
+                      ),
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         spacing: layout.xs,
@@ -243,7 +246,7 @@ class AccountsPage extends StatelessWidget {
         ],
       ],
       builder: (context, controller, child) => IconButton.outlined(
-        tooltip: 'Actions for ${account.label}',
+        tooltip: 'Actions for ${account.contextualLabel(accounts.all)}',
         isSelected: controller.isOpen,
         icon: const Icon(Icons.more_horiz),
         style: IconButton.styleFrom(

@@ -167,4 +167,49 @@ void main() {
       expect(repository.find('resource')?.identity?.username, isNull);
     },
   );
+
+  test('SSH and duplicate account labels use non-secret context', () {
+    const ssh = GitAccount(
+      id: 'ssh-id',
+      provider: 'Custom Git',
+      host: 'git.example.com',
+      label: '',
+      username: '',
+      method: 'Existing SSH identity',
+      credentialMetadata: [
+        GitCredential(
+          id: 'ssh',
+          method: GitAuthenticationMethod.sshKey,
+          transport: GitTransport.ssh,
+          sshUsername: 'git',
+          fingerprint: 'SHA256:0123456789',
+        ),
+      ],
+    );
+    expect(ssh.label, 'git@git.example.com · 23456789');
+    const namesake = GitAccount(
+      id: 'other',
+      provider: 'GitLab Self-Managed',
+      host: 'other.example.com',
+      label: 'historical',
+      username: '',
+      method: 'System Git',
+      identity: AuthenticatedIdentity.user(id: 'test', username: 'developer'),
+    );
+    const account = GitAccount(
+      id: 'same',
+      provider: 'GitHub',
+      host: 'github.com',
+      label: 'old-label',
+      username: '',
+      method: 'System Git',
+      identity: AuthenticatedIdentity.user(id: '456', username: 'developer'),
+    );
+    expect(account.label, 'developer');
+    expect(
+      account.contextualLabel([account, namesake]),
+      'developer · github.com',
+    );
+    expect(account.legacyLabel, 'old-label');
+  });
 }

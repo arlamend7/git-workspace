@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/app/workspace_app.dart';
 import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
 import 'package:git_workspace/domains/accounts/contracts/hosted_account_access.dart';
+import 'package:git_workspace/domains/accounts/models/authenticated_identity.dart';
 import 'package:git_workspace/domains/accounts/models/git_account.dart';
 import 'package:git_workspace/domains/repositories/models/catalog_repository.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,6 +37,24 @@ class _ManagedAccess implements HostedAccountAccess, ManagedTokenAccess {
   Future<({List<CatalogRepository> repositories, bool restricted})>
   listRepositories(GitAccount account) async =>
       (repositories: <CatalogRepository>[], restricted: false);
+}
+
+class _IdentityAccess extends _ManagedAccess implements AccountIdentityAccess {
+  @override
+  Future<AuthenticatedIdentity> authenticateIdentity(
+    GitAccount account, {
+    required bool interactive,
+  }) async =>
+      const AuthenticatedIdentity.user(id: '456', username: 'Test-Work');
+
+  @override
+  Future<AuthenticatedIdentity> storeTokenAndIdentify(
+    GitAccount account,
+    String token,
+  ) async {
+    await storeToken(account, token);
+    return authenticateIdentity(account, interactive: false);
+  }
 }
 
 void main() {
@@ -98,7 +117,7 @@ void main() {
     'provider presets are visible and personal access tokens stay out of workspace storage',
     (tester) async {
       final storage = MemoryWorkspaceStorage();
-      final access = _ManagedAccess();
+      final access = _IdentityAccess();
       await tester.pumpWidget(
         WorkspaceApp(storage: storage, hostedAccountAccess: access),
       );
@@ -130,6 +149,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(access.token, placeholderToken);
+      expect(find.text('Test-Work'), findsOneWidget);
+      final saved = jsonDecode((await storage.read())!) as Map<String, dynamic>;
+      final account = (saved['accounts'] as List<dynamic>).single;
+      expect(account['identity'], containsPair('id', '456'));
       expect(await storage.read(), isNot(contains(placeholderToken)));
     },
   );

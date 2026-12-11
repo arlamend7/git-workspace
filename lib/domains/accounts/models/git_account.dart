@@ -9,18 +9,18 @@ class GitAccount {
     required this.id,
     required this.provider,
     required this.host,
-    required this.label,
+    required String label,
     required this.username,
     required this.method,
     this.repositoryUrl,
     this.identity,
     this.credentialMetadata = const [],
-  });
+  }) : legacyLabel = label;
 
   final String id;
   final String provider;
   final String host;
-  final String label;
+  final String legacyLabel;
   final String username;
   final String method;
   final String? repositoryUrl;
@@ -49,6 +49,64 @@ class GitAccount {
         ),
     ];
   }
+
+  GitAccount withIdentity(AuthenticatedIdentity identity) => GitAccount(
+    id: id,
+    provider: provider,
+    host: host,
+    label: legacyLabel,
+    username: username,
+    method: method,
+    repositoryUrl: repositoryUrl,
+    identity: identity,
+    credentialMetadata: credentialMetadata,
+  );
+
+  String get label {
+    final principal = identity;
+    final ssh = credentials
+        .where((credential) => credential.transport == GitTransport.ssh)
+        .firstOrNull;
+    final fingerprint = ssh?.fingerprint;
+    final login = ssh?.sshUsername;
+    return [
+          principal?.username,
+          principal?.displayName,
+          principal?.email,
+          if (principal?.kind == GitIdentityKind.resource) principal?.id,
+          if (fingerprint != null)
+            '${login == null ? host : '$login@$host'} · ${_suffix(fingerprint)}',
+          legacyLabel,
+          username,
+        ]
+        .whereType<String>()
+        .map((item) => item.trim())
+        .firstWhere(
+          (item) => item.isNotEmpty,
+          orElse: () => '$host · ${_suffix(id)}',
+        );
+  }
+
+  String contextualLabel(Iterable<GitAccount> accounts) {
+    final title = label;
+    final duplicates = accounts.where(
+      (account) => account.id != id && account.label == title,
+    );
+    if (duplicates.isEmpty) return title;
+    if (duplicates.any((account) => account.host == host)) {
+      final context =
+          duplicates.any(
+            (account) => account.host == host && account.provider == provider,
+          )
+          ? '$provider · $host · ${_suffix(id)}'
+          : '$provider · $host';
+      return '$title · $context';
+    }
+    return '$title · $host';
+  }
+
+  static String _suffix(String value) =>
+      value.length > 8 ? value.substring(value.length - 8) : value;
 
   GitProvider? get preset => GitProvider.find(provider);
   bool get usesSsh => method == 'Existing SSH identity';

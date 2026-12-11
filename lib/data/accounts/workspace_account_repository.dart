@@ -172,7 +172,7 @@ final class WorkspaceAccountRepository implements AccountRepository {
     'id': account.id,
     'provider': account.provider,
     'host': account.host,
-    'label': account.label,
+    'label': account.legacyLabel,
     'username': account.username,
     'method': account.method,
     'repositoryUrl': ?account.repositoryUrl,
