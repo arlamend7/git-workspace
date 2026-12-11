@@ -79,102 +79,253 @@ ThemeData workspaceTheme(Brightness brightness, {bool compactLists = false}) {
         labelSmall: workspaceType(11, 14, 500, tracking: .3),
       )
       .apply(bodyColor: colors.onSurface, displayColor: colors.onSurface);
-  final controlRadius = BorderRadius.circular(8);
-  final control = RoundedRectangleBorder(borderRadius: controlRadius);
   final outline = BorderSide(color: colors.outlineVariant);
   final panel = layout.panelShape(outline);
   final cardColor = dark
       ? colors.surfaceContainerLow
       : colors.surfaceContainerLowest;
+  return _controlTheme(
+    base.copyWith(
+      extensions: [layout],
+      textTheme: text,
+      scaffoldBackgroundColor: colors.surface,
+      appBarTheme: AppBarThemeData(
+        backgroundColor: cardColor,
+        foregroundColor: colors.onSurface,
+        surfaceTintColor: Colors.transparent,
+        toolbarHeight: layout.toolbarHeight,
+        titleSpacing: layout.lg,
+        titleTextStyle: text.titleMedium,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: colors.primary,
+        unselectedLabelColor: colors.onSurfaceVariant,
+        labelStyle: segmentedTabs ? text.labelMedium : text.labelLarge,
+        indicatorColor: colors.primary,
+        dividerColor: colors.outlineVariant,
+        indicator: segmentedTabs
+            ? BoxDecoration(
+                color: cardColor,
+                borderRadius: BorderRadius.circular(layout.sm),
+              )
+            : null,
+        indicatorSize: segmentedTabs
+            ? TabBarIndicatorSize.tab
+            : TabBarIndicatorSize.label,
+        tabAlignment: segmentedTabs ? TabAlignment.fill : TabAlignment.start,
+        labelPadding: EdgeInsets.symmetric(horizontal: layout.md),
+      ),
+      cardTheme: CardThemeData(
+        color: cardColor,
+        elevation: 0,
+        margin: EdgeInsets.only(bottom: layout.sm),
+        shape: panel,
+        clipBehavior: Clip.antiAlias,
+      ),
+      listTileTheme: ListTileThemeData(
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: layout.md,
+          vertical: layout.xs,
+        ),
+        minLeadingWidth: layout.iconFrameSize,
+        horizontalTitleGap: layout.sm,
+        iconColor: colors.primary,
+        titleTextStyle: text.titleSmall,
+        subtitleTextStyle: text.bodySmall?.copyWith(
+          color: colors.onSurfaceVariant,
+        ),
+      ),
+      expansionTileTheme: ExpansionTileThemeData(
+        collapsedShape: const Border(),
+        shape: Border(bottom: outline),
+        iconColor: colors.primary,
+        collapsedIconColor: colors.onSurfaceVariant,
+      ),
+      dividerTheme: DividerThemeData(
+        color: colors.outlineVariant,
+        thickness: 1,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: cardColor,
+        surfaceTintColor: Colors.transparent,
+        shape: panel,
+        insetPadding: EdgeInsets.all(layout.lg),
+        titleTextStyle: text.titleLarge,
+        actionsPadding: EdgeInsets.fromLTRB(layout.lg, 0, layout.lg, layout.md),
+      ),
+      chipTheme: base.chipTheme.copyWith(
+        backgroundColor: colors.surfaceContainerLow,
+        selectedColor: colors.primary,
+        labelStyle: text.labelMedium,
+        secondaryLabelStyle: text.labelMedium?.copyWith(
+          color: colors.onPrimary,
+        ),
+        showCheckmark: false,
+        shape: const StadiumBorder(),
+        side: BorderSide.none,
+      ),
+    ),
+    WorkspaceControlSize.standard,
+  );
+}
+
+enum WorkspaceControlSize {
+  standard(36, 14, 20, 18, 12, 8, 8),
+  compact(32, 13, 18, 16, 10, 6, 6),
+  small(28, 12, 16, 14, 8, 4, 6);
+
+  const WorkspaceControlSize(
+    this.height,
+    this.fontSize,
+    this.lineHeight,
+    this.iconSize,
+    this.horizontalPadding,
+    this.gap,
+    this.radius,
+  );
+
+  final double height,
+      fontSize,
+      lineHeight,
+      iconSize,
+      horizontalPadding,
+      gap,
+      radius;
+
+  static WorkspaceControlSize of(
+    BuildContext context, {
+    WorkspaceControlSize? override,
+  }) => override ?? WorkspaceLayout.of(context).controls;
+}
+
+enum WorkspaceControlContext {
+  page,
+  pageHeader,
+  form,
+  dialog,
+  dialogFooter,
+  settings,
+  cardContent,
+  cardHeader,
+  toolbar,
+  listActions,
+  overflowMenu,
+  denseTable,
+  inlineAction;
+
+  WorkspaceControlSize get size => switch (this) {
+    cardContent ||
+    cardHeader ||
+    toolbar ||
+    listActions ||
+    overflowMenu => WorkspaceControlSize.compact,
+    denseTable || inlineAction => WorkspaceControlSize.small,
+    _ => WorkspaceControlSize.standard,
+  };
+}
+
+/// Applies control sizing to an explicitly chosen functional region.
+class WorkspaceControlScope extends StatelessWidget {
+  const WorkspaceControlScope({
+    required WorkspaceControlSize size,
+    required this.child,
+    super.key,
+  }) : _size = size,
+       _region = null;
+  const WorkspaceControlScope.region({
+    required WorkspaceControlContext region,
+    WorkspaceControlSize? override,
+    required this.child,
+    super.key,
+  }) : _region = region,
+       _size = override;
+
+  final WorkspaceControlContext? _region;
+  final WorkspaceControlSize? _size;
+  WorkspaceControlSize get size => _size ?? _region!.size;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Theme(data: _controlTheme(Theme.of(context), size), child: child);
+}
+
+/// Centers a button's icon and label together using the control's spacing.
+class WorkspaceButtonLabel extends StatelessWidget {
+  const WorkspaceButtonLabel({
+    required this.icon,
+    required this.label,
+    super.key,
+  });
+
+  final Widget icon;
+  final Widget label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: WorkspaceControlSize.of(context).gap,
+    children: [
+      icon,
+      Flexible(child: label),
+    ],
+  );
+}
+
+ThemeData _controlTheme(ThemeData base, WorkspaceControlSize size) {
+  final colors = base.colorScheme;
+  final layout = base.extension<WorkspaceLayout>() ?? const WorkspaceLayout();
+  final outline = BorderSide(color: colors.outlineVariant);
+  final controlRadius = BorderRadius.circular(size.radius);
+  final control = RoundedRectangleBorder(borderRadius: controlRadius);
   final inputBorder = OutlineInputBorder(
     borderRadius: controlRadius,
     borderSide: outline,
   );
+  final inputText = workspaceType(size.fontSize, size.lineHeight, 400);
+  final buttonText = workspaceType(size.fontSize, size.lineHeight, 500);
   final buttonPadding = EdgeInsets.symmetric(
-    horizontal: layout.md,
-    vertical: (layout.controlHeight - layout.iconSize) / 2,
+    horizontal: size.horizontalPadding,
   );
-  final buttonSize = Size(0, layout.controlHeight);
+  final buttonSize = Size(0, size.height);
   return base.copyWith(
-    extensions: [layout],
-    textTheme: text,
-    scaffoldBackgroundColor: colors.surface,
-    appBarTheme: AppBarThemeData(
-      backgroundColor: cardColor,
-      foregroundColor: colors.onSurface,
-      surfaceTintColor: Colors.transparent,
-      toolbarHeight: layout.toolbarHeight,
-      titleSpacing: layout.lg,
-      titleTextStyle: text.titleMedium,
-      elevation: 0,
-      scrolledUnderElevation: 0,
-    ),
-    tabBarTheme: TabBarThemeData(
-      labelColor: colors.primary,
-      unselectedLabelColor: colors.onSurfaceVariant,
-      labelStyle: segmentedTabs ? text.labelMedium : text.labelLarge,
-      indicatorColor: colors.primary,
-      dividerColor: colors.outlineVariant,
-      indicator: segmentedTabs
-          ? BoxDecoration(color: cardColor, borderRadius: controlRadius)
-          : null,
-      indicatorSize: segmentedTabs
-          ? TabBarIndicatorSize.tab
-          : TabBarIndicatorSize.label,
-      tabAlignment: segmentedTabs ? TabAlignment.fill : TabAlignment.start,
-      labelPadding: EdgeInsets.symmetric(horizontal: layout.md),
-    ),
-    cardTheme: CardThemeData(
-      color: cardColor,
-      elevation: 0,
-      margin: EdgeInsets.only(bottom: layout.sm),
-      shape: panel,
-      clipBehavior: Clip.antiAlias,
-    ),
-    listTileTheme: ListTileThemeData(
-      contentPadding: EdgeInsets.symmetric(
-        horizontal: layout.md,
-        vertical: layout.xs,
+    extensions: [
+      ...base.extensions.values.where(
+        (extension) => extension is! WorkspaceLayout,
       ),
-      minLeadingWidth: layout.iconFrameSize,
-      horizontalTitleGap: layout.sm,
-      iconColor: colors.primary,
-      titleTextStyle: text.titleSmall,
-      subtitleTextStyle: text.bodySmall?.copyWith(
-        color: colors.onSurfaceVariant,
+      WorkspaceLayout(compactLists: layout.compactLists, controls: size),
+    ],
+    textTheme: base.textTheme.copyWith(bodyLarge: inputText),
+    menuButtonTheme: MenuButtonThemeData(
+      style: MenuItemButton.styleFrom(
+        minimumSize: buttonSize,
+        padding: buttonPadding,
+        iconSize: size.iconSize,
+        textStyle: buttonText,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.standard,
+        shape: control,
       ),
-    ),
-    expansionTileTheme: ExpansionTileThemeData(
-      collapsedShape: const Border(),
-      shape: Border(bottom: outline),
-      iconColor: colors.primary,
-      collapsedIconColor: colors.onSurfaceVariant,
-    ),
-    dividerTheme: DividerThemeData(color: colors.outlineVariant, thickness: 1),
-    dialogTheme: DialogThemeData(
-      backgroundColor: cardColor,
-      surfaceTintColor: Colors.transparent,
-      shape: panel,
-      insetPadding: EdgeInsets.all(layout.lg),
-      titleTextStyle: text.titleLarge,
-      actionsPadding: EdgeInsets.fromLTRB(layout.lg, 0, layout.lg, layout.md),
     ),
     inputDecorationTheme: InputDecorationThemeData(
+      hintStyle: inputText.copyWith(color: colors.onSurfaceVariant),
       filled: true,
       fillColor: colors.surfaceContainerLowest,
       isDense: true,
-      constraints: BoxConstraints(minHeight: layout.inputHeight),
+      constraints: BoxConstraints(minHeight: size.height),
       prefixIconConstraints: BoxConstraints.tightFor(
-        width: layout.controlHeight,
-        height: layout.controlHeight,
+        width: size.height,
+        height: size.height,
       ),
       suffixIconConstraints: BoxConstraints.tightFor(
-        width: layout.controlHeight,
-        height: layout.controlHeight,
+        width: size.height,
+        height: size.height,
       ),
       contentPadding: EdgeInsets.symmetric(
-        horizontal: layout.inputPadding,
-        vertical: 12,
+        horizontal: size.horizontalPadding,
+        vertical: (size.height - size.lineHeight) / 2,
       ),
       border: inputBorder,
       enabledBorder: inputBorder,
@@ -195,8 +346,8 @@ ThemeData workspaceTheme(Brightness brightness, {bool compactLists = false}) {
         minimumSize: buttonSize,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.standard,
-        textStyle: text.labelMedium,
-        iconSize: layout.iconSize,
+        textStyle: buttonText,
+        iconSize: size.iconSize,
         shape: control,
       ),
     ),
@@ -206,8 +357,8 @@ ThemeData workspaceTheme(Brightness brightness, {bool compactLists = false}) {
         minimumSize: buttonSize,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.standard,
-        textStyle: text.labelMedium,
-        iconSize: layout.iconSize,
+        textStyle: buttonText,
+        iconSize: size.iconSize,
         shape: control,
         side: outline,
         foregroundColor: colors.onSurface,
@@ -219,36 +370,32 @@ ThemeData workspaceTheme(Brightness brightness, {bool compactLists = false}) {
         minimumSize: buttonSize,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.standard,
-        textStyle: text.labelMedium,
-        iconSize: layout.iconSize,
+        textStyle: buttonText,
+        iconSize: size.iconSize,
         shape: control,
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(
         shape: control,
-        iconSize: layout.iconSize,
-        minimumSize: Size.square(layout.controlHeight),
+        iconSize: size.iconSize,
+        minimumSize: Size.square(size.height),
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.standard,
       ),
-    ),
-    chipTheme: base.chipTheme.copyWith(
-      backgroundColor: colors.surfaceContainerLow,
-      selectedColor: colors.primary,
-      labelStyle: text.labelMedium,
-      secondaryLabelStyle: text.labelMedium?.copyWith(color: colors.onPrimary),
-      showCheckmark: false,
-      shape: const StadiumBorder(),
-      side: outline,
     ),
   );
 }
 
 /// Layout dimensions for desktop surfaces without a corresponding Material theme.
 class WorkspaceLayout extends ThemeExtension<WorkspaceLayout> {
-  const WorkspaceLayout({this.compactLists = false});
+  const WorkspaceLayout({
+    this.compactLists = false,
+    this.controls = WorkspaceControlSize.standard,
+  });
+
+  final WorkspaceControlSize controls;
 
   final bool compactLists;
 
@@ -262,11 +409,10 @@ class WorkspaceLayout extends ThemeExtension<WorkspaceLayout> {
   double get pageMaxWidth => 1120;
   double get formWidth => 520;
   double get branchListHeight => 250;
-  double get iconSize => 18;
+  double get iconSize => controls.iconSize;
   double get iconFrameSize => 36;
-  double get controlHeight => 36;
-  double get inputHeight => 48;
-  double get inputPadding => 12;
+  double get controlHeight => controls.height;
+  double get inputPadding => controls.horizontalPadding;
   double get listRowPadding => compactLists ? sm : md;
   double get toolbarHeight => 44;
   double get segmentedTabHeight => 36;
