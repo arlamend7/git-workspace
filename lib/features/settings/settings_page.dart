@@ -17,6 +17,7 @@ import 'folders_section.dart';
 import 'git_executable_setting.dart';
 import 'login_startup_setting.dart';
 import 'portable_preferences_actions.dart';
+import 'repository_integration_setting.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
@@ -30,6 +31,7 @@ class SettingsPage extends StatefulWidget {
     this.onMonitoredRootAdded,
     this.onRefreshCatalog,
     this.launchRepository,
+    this.installedRepositoryApps,
     this.preferencesFiles,
     this.loginStartup,
     this.defaultStartupPage = StartupPage.repositories,
@@ -50,6 +52,7 @@ class SettingsPage extends StatefulWidget {
   final Future<void> Function(String root)? onMonitoredRootAdded;
   final Future<void> Function()? onRefreshCatalog;
   final RepositoryLauncher? launchRepository;
+  final InstalledRepositoryApps? installedRepositoryApps;
   final PreferencesFiles? preferencesFiles;
   final LoginStartup? loginStartup;
   final StartupPage defaultStartupPage;
@@ -206,6 +209,30 @@ class _SettingsPageState extends State<SettingsPage> {
     if (mounted && path != null) await widget.launchRepository!(path, target);
   }
 
+  Widget _integration(
+    RepositoryTarget target,
+    Setting<String?> setting,
+    String title,
+    String launchLabel,
+  ) {
+    final discover = widget.installedRepositoryApps;
+    if (discover == null) {
+      return ListTile(
+        title: Text(title),
+        trailing: _action(launchLabel, () => _launchFromPicker(target)),
+      );
+    }
+    return RepositoryIntegrationSetting(
+      title: title,
+      launchLabel: launchLabel,
+      discover: discover,
+      target: target,
+      preference: _settings.read(setting),
+      onSelect: (id) => _save(setting, id),
+      open: () => _launchFromPicker(target),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.store,
@@ -286,19 +313,17 @@ class _SettingsPageState extends State<SettingsPage> {
         _section('Integrations', Icons.extension_outlined, [
           if (widget.chooseDirectory != null &&
               widget.launchRepository != null) ...[
-            ListTile(
-              title: const Text('Default terminal'),
-              trailing: _action(
-                'Open terminal',
-                () => _launchFromPicker(RepositoryTarget.terminal),
-              ),
+            _integration(
+              RepositoryTarget.terminal,
+              AppSettings.terminalApp,
+              'Default terminal',
+              'Open terminal',
             ),
-            ListTile(
-              title: const Text('Visual Studio Code'),
-              trailing: _action(
-                'Open editor',
-                () => _launchFromPicker(RepositoryTarget.editor),
-              ),
+            _integration(
+              RepositoryTarget.editor,
+              AppSettings.editorApp,
+              'Default editor',
+              'Open editor',
             ),
           ] else
             const ListTile(

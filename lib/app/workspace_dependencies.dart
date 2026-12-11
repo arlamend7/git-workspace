@@ -40,6 +40,7 @@ final class WorkspaceDependencies {
     this.validateCheckout,
     this.scanCheckoutFolders,
     this.launchRepository,
+    this.installedRepositoryApps,
     this.preferencesFiles,
     this.loginStartup,
     this.synchronize,
@@ -74,6 +75,7 @@ final class WorkspaceDependencies {
   final ValidateCheckout? validateCheckout;
   final ScanCheckoutFolders? scanCheckoutFolders;
   final RepositoryLauncher? launchRepository;
+  final InstalledRepositoryApps? installedRepositoryApps;
   final PreferencesFiles? preferencesFiles;
   final LoginStartup? loginStartup;
   final SynchronizeOperations? synchronize;

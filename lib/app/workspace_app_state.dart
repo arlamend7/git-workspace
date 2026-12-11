@@ -28,6 +28,7 @@ class WorkspaceAppState extends State<WorkspaceApp> {
     validateCheckout: widget.validateCheckout,
     scanCheckoutFolders: widget.scanCheckoutFolders,
     launchRepository: widget.launchRepository,
+    installedRepositoryApps: widget.installedRepositoryApps,
     preferencesFiles: widget.preferencesFiles,
     loginStartup: widget.loginStartup,
     backgroundFetchAvailable: !widget.demo,

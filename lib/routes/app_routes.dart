@@ -127,6 +127,7 @@ class WorkspaceNavigation {
             ? null
             : dependencies.repositories.refreshHosted,
         launchRepository: dependencies.launchRepository,
+        installedRepositoryApps: dependencies.installedRepositoryApps,
         preferencesFiles: dependencies.preferencesFiles,
         loginStartup: dependencies.loginStartup,
         onMonitoredRootAdded: dependencies.repositories.refreshAddedRoot,

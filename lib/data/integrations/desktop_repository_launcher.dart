@@ -3,39 +3,40 @@ import 'dart:io';
 import '../../domains/repositories/contracts/repository_launcher.dart';
 import '../../domains/repositories/models/git_failure.dart';
 
-Future<void> launchRepository(String path, RepositoryTarget target) async {
+Future<List<RepositoryApp>> installedRepositoryApps(
+  RepositoryTarget target,
+) async => [
+  for (final app in await _findApps(target)) (id: app.id, label: app.label),
+];
+
+Future<void> launchRepository(
+  String path,
+  RepositoryTarget target, {
+  String? preferredApp,
+}) async {
   final directory = Directory(path);
   if (!directory.isAbsolute || !await directory.exists()) {
     throw const GitFailure('The repository folder is unavailable.');
   }
+  final absolutePath = directory.path;
+  final (executable, arguments) = target == RepositoryTarget.folder
+      ? (
+          switch (Platform.operatingSystem) {
+            'macos' => '/usr/bin/open',
+            'windows' => 'explorer.exe',
+            'linux' => 'xdg-open',
+            _ => throw const GitFailure(
+              'Desktop launch is unavailable on this platform.',
+            ),
+          },
+          [absolutePath],
+        )
+      : await _appCommand(target, preferredApp, absolutePath);
 
-  final (executable, arguments) = switch ((Platform.operatingSystem, target)) {
-    ('macos', RepositoryTarget.folder) => ('/usr/bin/open', [directory.path]),
-    ('macos', RepositoryTarget.terminal) => (
-      '/usr/bin/open',
-      ['-a', 'Terminal', directory.path],
-    ),
-    ('macos', RepositoryTarget.editor) => (
-      '/usr/bin/open',
-      ['-a', 'Visual Studio Code', directory.path],
-    ),
-    ('windows', RepositoryTarget.folder) => ('explorer.exe', [directory.path]),
-    ('windows', RepositoryTarget.terminal) => (
-      'wt.exe',
-      ['-d', directory.path],
-    ),
-    ('windows', RepositoryTarget.editor) => (_windowsCode(), [directory.path]),
-    ('linux', RepositoryTarget.folder) => ('xdg-open', [directory.path]),
-    ('linux', RepositoryTarget.terminal) => ('x-terminal-emulator', <String>[]),
-    ('linux', RepositoryTarget.editor) => ('code', [directory.path]),
-    _ => throw const GitFailure(
-      'Desktop launch is unavailable on this platform.',
-    ),
-  };
   final failure = switch (target) {
     RepositoryTarget.folder => 'Could not open the system file manager.',
-    RepositoryTarget.terminal => 'Could not open a supported terminal.',
-    RepositoryTarget.editor => 'Could not open Visual Studio Code.',
+    RepositoryTarget.terminal => 'Could not open the selected terminal.',
+    RepositoryTarget.editor => 'Could not open the selected editor.',
   };
   try {
     if (Platform.isMacOS) {
@@ -45,7 +46,7 @@ Future<void> launchRepository(String path, RepositoryTarget target) async {
       await Process.start(
         executable,
         arguments,
-        workingDirectory: directory.path,
+        workingDirectory: absolutePath,
         mode: ProcessStartMode.detached,
       );
     }
@@ -54,16 +55,129 @@ Future<void> launchRepository(String path, RepositoryTarget target) async {
   }
 }
 
-String _windowsCode() {
-  final env = Platform.environment;
-  final locations = [
-    if (env['LOCALAPPDATA'] case final value?)
-      '$value\\Programs\\Microsoft VS Code\\Code.exe',
-    if (env['ProgramFiles'] case final value?)
-      '$value\\Microsoft VS Code\\Code.exe',
-  ];
-  return locations.firstWhere(
-    (path) => File(path).existsSync(),
-    orElse: () => 'Code.exe',
+typedef _App = ({String id, String label, String path});
+
+Future<(String, List<String>)> _appCommand(
+  RepositoryTarget target,
+  String? preference,
+  String path,
+) async {
+  final apps = await _findApps(target);
+  final app = preference == null
+      ? apps.firstOrNull
+      : apps.where((app) => app.id == preference).firstOrNull;
+  if (app == null) {
+    throw GitFailure(
+      target == RepositoryTarget.terminal
+          ? 'No selected terminal is available. Check Settings → Integrations.'
+          : 'No selected editor is available. Check Settings → Integrations.',
+    );
+  }
+  if (Platform.isMacOS) return ('/usr/bin/open', ['-a', app.path, path]);
+  return (
+    app.path,
+    switch (app.id) {
+      'windows-terminal' => ['-d', path],
+      'gnome-terminal' => ['--working-directory=$path'],
+      _ when target == RepositoryTarget.editor => [path],
+      _ => <String>[],
+    },
   );
 }
+
+Future<List<_App>> _findApps(RepositoryTarget target) async {
+  final environment = Platform.environment;
+  final windows = Platform.isWindows;
+  final pathFolders = (environment['PATH'] ?? '').split(windows ? ';' : ':');
+  final candidates = switch ((Platform.operatingSystem, target)) {
+    ('macos', RepositoryTarget.terminal) => [
+      ('terminal', 'Terminal', ['/System/Applications/Utilities/Terminal.app']),
+    ],
+    ('macos', RepositoryTarget.editor) => [
+      (
+        'vscode',
+        'Visual Studio Code',
+        _macApplications('Visual Studio Code.app', environment),
+      ),
+      ('cursor', 'Cursor', _macApplications('Cursor.app', environment)),
+    ],
+    ('windows', RepositoryTarget.terminal) => [
+      (
+        'windows-terminal',
+        'Windows Terminal',
+        [
+          if (environment['LOCALAPPDATA'] case final root?)
+            '$root/Microsoft/WindowsApps/wt.exe',
+          ..._onPath('wt.exe', pathFolders),
+        ],
+      ),
+    ],
+    ('windows', RepositoryTarget.editor) => [
+      (
+        'vscode',
+        'Visual Studio Code',
+        [
+          if (environment['LOCALAPPDATA'] case final root?)
+            '$root/Programs/Microsoft VS Code/Code.exe',
+          if (environment['ProgramFiles'] case final root?)
+            '$root/Microsoft VS Code/Code.exe',
+          ..._onPath('Code.exe', pathFolders),
+        ],
+      ),
+      (
+        'cursor',
+        'Cursor',
+        [
+          if (environment['LOCALAPPDATA'] case final root?)
+            '$root/Programs/cursor/Cursor.exe',
+          ..._onPath('Cursor.exe', pathFolders),
+        ],
+      ),
+    ],
+    ('linux', RepositoryTarget.terminal) => [
+      (
+        'x-terminal-emulator',
+        'System terminal',
+        _onPath('x-terminal-emulator', pathFolders),
+      ),
+      (
+        'gnome-terminal',
+        'GNOME Terminal',
+        _onPath('gnome-terminal', pathFolders),
+      ),
+    ],
+    ('linux', RepositoryTarget.editor) => [
+      ('vscode', 'Visual Studio Code', _onPath('code', pathFolders)),
+      ('codium', 'VSCodium', _onPath('codium', pathFolders)),
+      ('cursor', 'Cursor', _onPath('cursor', pathFolders)),
+    ],
+    _ => const <(String, String, List<String>)>[],
+  };
+
+  final results = <_App>[];
+  for (final (id, label, candidates) in candidates) {
+    for (final path in candidates) {
+      final entity = Platform.isMacOS ? Directory(path) : File(path);
+      if (!entity.isAbsolute || !await entity.exists()) continue;
+      if (!windows &&
+          !Platform.isMacOS &&
+          (await entity.stat()).mode & 0x49 == 0) {
+        continue;
+      }
+      results.add((id: id, label: label, path: path));
+      break;
+    }
+  }
+  return results;
+}
+
+List<String> _macApplications(String name, Map<String, String> environment) => [
+  '/Applications/$name',
+  if (environment['HOME'] case final home?) '$home/Applications/$name',
+];
+
+List<String> _onPath(String name, List<String> folders) => [
+  for (final folder in folders)
+    if (Directory(folder.replaceAll('"', '')).isAbsolute)
+      '${folder.replaceAll('"', '')}/$name',
+];

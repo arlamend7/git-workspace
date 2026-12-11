@@ -12,7 +12,7 @@ enum RepositoryAction {
   branches('Branches', Icons.alt_route),
   openFolder('Open folder', Icons.folder_open),
   openTerminal('Open terminal', Icons.terminal),
-  openEditor('Open in VS Code', Icons.code);
+  openEditor('Open editor', Icons.code);
 
   const RepositoryAction(this.label, this.icon);
 
