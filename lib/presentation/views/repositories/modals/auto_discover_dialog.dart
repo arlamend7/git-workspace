@@ -303,21 +303,25 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
     ),
     Row(
       spacing: 8,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
           child: TextField(
+            key: const ValueKey('exclusion-field-frame'),
             controller: _pattern,
-            decoration: InputDecoration(
-              labelText: 'Path, glob, or regex',
-              hintText: 'e.g. .venv, **/cache/**, ^tmp-.*',
-              errorText: _patternError,
-            ),
+            textAlignVertical: TextAlignVertical.center,
+            decoration: const InputDecoration(hintText: 'Path, glob, or regex'),
             onSubmitted: (_) => _addExclusion(),
           ),
         ),
-        OutlinedButton(onPressed: _addExclusion, child: const Text('Add')),
+        OutlinedButton(
+          key: const ValueKey('exclusion-add-frame'),
+          onPressed: _addExclusion,
+          child: const Text('Add'),
+        ),
       ],
     ),
+    if (_patternError case final error?) Text(error),
   ];
 
   List<Widget> _scanProgress() {
