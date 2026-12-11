@@ -279,6 +279,9 @@ class Repositories extends ChangeNotifier {
     });
   }
 
+  Future<void> refreshLocal() =>
+      _refreshLocalSlice(_discoverLocal, replaceWarnings: true);
+
   Future<void> refreshAddedRoot(String root) => _refreshLocalSlice(() {
     if (!roots.contains(root)) return Future.value(const []);
     return _hasLocalSnapshot
@@ -287,8 +290,9 @@ class Repositories extends ChangeNotifier {
   });
 
   Future<void> _refreshLocalSlice(
-    Future<List<String>> Function() discover,
-  ) async {
+    Future<List<String>> Function() discover, {
+    bool replaceWarnings = false,
+  }) async {
     while (true) {
       final active = _activeRefresh ?? _activeLocalScan;
       if (active == null) break;
@@ -298,7 +302,10 @@ class Repositories extends ChangeNotifier {
     final local = _activeLocalScan = discover();
     notifyListeners();
     try {
-      _localWarnings = {..._localWarnings, ...await local}.toList();
+      final warnings = await local;
+      _localWarnings = replaceWarnings
+          ? warnings
+          : {..._localWarnings, ...warnings}.toList();
     } finally {
       _activeLocalScan = null;
     }

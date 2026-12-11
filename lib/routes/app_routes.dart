@@ -87,7 +87,11 @@ class WorkspaceNavigation {
       WorkspaceTab.settings: (context) => SettingsPage(
         store: dependencies.store,
         chooseDirectory: dependencies.chooseDirectory,
-        onFoldersChanged: dependencies.repositories.refresh,
+        onFoldersChanged: dependencies.repositories.refreshLocal,
+        onRefreshCatalog: dependencies.hostedAccountAccess == null
+            ? null
+            : dependencies.repositories.refreshHosted,
+        launchRepository: dependencies.launchRepository,
         onMonitoredRootAdded: dependencies.repositories.refreshAddedRoot,
         backgroundFetchAvailable:
             dependencies.backgroundFetchAvailable &&
@@ -97,6 +101,8 @@ class WorkspaceNavigation {
         openSupportLink: dependencies.openSupportLink,
         openDesktopSetup: switch (dependencies.setupTools) {
           final tools? => () async {
+            final settings = SettingsService(dependencies.store);
+            final previousGit = settings.read(AppSettings.gitExecutable);
             await Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => SetupPage(
@@ -106,8 +112,9 @@ class WorkspaceNavigation {
                 ),
               ),
             );
-            if (context.mounted) {
-              await dependencies.repositories.refreshAfterGitOperation();
+            if (context.mounted &&
+                previousGit != settings.read(AppSettings.gitExecutable)) {
+              await dependencies.repositories.refreshLocal();
             }
           },
           null => null,

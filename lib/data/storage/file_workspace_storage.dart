@@ -2,7 +2,7 @@ import 'dart:io';
 
 import '../../domains/storage/contracts/workspace_storage.dart';
 
-class FileWorkspaceStorage implements WorkspaceStorage {
+class FileWorkspaceStorage implements LocalWorkspaceStorage {
   FileWorkspaceStorage(this.file);
 
   factory FileWorkspaceStorage.forDesktop() {
@@ -22,6 +22,9 @@ class FileWorkspaceStorage implements WorkspaceStorage {
   }
 
   final File file;
+
+  @override
+  String get workspaceDirectory => file.parent.absolute.path;
 
   @override
   Future<String?> read() async =>

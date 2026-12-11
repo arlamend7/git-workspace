@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../domains/storage/services/workspace_store.dart';
+import '../../domains/repositories/contracts/repository_launcher.dart';
 import '../../domains/settings/app_settings.dart';
 import '../../domains/settings/settings_service.dart';
+import '../../domains/storage/contracts/workspace_storage.dart';
+import '../../domains/storage/services/workspace_store.dart';
 import '../../shared/themes/workspace_theme.dart';
 import '../../shared/widgets/workspace_dropdown.dart';
 import '../../shared/widgets/workspace_page.dart';
@@ -20,9 +22,12 @@ class SettingsPage extends StatefulWidget {
     this.openDesktopSetup,
     this.onFoldersChanged,
     this.onMonitoredRootAdded,
+    this.onRefreshCatalog,
+    this.launchRepository,
     this.backgroundFetchAvailable = false,
     super.key,
   });
+
   final WorkspaceStore store;
   final bool backgroundFetchAvailable;
   final ChooseDirectory? chooseDirectory;
@@ -32,6 +37,8 @@ class SettingsPage extends StatefulWidget {
   final VoidCallback? openDesktopSetup;
   final Future<void> Function()? onFoldersChanged;
   final Future<void> Function(String root)? onMonitoredRootAdded;
+  final Future<void> Function()? onRefreshCatalog;
+  final RepositoryLauncher? launchRepository;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -39,6 +46,133 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   SettingsService get _settings => SettingsService(widget.store);
+  String? _activity;
+
+  Future<void> _save<T>(Setting<T> setting, T value) async {
+    try {
+      await _settings.write(setting, value);
+    } catch (_) {
+      _showError('Could not save the preference. Try again.');
+    }
+  }
+
+  Future<void> _run(String label, Future<void> Function() work) async {
+    if (_activity != null) return;
+    setState(() => _activity = label);
+    try {
+      await work();
+    } catch (_) {
+      _showError('Could not complete “$label”. Try again.');
+    } finally {
+      if (mounted) setState(() => _activity = null);
+    }
+  }
+
+  void _showError(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Widget _action(String label, Future<void> Function() work) => OutlinedButton(
+    onPressed: _activity == null ? () => _run(label, work) : null,
+    child: Text(_activity == label ? 'Working…' : label),
+  );
+
+  Widget _section(
+    String title,
+    IconData icon,
+    List<Widget> children, {
+    bool expanded = false,
+  }) => Card(
+    child: ExpansionTile(
+      key: PageStorageKey(title),
+      initiallyExpanded: expanded,
+      leading: Icon(icon, size: 18),
+      title: Text(title),
+      children: children,
+    ),
+  );
+
+  Widget _appearance(BuildContext context) => Padding(
+    padding: EdgeInsets.all(WorkspaceLayout.of(context).md),
+    child: Row(
+      children: [
+        const Expanded(child: Text('Appearance')),
+        const SizedBox(width: 12),
+        Flexible(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 240),
+            child: WorkspaceDropdown<AppAppearance>(
+              key: ValueKey(_settings.read(AppSettings.appearance)),
+              value: _settings.read(AppSettings.appearance),
+              options: const {
+                AppAppearance.system: 'System',
+                AppAppearance.light: 'Light',
+                AppAppearance.dark: 'Dark',
+              },
+              onChanged: (value) {
+                if (value != null) _save(AppSettings.appearance, value);
+              },
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _backgroundFetch(BuildContext context) => Column(
+    children: [
+      if (widget.backgroundFetchAvailable) ...[
+        SwitchListTile(
+          title: const Text('Background fetch'),
+          subtitle: const Text(
+            'Check remotes for changes while Git Workspace runs.',
+          ),
+          value: _settings.read(AppSettings.backgroundFetch),
+          onChanged: (value) => _save(AppSettings.backgroundFetch, value),
+        ),
+        if (_settings.read(AppSettings.backgroundFetch))
+          Padding(
+            padding: EdgeInsets.all(WorkspaceLayout.of(context).md),
+            child: WorkspaceDropdown<FetchInterval>(
+              label: 'Fetch interval',
+              key: ValueKey(_settings.read(AppSettings.fetchInterval)),
+              value: _settings.read(AppSettings.fetchInterval),
+              options: const {
+                FetchInterval.fiveMinutes: 'Every 5 minutes',
+                FetchInterval.fifteenMinutes: 'Every 15 minutes',
+                FetchInterval.thirtyMinutes: 'Every 30 minutes',
+                FetchInterval.oneHour: 'Every hour',
+                FetchInterval.twoHours: 'Every 2 hours',
+              },
+              onChanged: (value) {
+                if (value != null) _save(AppSettings.fetchInterval, value);
+              },
+            ),
+          ),
+      ],
+      const ListTile(
+        title: Text('Pull strategy'),
+        trailing: Text('Fast-forward only'),
+      ),
+      if (widget.onRefreshCatalog case final refresh?)
+        ListTile(
+          title: const Text('Hosted repositories'),
+          subtitle: const Text(
+            'Check connected providers for changes to your catalog.',
+          ),
+          trailing: _action('Refresh catalog', refresh),
+        ),
+    ],
+  );
+
+  Future<void> _launchFromPicker(RepositoryTarget target) async {
+    final path = await widget.chooseDirectory!();
+    if (mounted && path != null) await widget.launchRepository!(path, target);
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.store,
@@ -46,178 +180,107 @@ class _SettingsPageState extends State<SettingsPage> {
       children: [
         const WorkspacePageHeading(
           title: 'Settings',
-          description: 'Configure the application, Git, and integrations.',
+          description: 'Configure Git Workspace for this device.',
         ),
-        for (final (title, icon) in [
-          ('General', Icons.tune),
-          ('Repository discovery', Icons.folder_open),
-          ('Synchronization', Icons.sync),
-          ('Git & Authentication', Icons.key_outlined),
-          ('Integrations', Icons.extension_outlined),
-          ('About', Icons.info_outline),
-        ])
-          Card(
-            child: ExpansionTile(
-              key: PageStorageKey(title),
-              initiallyExpanded: title == 'General',
-              leading: Icon(icon, size: 18),
-              title: Text(title),
-              children: [
-                if (title == 'General')
-                  Padding(
-                    padding: EdgeInsets.all(WorkspaceLayout.of(context).md),
-                    child: Row(
-                      children: [
-                        const Expanded(child: Text('Appearance')),
-                        const SizedBox(width: 12),
-                        Flexible(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 240),
-                            child: WorkspaceDropdown<AppAppearance>(
-                              key: ValueKey(
-                                _settings.read(AppSettings.appearance),
-                              ),
-                              value: _settings.read(AppSettings.appearance),
-                              options: const {
-                                AppAppearance.system: 'System',
-                                AppAppearance.light: 'Light',
-                                AppAppearance.dark: 'Dark',
-                              },
-                              onChanged: (mode) async {
-                                if (mode == null) return;
-                                try {
-                                  await _settings.write(
-                                    AppSettings.appearance,
-                                    mode,
-                                  );
-                                } catch (_) {
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'Could not save appearance.',
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                }
-                              },
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else if (title == 'Repository discovery')
-                  FoldersSection(
-                    store: widget.store,
-                    onChanged: widget.onFoldersChanged ?? () async {},
-                    onRootAdded: widget.onMonitoredRootAdded,
-                    chooseDirectory: widget.chooseDirectory,
-                  )
-                else if (title == 'Synchronization') ...[
-                  SwitchListTile(
-                    title: const Text('Background fetch'),
-                    subtitle: Text(
-                      widget.backgroundFetchAvailable
-                          ? 'Fetch repository updates while Git Workspace is running.'
-                          : 'Available in the desktop app.',
-                    ),
-                    value: _settings.read(AppSettings.backgroundFetch),
-                    onChanged: widget.backgroundFetchAvailable
-                        ? (enabled) async {
-                            try {
-                              await _settings.write(
-                                AppSettings.backgroundFetch,
-                                enabled,
-                              );
-                            } catch (_) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Could not save background fetch settings.',
-                                    ),
-                                  ),
-                                );
-                              }
-                            }
-                          }
-                        : null,
-                  ),
-                  if (widget.backgroundFetchAvailable &&
-                      _settings.read(AppSettings.backgroundFetch))
-                    Padding(
-                      padding: EdgeInsets.all(WorkspaceLayout.of(context).md),
-                      child: WorkspaceDropdown<FetchInterval>(
-                        label: 'Fetch interval',
-                        key: ValueKey(
-                          _settings.read(AppSettings.fetchInterval),
-                        ),
-                        value: _settings.read(AppSettings.fetchInterval),
-                        options: const {
-                          FetchInterval.fiveMinutes: 'Every 5 minutes',
-                          FetchInterval.fifteenMinutes: 'Every 15 minutes',
-                          FetchInterval.thirtyMinutes: 'Every 30 minutes',
-                          FetchInterval.oneHour: 'Every hour',
-                          FetchInterval.twoHours: 'Every 2 hours',
-                        },
-                        onChanged: (interval) async {
-                          if (interval == null) return;
-                          try {
-                            await _settings.write(
-                              AppSettings.fetchInterval,
-                              interval,
-                            );
-                          } catch (_) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Could not save the fetch interval.',
-                                  ),
-                                ),
-                              );
-                            }
-                          }
-                        },
-                      ),
-                    ),
-                  const ListTile(
-                    title: Text('Pull strategy'),
-                    trailing: Text('Fast-forward only'),
-                  ),
-                ] else if (title == 'Git & Authentication') ...[
-                  if (widget.openDesktopSetup case final open?)
-                    ListTile(
-                      title: const Text('Desktop setup'),
-                      subtitle: const Text(
-                        'Check Git and Git Credential Manager.',
-                      ),
-                      trailing: OutlinedButton(
-                        onPressed: open,
-                        child: const Text('Open setup'),
-                      ),
-                    ),
-                  if (widget.checkGitExecutable case final check?)
-                    GitExecutableSetting(store: widget.store, check: check),
-                  const ListTile(
-                    title: Text('Credential helper'),
-                    trailing: Text('System Git configuration'),
-                  ),
-                ] else if (title == 'Integrations')
-                  const ListTile(
-                    title: Text('Terminal and IDE integrations'),
-                    subtitle: Text('No integrations configured.'),
-                  )
-                else
-                  AboutSection(
-                    latestRelease: widget.latestRelease,
-                    openSupportLink: widget.openSupportLink,
-                  ),
-              ],
+        _section('General & Appearance', Icons.tune, [
+          _appearance(context),
+        ], expanded: true),
+        _section('Startup & Background', Icons.power_settings_new, [
+          SwitchListTile(
+            title: const Text('Scan monitored folders on startup'),
+            subtitle: const Text(
+              'Registered checkouts are restored either way.',
+            ),
+            value: _settings.read(AppSettings.scanOnStartup),
+            onChanged: (value) => _save(AppSettings.scanOnStartup, value),
+          ),
+        ]),
+        _section('Repository Discovery', Icons.folder_open, [
+          FoldersSection(
+            store: widget.store,
+            onChanged: widget.onFoldersChanged ?? () async {},
+            onRootAdded: widget.onMonitoredRootAdded,
+            chooseDirectory: widget.chooseDirectory,
+          ),
+          if (widget.onFoldersChanged case final scan?)
+            ListTile(
+              title: const Text('Monitored folders'),
+              trailing: _action('Scan now', scan),
+            ),
+        ]),
+        _section('Synchronization', Icons.sync, [_backgroundFetch(context)]),
+        _section('Git & Authentication', Icons.key_outlined, [
+          if (widget.openDesktopSetup case final open?)
+            ListTile(
+              title: const Text('Desktop setup'),
+              subtitle: const Text(
+                'Check Git, OpenSSH and Git Credential Manager.',
+              ),
+              trailing: OutlinedButton(
+                onPressed: open,
+                child: const Text('Open setup'),
+              ),
+            ),
+          if (widget.checkGitExecutable case final check?)
+            GitExecutableSetting(store: widget.store, check: check),
+          const ListTile(
+            title: Text('Credential management'),
+            subtitle: Text(
+              'Manage provider accounts and sign-in methods in Accounts.',
             ),
           ),
+        ]),
+        _section('Integrations', Icons.extension_outlined, [
+          if (widget.chooseDirectory != null &&
+              widget.launchRepository != null) ...[
+            ListTile(
+              title: const Text('Default terminal'),
+              trailing: _action(
+                'Open terminal',
+                () => _launchFromPicker(RepositoryTarget.terminal),
+              ),
+            ),
+            ListTile(
+              title: const Text('Visual Studio Code'),
+              trailing: _action(
+                'Open editor',
+                () => _launchFromPicker(RepositoryTarget.editor),
+              ),
+            ),
+          ] else
+            const ListTile(
+              title: Text(
+                'Terminal and editor launch are available on desktop.',
+              ),
+            ),
+        ]),
+        _section('Data & Privacy', Icons.shield_outlined, [
+          if (widget.store.storage case final LocalWorkspaceStorage storage)
+            ListTile(
+              title: const Text('Workspace folder'),
+              subtitle: SelectableText(storage.workspaceDirectory),
+              trailing: widget.launchRepository == null
+                  ? null
+                  : _action(
+                      'Open folder',
+                      () => widget.launchRepository!(
+                        storage.workspaceDirectory,
+                        RepositoryTarget.folder,
+                      ),
+                    ),
+            )
+          else
+            const ListTile(
+              title: Text('Workspace storage'),
+              subtitle: Text('In memory for this session'),
+            ),
+        ]),
+        _section('About & Updates', Icons.info_outline, [
+          AboutSection(
+            latestRelease: widget.latestRelease,
+            openSupportLink: widget.openSupportLink,
+          ),
+        ]),
       ],
     ),
   );

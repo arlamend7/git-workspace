@@ -5,7 +5,7 @@ import 'package:git_workspace/domains/storage/services/workspace_store.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('settings has six expandable sections', (tester) async {
+  testWidgets('settings has eight expandable sections', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -13,9 +13,22 @@ void main() {
         ),
       ),
     );
-    expect(find.byType(ExpansionTile), findsNWidgets(6));
+    for (final title in [
+      'General & Appearance',
+      'Startup & Background',
+      'Repository Discovery',
+      'Synchronization',
+      'Git & Authentication',
+      'Integrations',
+      'Data & Privacy',
+    ]) {
+      expect(find.text(title), findsOneWidget);
+    }
+    await tester.scrollUntilVisible(find.text('About & Updates'), 100);
+    expect(find.text('About & Updates'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('General & Appearance'), -100);
     expect(find.text('Appearance'), findsOneWidget);
-    await tester.tap(find.text('General'));
+    await tester.tap(find.text('General & Appearance'));
     await tester.pumpAndSettle();
     expect(find.text('Appearance'), findsNothing);
   });
@@ -33,4 +46,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.get<String>('theme'), 'dark');
   });
+
+  testWidgets(
+    'startup preference saves separately from manual refresh actions',
+    (tester) async {
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      addTearDown(store.dispose);
+      var scans = 0;
+      var catalogRefreshes = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SettingsPage(
+              store: store,
+              onFoldersChanged: () async {
+                scans++;
+              },
+              onRefreshCatalog: () async {
+                catalogRefreshes++;
+              },
+            ),
+          ),
+        ),
+      );
+      Future<void> tap(String title) async {
+        final target = find.text(title);
+        if (target.evaluate().isEmpty)
+          await tester.scrollUntilVisible(target, 100);
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap('Startup & Background');
+      await tap('Scan monitored folders on startup');
+      expect(store.get<bool>('scanOnStartup'), isFalse);
+      expect(scans, 0);
+      expect(catalogRefreshes, 0);
+      await tap('Startup & Background');
+      await tap('Synchronization');
+      await tap('Refresh catalog');
+      expect(catalogRefreshes, 1);
+      expect(scans, 0);
+      await tap('Synchronization');
+      await tap('Repository Discovery');
+      await tap('Scan now');
+      expect(scans, 1);
+      expect(catalogRefreshes, 1);
+    },
+  );
 }

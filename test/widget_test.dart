@@ -230,7 +230,7 @@ void main() {
         await tester.tap(find.widgetWithText(Tab, 'Settings'));
         await tester.pumpAndSettle();
         expect(activeTab(), 2);
-        expect(find.text('General'), findsOneWidget);
+        expect(find.text('General & Appearance'), findsOneWidget);
         final appearance = tester.getSize(
           find.byType(WorkspaceDropdown<AppAppearance>),
         );
