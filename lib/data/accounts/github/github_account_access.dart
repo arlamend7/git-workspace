@@ -264,6 +264,26 @@ class GitHubAccountAccess
         ..headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       final response = await request.close().timeout(_networkTimeout);
       final sso = response.headers.value('x-github-sso') ?? '';
+      if (!sso.startsWith('required') &&
+          (response.statusCode == HttpStatus.forbidden ||
+              response.statusCode == HttpStatus.tooManyRequests)) {
+        var wait = _rateLimit(response.headers, response.statusCode);
+        if (wait == null) {
+          final details = await utf8.decoder
+              .bind(response.take(4))
+              .join()
+              .timeout(_networkTimeout);
+          if (details.toLowerCase().contains('secondary rate limit')) {
+            wait = DateTime.now().add(const Duration(minutes: 1));
+          }
+        }
+        if (wait != null) {
+          throw HostedAccountFailure(
+            'GitHub rate-limited repository requests. Refresh will resume after the cooldown.',
+            retryAfter: wait,
+          );
+        }
+      }
       if (response.statusCode != HttpStatus.ok) {
         throw HostedAccountFailure(
           sso.startsWith('required')
@@ -287,5 +307,23 @@ class GitHubAccountAccess
     } on TimeoutException {
       throw const HostedAccountFailure('GitHub did not respond in time.');
     }
+  }
+
+  DateTime? _rateLimit(HttpHeaders headers, int status) {
+    final now = DateTime.now();
+    final remaining = headers.value('x-ratelimit-remaining');
+    final retrySeconds = int.tryParse(headers.value('retry-after') ?? '');
+    final reset = int.tryParse(headers.value('x-ratelimit-reset') ?? '');
+    if (retrySeconds != null && retrySeconds > 0 && retrySeconds < 999999999) {
+      return now.add(Duration(seconds: retrySeconds));
+    }
+    if (remaining == '0' && reset != null && reset > 0 && reset < 9999999999) {
+      final timestamp = DateTime.fromMillisecondsSinceEpoch(reset * 1000);
+      if (timestamp.isAfter(now)) return timestamp;
+    }
+    if (status == HttpStatus.tooManyRequests || remaining == '0') {
+      return now.add(const Duration(minutes: 1));
+    }
+    return null;
   }
 }

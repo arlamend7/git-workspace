@@ -131,6 +131,22 @@ abstract final class AppSettings {
       FetchInterval.fifteenMinutes;
   static int _intervalMinutes(FetchInterval value) => value.minutes;
 
+  static const autoRefreshCatalog = Setting<bool>(
+    'autoRefreshCatalog',
+    _enabledByDefault,
+    _identity,
+  );
+  static const catalogInterval = Setting<FetchInterval>(
+    'catalogRefreshMinutes',
+    _catalogInterval,
+    _intervalMinutes,
+  );
+  static FetchInterval _catalogInterval(Object? value) =>
+      FetchInterval.values
+          .where((interval) => interval.minutes == value)
+          .firstOrNull ??
+      FetchInterval.thirtyMinutes;
+
   static const autoCheckUpdates = Setting<bool>(
     'autoCheckUpdates',
     _enabledByDefault,

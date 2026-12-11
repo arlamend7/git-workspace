@@ -232,6 +232,7 @@ class Repositories extends ChangeNotifier {
   ];
   Future<void>? _activeRefresh;
   Future<List<String>>? _activeHostedScan;
+  final _catalogRetryAfter = <String, DateTime>{};
   Future<List<String>>? _activeLocalScan;
   bool _disposed = false;
   bool _hasLocalSnapshot = false;
@@ -317,18 +318,20 @@ class Repositories extends ChangeNotifier {
   }
 
   /// Called after authentication changes. Reuses the current local results.
-  Future<void> refreshHosted() async {
+  Future<void> refreshHosted({bool automatic = false}) async {
+    if (automatic && _activeHostedScan != null) return;
     await _activeHostedScan;
     if (_disposed) return;
-    hostedWarnings = await _loadHosted();
+    hostedWarnings = await _loadHosted(automatic: automatic);
     await _reconcileRegisteredLinks();
     if (!_disposed) notifyListeners();
   }
 
-  Future<List<String>> _loadHosted() {
-    return _activeHostedScan ??= _discoverHosted().whenComplete(() {
-      _activeHostedScan = null;
-    });
+  Future<List<String>> _loadHosted({bool automatic = false}) {
+    return _activeHostedScan ??= _discoverHosted(automatic: automatic)
+        .whenComplete(() {
+          _activeHostedScan = null;
+        });
   }
 
   Future<void> _discover({required bool scanMonitoredFolders}) async {
@@ -405,20 +408,50 @@ class Repositories extends ChangeNotifier {
     }
   }
 
-  Future<List<String>> _discoverHosted() async {
+  Future<List<String>> _discoverHosted({required bool automatic}) async {
     final access = hostedAccess;
     final accountRepository = accounts;
     if (access == null || accountRepository == null) return [];
-    final repositories = <RemoteIdentity, CatalogRepository>{};
-    final verified = <String>{};
+    final activeAccounts = accountRepository.all;
+    final retained = {
+      if (automatic && access is HostedCatalogEligibility)
+        for (final account in activeAccounts)
+          if (!(access as HostedCatalogEligibility).supportsHostedCatalog(
+            account,
+          ))
+            account.id,
+    };
+    final repositories = <RemoteIdentity, CatalogRepository>{
+      for (final repo in catalog)
+        if (repo.accountIds.any(retained.contains))
+          ?identifyRemote(repo.url): CatalogRepository(
+            repo.name,
+            repo.url,
+            repo.accountIds.where(retained.contains).toList(),
+          ),
+    };
+    final verified = verifiedAccounts.intersection(retained);
     final warnings = <String>[];
-    for (final account in accountRepository.all) {
+    _catalogRetryAfter.removeWhere(
+      (id, _) => activeAccounts.every((account) => account.id != id),
+    );
+    for (final account in activeAccounts) {
+      if (_disposed) return warnings;
+      if (retained.contains(account.id)) continue;
       if (!access.supports(account)) {
         warnings.add(
           '${account.label}: Hosted listing is unavailable for this provider or authentication method.',
         );
         continue;
       }
+      final retryAfter = _catalogRetryAfter[account.id];
+      if (retryAfter != null && retryAfter.isAfter(DateTime.now())) {
+        warnings.add(
+          '${account.label}: Provider rate limit cooldown is active.',
+        );
+        continue;
+      }
+      _catalogRetryAfter.remove(account.id);
       try {
         final result = await access.listRepositories(account);
         verified.add(account.id);
@@ -440,6 +473,9 @@ class Repositories extends ChangeNotifier {
           );
         }
       } on HostedAccountFailure catch (error) {
+        if (error.retryAfter case final retry?) {
+          _catalogRetryAfter[account.id] = retry;
+        }
         warnings.add('${account.label}: ${error.message}');
       } catch (_) {
         warnings.add(

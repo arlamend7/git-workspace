@@ -42,6 +42,7 @@ class SettingsPage extends StatefulWidget {
     this.loginStartup,
     this.defaultStartupPage = StartupPage.repositories,
     this.backgroundFetchAvailable = false,
+    this.catalogSchedulingAvailable = false,
     this.dirtyPullConfirmationAvailable = false,
     super.key,
   });
@@ -49,6 +50,7 @@ class SettingsPage extends StatefulWidget {
   final WorkspaceStore store;
   final Repositories? repositories;
   final bool backgroundFetchAvailable;
+  final bool catalogSchedulingAvailable;
   final bool dirtyPullConfirmationAvailable;
   final ChooseDirectory? chooseDirectory;
   final ReleaseChecks? releaseChecks;
@@ -229,6 +231,32 @@ class _SettingsPageState extends State<SettingsPage> {
           value: _settings.read(AppSettings.confirmDirtyPull),
           onChanged: (value) => _save(AppSettings.confirmDirtyPull, value),
         ),
+      if (widget.catalogSchedulingAvailable) ...[
+        SwitchListTile(
+          title: const Text('Automatically refresh hosted catalogs'),
+          value: _settings.read(AppSettings.autoRefreshCatalog),
+          onChanged: (value) => _save(AppSettings.autoRefreshCatalog, value),
+        ),
+        if (_settings.read(AppSettings.autoRefreshCatalog))
+          Padding(
+            padding: EdgeInsets.all(WorkspaceLayout.of(context).md),
+            child: WorkspaceDropdown<FetchInterval>(
+              label: 'Catalog refresh interval',
+              key: ValueKey((
+                'catalog',
+                _settings.read(AppSettings.catalogInterval),
+              )),
+              value: _settings.read(AppSettings.catalogInterval),
+              options: {
+                for (final interval in FetchInterval.values)
+                  interval: 'Every ${interval.minutes} minutes',
+              },
+              onChanged: (value) {
+                if (value != null) _save(AppSettings.catalogInterval, value);
+              },
+            ),
+          ),
+      ],
       if (widget.onRefreshCatalog case final refresh?)
         ListTile(
           title: const Text('Hosted repositories'),

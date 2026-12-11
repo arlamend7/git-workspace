@@ -125,6 +125,8 @@ class WorkspaceNavigation {
         onFoldersChanged: dependencies.repositories.refreshLocal,
         dirtyPullConfirmationAvailable:
             dependencies.synchronize is ConfirmedPullOperations,
+        catalogSchedulingAvailable:
+            dependencies.hostedCatalogSchedulingAvailable,
         onRefreshCatalog: dependencies.hostedAccountAccess == null
             ? null
             : dependencies.repositories.refreshHosted,

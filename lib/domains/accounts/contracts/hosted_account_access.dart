@@ -14,6 +14,11 @@ abstract interface class HostedAccountAccess {
   listRepositories(GitAccount account);
 }
 
+/// A provider API can list repositories without probing individual remotes.
+abstract interface class HostedCatalogEligibility {
+  bool supportsHostedCatalog(GitAccount account);
+}
+
 /// Optional capabilities for profiles tested against a specific repository.
 abstract interface class RepositoryAccountConnection {
   bool canSignIn(GitAccount account);
@@ -49,6 +54,7 @@ abstract interface class ManagedTokenAccess {
 }
 
 class HostedAccountFailure implements Exception {
-  const HostedAccountFailure(this.message);
+  const HostedAccountFailure(this.message, {this.retryAfter});
   final String message;
+  final DateTime? retryAfter;
 }

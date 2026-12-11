@@ -13,6 +13,7 @@ import '../domains/repositories/contracts/repository_discovery.dart';
 import '../domains/repositories/contracts/repository_launcher.dart';
 import '../domains/repositories/contracts/synchronize_operations.dart';
 import '../domains/repositories/services/background_fetch.dart';
+import '../domains/repositories/services/hosted_catalog_refresh.dart';
 import '../domains/repositories/services/repositories.dart';
 import '../domains/storage/contracts/workspace_storage.dart';
 import '../domains/storage/services/workspace_store.dart';
@@ -62,6 +63,7 @@ final class WorkspaceDependencies {
 
   final WorkspaceStore store;
   BackgroundFetch? _backgroundFetch;
+  HostedCatalogRefresh? _catalogRefresh;
   bool _started = false;
   late final AccountRepository accounts;
   late final Repositories repositories;
@@ -126,14 +128,23 @@ final class WorkspaceDependencies {
           .read(AppSettings.scanOnStartup),
     );
     unawaited(local);
-    unawaited(repositories.refreshHosted());
+    if (hostedCatalogSchedulingAvailable) {
+      _catalogRefresh = HostedCatalogRefresh(store, repositories)..start();
+    } else if (SettingsService(store).read(AppSettings.autoRefreshCatalog)) {
+      unawaited(repositories.refreshHosted());
+    }
     if (synchronize case final operations? when backgroundFetchAvailable) {
       _backgroundFetch = BackgroundFetch(store, repositories, operations)
         ..start(localReady: local);
     }
   }
 
+  bool get hostedCatalogSchedulingAvailable =>
+      backgroundFetchAvailable &&
+      hostedAccountAccess is HostedCatalogEligibility;
+
   void dispose() {
+    _catalogRefresh?.dispose();
     _backgroundFetch?.dispose();
     releaseChecks?.dispose();
     repositories.dispose();

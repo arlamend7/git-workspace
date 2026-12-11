@@ -16,6 +16,7 @@ import 'github/github_account_access.dart';
 final class DesktopAccountAccess
     implements
         HostedAccountAccess,
+        HostedCatalogEligibility,
         ManagedTokenAccess,
         AccountIdentityAccess,
         SshIdentityAccess,
@@ -37,6 +38,9 @@ final class DesktopAccountAccess
   @override
   bool supports(GitAccount account) =>
       _github.supports(account) || account.hasRepositoryConnection;
+
+  @override
+  bool supportsHostedCatalog(GitAccount account) => _github.supports(account);
 
   @override
   bool canSignIn(GitAccount account) =>
