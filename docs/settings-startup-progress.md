@@ -1,13 +1,13 @@
 # Settings and startup progress
 
-| Steps | Status | Changes and validation |
-| --- | --- | --- |
-| 01–03 | Verified | Audited the current Settings and startup code against the HTML, documented the configuration registry, and passed 101 Flutter tests and the discovery benchmark. |
+| Steps | Status | Changes | Validation and follow-up |
+| --- | --- | --- | --- |
+| 01–03 | Verified | Audited the current Settings and startup code against the HTML and documented the configuration registry. | 101 Flutter tests and the discovery benchmark passed. |
 | 04–06, 23, 32, 41 | Partial | Added typed preferences over the existing serialized workspace store. Legacy keys keep their meanings, malformed settings fall back safely, and changing clone destination no longer scans repositories. | 102 Flutter tests passed, including legacy decoding, concurrent writes, account preservation, and appearance. File backups and native validation remain. |
 | 07, 15 | Verified | Persist versioned completion alongside the compatibility flag. Skip first run for an established account or registered checkout even if the old flag is missing. | 103 Flutter tests passed, including established and new workspace setup paths. |
 | 11, 14, 35a | Partial | Defer repository and scheduler startup until the workspace can render. Honor the startup scan preference while restoring registered checkouts and leaving manual scanning available. | 104 Flutter tests passed. Native launch timing and single-instance verification remain. |
 | 37, 40 | Partial | Add live background fetch cadence selection from 5 minutes to 2 hours. Keep opt-in behavior and bound rapid retries to one per failure streak. | 105 Flutter tests passed, including scheduling changes and unaffected timers on unrelated preference writes. Startup fetch, selected repository scope, and metered connection handling remain. |
-| 16–20 | Partial | Added first-run Welcome, desktop tools, repository folder preferences, optional background fetch, and a review step. Save preferences and completion together when the user finishes. | 106 Flutter tests passed, including review, back navigation, persistence, optional background fetch, and skipping setup on restart. Native login and automatic updates remain open. |
+| 16–20 | Partial | Added first-run Welcome, desktop tools, repository folder preferences, optional background fetch, and a review step. Save preferences and completion together when the user finishes. | 106 Flutter tests passed, including review, back navigation, persistence, optional background fetch, and skipping setup on restart. Login startup and automatic updates were added in later steps below. |
 | 21–22, 35–36, 50–51 | Partial | Organized Settings into eight expandable sections, exposed the startup scan preference, separated local scanning from hosted catalog refresh, and displayed the real workspace data folder. Integration actions use the existing desktop launchers. | 107 Flutter tests passed, including all eight sections, switching startup discovery without a scan, and independent manual refresh actions. |
 | 54–55a | Verified | Defined a versioned portable preference format with a strict allowlist. Excludes paths, accounts, credentials, repository links, setup markers and background opt-in. | 109 Flutter tests passed, including round-trip, malformed imports, and preservation of existing workspace data. |
 | 54–55b | Verified | Connected the portable format to desktop file dialogs and a confirmation preview. Apply imports atomically and rescan only if a discovery policy changes. | 110 Flutter tests passed, including canceled import, confirmed import, and export. Native file dialog smoke tests remain. |
@@ -29,3 +29,14 @@
 | 51–52 | Verified | Data & Privacy identifies local workspace data and exposes a cache clear action. Local metadata can be rebuilt with Scan now, and hosted metadata with Refresh catalog. | Targeted Flutter tests passed, including clearing and rebuilding snapshots while preserving registered repositories, accounts, bindings and monitored folders. |
 | 43a | Verified | Desktop Git clone, fetch, and pull honor a live switch for system credential fallback on unassigned remotes. Invalid explicit account bindings fail before Git is started. | 130 Flutter tests and the discovery benchmark passed. Credential fixtures cover fallback, explicit bindings, and protected account selection. |
 | 43b | Verified | Automatic catalog cloning honors a compatible HTTPS or SSH preference using an account's verified repository URL. Explicit credential selections, manually entered clone URLs, and existing remotes are preserved. | Six clone widget tests passed, covering SSH preference, fallback to a compatible transport, and explicit credential override. |
+
+## Open implementation and platform checks
+
+| Areas | Remaining work |
+| --- | --- |
+| Window lifecycle | Login launch in background, configurable close and minimize behavior, window geometry restoration, coordinated shutdown of active operations, and native system tray validation. |
+| Notifications and logging | Native notification preferences and delivery, and bounded persistent diagnostic logs. |
+| Git tools | Explicit author configuration editing and restoration, advanced scoped credential configuration, broader provider API coverage, and conditional IDE suggestions. |
+| Data maintenance | Full workspace and account reset and backup-before-migration for future workspace schema changes. Existing portable reset covers appearance, discovery policy, and fetch interval. |
+| Native verification | Actual installation, sign-in startup, and window actions on macOS, Windows and Linux. The Swift runner type-check passes. Xcode cannot write the SwiftPM diagnostics cache in this sandbox. Linux GTK and Windows native execution are unavailable here. |
+| Release dependencies | Automated app and browser checks use the local dependency resolution with `material_ui` 1.13.0. An isolated offline check could not resolve the committed 1.12.0 lockfile from the available package cache. |
