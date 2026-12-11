@@ -394,43 +394,53 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                               ],
                             ),
                           ),
-                          if (widget.actions.containsKey(
-                            RepositoryAction.synchronize,
-                          ))
-                            IconButton(
-                              tooltip: 'Synchronize ${repo.name}',
-                              onPressed: _running.containsKey(repo.path)
-                                  ? null
-                                  : () => _runAction(
-                                      RepositoryAction.synchronize,
+                          WorkspaceControlScope.region(
+                            region: WorkspaceControlContext.cardHeader,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (widget.actions.containsKey(
+                                  RepositoryAction.synchronize,
+                                ))
+                                  IconButton(
+                                    tooltip: 'Synchronize ${repo.name}',
+                                    onPressed: _running.containsKey(repo.path)
+                                        ? null
+                                        : () => _runAction(
+                                            RepositoryAction.synchronize,
+                                            repo,
+                                          ),
+                                    icon: const Icon(Icons.sync),
+                                  ),
+                                if (widget.actions.containsKey(
+                                  RepositoryAction.openFolder,
+                                ))
+                                  IconButton(
+                                    tooltip: 'Open folder for ${repo.name}',
+                                    onPressed: () => _runAction(
+                                      RepositoryAction.openFolder,
                                       repo,
                                     ),
-                              icon: const Icon(Icons.sync),
+                                    icon: const Icon(Icons.folder_open),
+                                  ),
+                                IconButton(
+                                  tooltip: _expandedPath == repo.path
+                                      ? 'Hide actions for ${repo.name}'
+                                      : 'Show actions for ${repo.name}',
+                                  isSelected: _expandedPath == repo.path,
+                                  icon: Icon(
+                                    theme.platform == TargetPlatform.macOS
+                                        ? Icons.more_horiz
+                                        : Icons.more_vert,
+                                  ),
+                                  onPressed: () => setState(() {
+                                    _expandedPath = _expandedPath == repo.path
+                                        ? null
+                                        : repo.path;
+                                  }),
+                                ),
+                              ],
                             ),
-                          if (widget.actions.containsKey(
-                            RepositoryAction.openFolder,
-                          ))
-                            IconButton(
-                              tooltip: 'Open folder for ${repo.name}',
-                              onPressed: () =>
-                                  _runAction(RepositoryAction.openFolder, repo),
-                              icon: const Icon(Icons.folder_open),
-                            ),
-                          IconButton(
-                            tooltip: _expandedPath == repo.path
-                                ? 'Hide actions for ${repo.name}'
-                                : 'Show actions for ${repo.name}',
-                            isSelected: _expandedPath == repo.path,
-                            icon: Icon(
-                              theme.platform == TargetPlatform.macOS
-                                  ? Icons.more_horiz
-                                  : Icons.more_vert,
-                            ),
-                            onPressed: () => setState(() {
-                              _expandedPath = _expandedPath == repo.path
-                                  ? null
-                                  : repo.path;
-                            }),
                           ),
                         ],
                       ),
@@ -496,23 +506,30 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                           account.label,
                     ].join(', '),
                   ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: layout.xs,
-                    children: [
-                      if (widget.onLinkCatalog != null)
-                        OutlinedButton.icon(
-                          onPressed: () => widget.onLinkCatalog!(repo),
-                          icon: const Icon(Icons.link),
-                          label: const Text('Link'),
-                        ),
-                      if (widget.onCloneUrl != null)
-                        OutlinedButton.icon(
-                          onPressed: () => widget.onCloneUrl!(repo.url),
-                          icon: const Icon(Icons.add),
-                          label: const Text('Clone'),
-                        ),
-                    ],
+                  trailing: WorkspaceControlScope.region(
+                    region: WorkspaceControlContext.listActions,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: layout.xs,
+                      children: [
+                        if (widget.onLinkCatalog != null)
+                          OutlinedButton(
+                            onPressed: () => widget.onLinkCatalog!(repo),
+                            child: const WorkspaceButtonLabel(
+                              icon: Icon(Icons.link),
+                              label: Text('Link'),
+                            ),
+                          ),
+                        if (widget.onCloneUrl != null)
+                          OutlinedButton(
+                            onPressed: () => widget.onCloneUrl!(repo.url),
+                            child: const WorkspaceButtonLabel(
+                              icon: Icon(Icons.add),
+                              label: Text('Clone'),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),

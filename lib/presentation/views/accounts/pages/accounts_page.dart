@@ -262,57 +262,62 @@ class AccountsPage extends StatelessWidget {
   }) {
     final layout = WorkspaceLayout.of(context);
     final colors = Theme.of(context).colorScheme;
-    return MenuAnchor(
-      alignmentOffset: Offset(0, layout.xs),
-      style: MenuStyle(
-        alignment: AlignmentDirectional.bottomEnd,
-        backgroundColor: WidgetStatePropertyAll(colors.surfaceContainerLowest),
-        minimumSize: const WidgetStatePropertyAll(Size(192, 0)),
-        shape: WidgetStatePropertyAll(
-          layout.panelShape(BorderSide(color: colors.outlineVariant)),
+    return WorkspaceControlScope.region(
+      region: WorkspaceControlContext.overflowMenu,
+      child: MenuAnchor(
+        alignmentOffset: Offset(0, layout.xs),
+        style: MenuStyle(
+          alignment: AlignmentDirectional.bottomEnd,
+          backgroundColor: WidgetStatePropertyAll(
+            colors.surfaceContainerLowest,
+          ),
+          minimumSize: const WidgetStatePropertyAll(Size(192, 0)),
+          shape: WidgetStatePropertyAll(
+            layout.panelShape(BorderSide(color: colors.outlineVariant)),
+          ),
         ),
-      ),
-      menuChildren: [
-        if (onEdit != null)
-          MenuItemButton(
-            leadingIcon: const Icon(Icons.edit_outlined),
-            onPressed: () => onEdit!(account),
-            child: const Text('Edit account'),
-          ),
-        if (canReauthenticate)
-          MenuItemButton(
-            leadingIcon: const Icon(Icons.refresh),
-            onPressed: () => onReauthenticate!(account),
-            child: const Text('Reauthenticate'),
-          ),
-        if (canTest)
-          MenuItemButton(
-            leadingIcon: const Icon(Icons.verified_user_outlined),
-            onPressed: () => onTestConnection!(account),
-            child: const Text('Test connection'),
-          ),
-        if (onRemove != null) ...[
-          if (onEdit != null || canReauthenticate || canTest) const Divider(),
-          MenuItemButton(
-            leadingIcon: const Icon(Icons.delete_outline),
-            style: MenuItemButton.styleFrom(foregroundColor: colors.error),
-            onPressed: () => onRemove!(account),
-            child: const Text('Remove account'),
-          ),
+        menuChildren: [
+          if (onEdit != null)
+            MenuItemButton(
+              leadingIcon: const Icon(Icons.edit_outlined),
+              onPressed: () => onEdit!(account),
+              child: const Text('Edit account'),
+            ),
+          if (canReauthenticate)
+            MenuItemButton(
+              leadingIcon: const Icon(Icons.refresh),
+              onPressed: () => onReauthenticate!(account),
+              child: const Text('Reauthenticate'),
+            ),
+          if (canTest)
+            MenuItemButton(
+              leadingIcon: const Icon(Icons.verified_user_outlined),
+              onPressed: () => onTestConnection!(account),
+              child: const Text('Test connection'),
+            ),
+          if (onRemove != null) ...[
+            if (onEdit != null || canReauthenticate || canTest) const Divider(),
+            MenuItemButton(
+              leadingIcon: const Icon(Icons.delete_outline),
+              style: MenuItemButton.styleFrom(foregroundColor: colors.error),
+              onPressed: () => onRemove!(account),
+              child: const Text('Remove account'),
+            ),
+          ],
         ],
-      ],
-      builder: (context, controller, child) => IconButton.outlined(
-        tooltip: 'Actions for $label',
-        isSelected: controller.isOpen,
-        icon: const Icon(Icons.more_horiz),
-        style: IconButton.styleFrom(
-          backgroundColor: controller.isOpen
-              ? colors.surfaceContainerHigh
-              : null,
-          side: BorderSide(color: colors.outlineVariant),
+        builder: (context, controller, child) => IconButton.outlined(
+          tooltip: 'Actions for $label',
+          isSelected: controller.isOpen,
+          icon: const Icon(Icons.more_horiz),
+          style: IconButton.styleFrom(
+            backgroundColor: controller.isOpen
+                ? colors.surfaceContainerHigh
+                : null,
+            side: BorderSide(color: colors.outlineVariant),
+          ),
+          onPressed: () =>
+              controller.isOpen ? controller.close() : controller.open(),
         ),
-        onPressed: () =>
-            controller.isOpen ? controller.close() : controller.open(),
       ),
     );
   }

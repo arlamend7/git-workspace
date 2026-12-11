@@ -165,15 +165,21 @@ class RepositoryActionMenu extends StatelessWidget {
 
   Widget _actionButton(RepositoryAction action) {
     final callback = actions[action];
-    return TextButton.icon(
-      onPressed:
-          callback == null ||
-              gitBusy &&
-                  (action.isGitOperation || action == RepositoryAction.branches)
-          ? null
-          : () => callback(checkout),
-      icon: Icon(action.icon),
-      label: Text(action.label),
+    return WorkspaceControlScope.region(
+      region: WorkspaceControlContext.cardContent,
+      child: TextButton(
+        onPressed:
+            callback == null ||
+                gitBusy &&
+                    (action.isGitOperation ||
+                        action == RepositoryAction.branches)
+            ? null
+            : () => callback(checkout),
+        child: WorkspaceButtonLabel(
+          icon: Icon(action.icon),
+          label: Text(action.label),
+        ),
+      ),
     );
   }
 }
