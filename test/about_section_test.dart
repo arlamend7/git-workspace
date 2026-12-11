@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/features/settings/about_section.dart';
 import 'package:git_workspace/domains/settings/release_checks.dart';
@@ -43,6 +44,38 @@ void main() {
     expect(checks.checking, isFalse);
     expect(checks.lastChecked, isNotNull);
     expect(checks.failed, isTrue);
+  });
+
+  testWidgets('diagnostics copy omits update errors and local identifiers', (
+    tester,
+  ) async {
+    final checks = ReleaseChecks(() async {
+      throw StateError('private response for /home/example/repository');
+    });
+    addTearDown(checks.dispose);
+    await checks.check();
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map<Object?, Object?>)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: AboutSection(checks: checks)),
+      ),
+    );
+    await tester.tap(find.text('Copy diagnostics'));
+    await tester.pumpAndSettle();
+    expect(copied, contains('Update check outcome: failed'));
+    expect(copied, contains('Git Workspace'));
+    expect(copied, isNot(contains('/home/example')));
+    expect(copied, isNot(contains('private response')));
   });
 
   testWidgets('manual update check reports the latest release and check time', (

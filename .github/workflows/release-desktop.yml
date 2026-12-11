@@ -23,6 +23,7 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       already_public: ${{ steps.version.outputs.already_public }}
+      build_number: ${{ steps.version.outputs.build_number }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,6 +43,8 @@ jobs:
             test "$GITHUB_REF_NAME" = "$tag"
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          build_number=$(sed -nE 's/^version: [0-9]+\.[0-9]+\.[0-9]+\+([0-9]+)$/\1/p' pubspec.yaml)
+          echo "build_number=$build_number" >> "$GITHUB_OUTPUT"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft | grep -qx false; then
             echo 'already_public=true' >> "$GITHUB_OUTPUT"
             exit 0
@@ -79,7 +82,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev
-      - run: flutter build ${{ matrix.platform }} --release --no-pub --dart-define=GIT_WORKSPACE_VERSION=${{ needs.version.outputs.tag }}
+      - run: >-
+          flutter build ${{ matrix.platform }} --release --no-pub
+          --dart-define=GIT_WORKSPACE_VERSION=${{ needs.version.outputs.tag }}
+          --dart-define=GIT_WORKSPACE_BUILD_NUMBER=${{ needs.version.outputs.build_number }}
       - name: Stage the x64 Visual C++ runtime
         if: matrix.platform == 'windows'
         shell: pwsh

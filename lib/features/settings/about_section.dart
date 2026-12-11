@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domains/settings/release_checks.dart';
+import 'runtime_platform.dart' if (dart.library.io) 'runtime_platform_io.dart';
 
 export '../../domains/settings/release_checks.dart' show LatestWorkspaceRelease;
 
@@ -36,11 +38,42 @@ class AboutSection extends StatefulWidget {
 
 class _AboutSectionState extends State<AboutSection> {
   static const _version = String.fromEnvironment('GIT_WORKSPACE_VERSION');
-  Future<void> _open(String path) async {
+  static const _buildNumber = String.fromEnvironment(
+    'GIT_WORKSPACE_BUILD_NUMBER',
+  );
+
+  String get _buildLabel => [
+    _version.isEmpty ? 'Development build' : 'Version $_version',
+    if (_buildNumber.isNotEmpty) 'Build $_buildNumber',
+  ].join(' · ');
+
+  Future<void> _copyDiagnostics() async {
+    final checks = widget.checks;
+    final lastChecked = checks?.lastChecked;
+    final report = [
+      'Git Workspace',
+      _buildLabel,
+      runtimePlatform,
+      'Last update check: ${lastChecked?.toUtc().toIso8601String() ?? 'none'}',
+      if (lastChecked != null)
+        'Update check outcome: ${checks!.failed ? 'failed' : 'completed'}',
+    ].join('\n');
     try {
-      await widget.openSupportLink!(
-        Uri.https('github.com', '/arlamend7/git-workspace/$path'),
-      );
+      await Clipboard.setData(ClipboardData(text: report));
+      if (mounted) _showNotice('Diagnostics copied.');
+    } catch (_) {
+      if (mounted) _showNotice('Could not copy diagnostics.');
+    }
+  }
+
+  void _showNotice(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _open(Uri uri) async {
+    try {
+      await widget.openSupportLink!(uri);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -49,6 +82,9 @@ class _AboutSectionState extends State<AboutSection> {
       }
     }
   }
+
+  Future<void> _openGitHub(String path) =>
+      _open(Uri.https('github.com', '/arlamend7/git-workspace/$path'));
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -62,9 +98,7 @@ class _AboutSectionState extends State<AboutSection> {
         children: [
           ListTile(
             title: const Text('Git Workspace'),
-            subtitle: Text(
-              _version.isEmpty ? 'Development build' : 'Version $_version',
-            ),
+            subtitle: Text('$_buildLabel\n$runtimePlatform'),
             trailing: checks == null
                 ? null
                 : OutlinedButton(
@@ -89,31 +123,49 @@ class _AboutSectionState extends State<AboutSection> {
                 '${locale.formatTimeOfDay(TimeOfDay.fromDateTime(checked))}',
               ),
             ),
-          if (widget.openSupportLink != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Wrap(
-                spacing: 8,
-                children: [
+          const ListTile(
+            subtitle: Text(
+              'Workspace metadata and preferences are stored on this device. '
+              'Provider sign-in, hosted repositories, and update checks use the network.',
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _copyDiagnostics,
+                  icon: const Icon(Icons.copy_outlined),
+                  label: const Text('Copy diagnostics'),
+                ),
+                if (widget.openSupportLink != null) ...[
                   TextButton(
-                    onPressed: () => _open(''),
+                    onPressed: () => _open(
+                      Uri.https('arlamend7.github.io', '/git-workspace/'),
+                    ),
+                    child: const Text('Project website'),
+                  ),
+                  TextButton(
+                    onPressed: () => _openGitHub(''),
                     child: const Text('Source code'),
                   ),
                   TextButton(
-                    onPressed: () => _open('tree/main/docs'),
+                    onPressed: () => _openGitHub('tree/main/docs'),
                     child: const Text('Documentation'),
                   ),
                   TextButton(
-                    onPressed: () => _open('releases'),
+                    onPressed: () => _openGitHub('releases'),
                     child: const Text('Release notes & downloads'),
                   ),
                   TextButton(
-                    onPressed: () => _open('issues'),
+                    onPressed: () => _openGitHub('issues'),
                     child: const Text('Get support'),
                   ),
                 ],
-              ),
+              ],
             ),
+          ),
         ],
       );
     },
