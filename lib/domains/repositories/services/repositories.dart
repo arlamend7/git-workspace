@@ -40,31 +40,7 @@ class Repositories extends ChangeNotifier {
           ...paths,
           for (final checkout in repositories) checkout.path,
         }.toList();
-        final savedLinks =
-            (data['hostedCheckoutLinks'] as Map<String, dynamic>?) ?? {};
-        for (final checkout in repositories) {
-          final links = <String, Object?>{};
-          final previous = savedLinks[checkout.path];
-          for (final remote in checkout.remotes) {
-            final identity = identifyRemote(remote.url);
-            if (identity == null) continue;
-            final serialized = [identity.host, identity.port, identity.path];
-            if (_catalogIndex.containsKey(identity) ||
-                (previous is Map &&
-                    previous[remote.name] is List &&
-                    listEquals(previous[remote.name] as List, serialized))) {
-              links[remote.name] = serialized;
-            }
-          }
-          if (links.isEmpty) {
-            savedLinks.remove(checkout.path);
-          } else {
-            savedLinks[checkout.path] = links;
-          }
-        }
-        if (savedLinks.isNotEmpty || data.containsKey('hostedCheckoutLinks')) {
-          data['hostedCheckoutLinks'] = savedLinks;
-        }
+        _updateHostedLinks(data, repositories);
         if (accountId != null &&
             (data['accounts'] as List<dynamic>? ?? []).any(
               (item) => item['id'] == accountId,
@@ -114,9 +90,88 @@ class Repositories extends ChangeNotifier {
   set catalog(List<CatalogRepository> value) {
     _catalog = List.unmodifiable(value);
     _catalogIndex = {
-      for (final repo in _catalog)
-        if (identifyRemote(repo.url) case final identity?) identity: repo,
+      for (final repo in _catalog) ?identifyRemote(repo.url): repo,
     };
+  }
+
+  static List<Object?> _serializeIdentity(RemoteIdentity identity) => [
+    identity.host,
+    identity.port,
+    identity.path,
+  ];
+
+  static bool _hasSavedIdentity(Object? saved, RemoteIdentity identity) =>
+      saved is List && listEquals(saved, _serializeIdentity(identity));
+
+  Map<String, List<Object?>> _confirmedLinks(
+    Checkout checkout,
+    Object? previous,
+  ) => {
+    for (final remote in checkout.remotes)
+      if (identifyRemote(remote.url) case final identity?)
+        if (_catalogIndex.containsKey(identity) ||
+            (previous is Map &&
+                _hasSavedIdentity(previous[remote.name], identity)))
+          remote.name: _serializeIdentity(identity),
+  };
+
+  void _updateHostedLinks(
+    Map<String, dynamic> data,
+    Iterable<Checkout> repositories,
+  ) {
+    final saved = (data['hostedCheckoutLinks'] as Map<String, dynamic>?) ?? {};
+    for (final checkout in repositories) {
+      final links = _confirmedLinks(checkout, saved[checkout.path]);
+      if (links.isEmpty) {
+        saved.remove(checkout.path);
+      } else {
+        saved[checkout.path] = links;
+      }
+    }
+    if (saved.isNotEmpty || data.containsKey('hostedCheckoutLinks')) {
+      data['hostedCheckoutLinks'] = saved;
+    }
+  }
+
+  Future<void> _reconcileRegisteredLinks() async {
+    if (_disposed) return;
+    final paths =
+        store.get<List<dynamic>>('registeredCheckouts')?.toSet() ?? {};
+    if (paths.isEmpty) return;
+    final previous =
+        store.get<Map<String, dynamic>>('hostedCheckoutLinks') ?? {};
+    final changed = checkouts
+        .where((checkout) {
+          if (!paths.contains(checkout.path)) return false;
+          final old = previous[checkout.path];
+          final links = _confirmedLinks(checkout, old);
+          if (old is! Map) return links.isNotEmpty;
+          return links.length != old.length ||
+              links.entries.any((entry) {
+                final value = old[entry.key];
+                return value is! List || !listEquals(value, entry.value);
+              });
+        })
+        .map((checkout) => checkout.path)
+        .toSet();
+    if (changed.isEmpty) return;
+    try {
+      await store.change((data) {
+        final current =
+            (data['registeredCheckouts'] as List<dynamic>?)?.toSet() ?? {};
+        _updateHostedLinks(
+          data,
+          checkouts.where(
+            (checkout) =>
+                changed.contains(checkout.path) &&
+                current.contains(checkout.path),
+          ),
+        );
+      });
+      _linkWarning = null;
+    } catch (_) {
+      _linkWarning = 'Could not save updated hosted repository links.';
+    }
   }
 
   /// Exact matches in the current catalog, supplemented by confirmed links for
@@ -132,12 +187,7 @@ class Repositories extends ChangeNotifier {
       if (match != null) {
         links[remote.name] = match.name;
       } else if (previous is Map &&
-          previous[remote.name] is List &&
-          listEquals(previous[remote.name] as List, [
-            identity.host,
-            identity.port,
-            identity.path,
-          ])) {
+          _hasSavedIdentity(previous[remote.name], identity)) {
         final authority = identity.port == null
             ? identity.host
             : '${identity.host}:${identity.port}';
@@ -159,7 +209,12 @@ class Repositories extends ChangeNotifier {
 
   List<String> hostedWarnings = [];
   List<String> _localWarnings = [];
-  List<String> get warnings => [..._localWarnings, ...hostedWarnings];
+  String? _linkWarning;
+  List<String> get warnings => [
+    ..._localWarnings,
+    ...hostedWarnings,
+    ?_linkWarning,
+  ];
   Future<void>? _activeRefresh;
   Future<List<String>>? _activeHostedScan;
   Future<List<String>>? _activeLocalScan;
@@ -185,6 +240,7 @@ class Repositories extends ChangeNotifier {
     await _activeHostedScan;
     if (_disposed) return;
     hostedWarnings = await _loadHosted();
+    await _reconcileRegisteredLinks();
     if (!_disposed) notifyListeners();
   }
 
@@ -208,6 +264,7 @@ class Repositories extends ChangeNotifier {
         if (!_disposed) notifyListeners();
       });
       await hosted;
+      await _reconcileRegisteredLinks();
     } finally {
       _activeRefresh = null;
       if (!_disposed) notifyListeners();

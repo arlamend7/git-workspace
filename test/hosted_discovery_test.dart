@@ -270,4 +270,42 @@ void main() {
       expect(filter.forCatalog(online), isEmpty);
     },
   );
+
+  test(
+    'a later hosted refresh saves registered matches and retains them offline',
+    () async {
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      final accounts = WorkspaceAccountRepository(store);
+      final repositories = Repositories(
+        store,
+        _UnexpectedLocalScan(),
+        accounts: accounts,
+        hostedAccess: _HostedAccess(),
+      );
+      addTearDown(store.dispose);
+      addTearDown(repositories.dispose);
+      const checkout = Checkout(
+        path: '/projects/shared',
+        name: 'shared',
+        branch: null,
+        changedFiles: 0,
+        remotes: [GitRemote('origin', 'git@github.com:org/shared.git')],
+      );
+      await repositories.register(checkout);
+      expect(repositories.hostedLinks(checkout), isEmpty);
+      await accounts.save(_account('personal'));
+      await repositories.refreshHosted();
+      expect(repositories.hostedLinks(checkout), {'origin': 'org/shared'});
+      expect(
+        store.get<Map<String, dynamic>>('hostedCheckoutLinks'),
+        isNotEmpty,
+      );
+      await accounts.remove('personal');
+      await repositories.refreshHosted();
+      expect(repositories.hostedLinks(checkout), {
+        'origin': 'github.com/org/shared',
+      });
+      expect(store.get<List<dynamic>>('remoteAccounts'), isNull);
+    },
+  );
 }
