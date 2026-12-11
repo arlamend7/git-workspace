@@ -4,6 +4,9 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:git_workspace/data/demo/demo_repositories.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/domains/settings/app_settings.dart';
+import 'package:git_workspace/domains/settings/login_startup.dart';
+import 'package:git_workspace/domains/storage/services/workspace_store.dart';
+import 'package:git_workspace/features/setup/onboarding_page.dart';
 import 'package:git_workspace/app/workspace_app.dart';
 import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
 import 'package:git_workspace/features/setup/setup_tools.dart';
@@ -143,6 +146,50 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+  testWidgets(
+    'onboarding applies login opt-in on finish and rolls it back on save failure',
+    (tester) async {
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      addTearDown(store.dispose);
+      final login = _LoginStartup();
+      var saves = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OnboardingPage(
+            store: store,
+            tools: _SetupTools(),
+            backgroundFetchAvailable: false,
+            loginStartup: login,
+            complete: (_) async {
+              if (saves++ == 0) throw StateError('disk unavailable');
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> press(String label) async {
+        final control = find.text(label);
+        await tester.ensureVisible(control);
+        await tester.tap(control);
+        await tester.pumpAndSettle();
+      }
+
+      await press('Continue');
+      await press('Continue');
+      await press('Continue');
+      await press('Start automatically when I sign in');
+      await press('Continue');
+      expect(login.changes, isEmpty);
+      expect(find.text('Enable on this device'), findsOneWidget);
+      await press('Finish setup');
+      expect(login.changes, [true, false]);
+      expect(find.text('Could not save setup. Try again.'), findsOneWidget);
+      await press('Finish setup');
+      expect(login.changes, [true, false, true]);
+    },
+  );
+
   testWidgets('setup fits a narrow dark window and shows installer failures', (
     tester,
   ) async {
@@ -297,4 +344,20 @@ class _SetupTools implements SetupTools {
 
   @override
   Future<void> openInstructions(SetupTool tool) async {}
+}
+
+class _LoginStartup implements LoginStartup {
+  final changes = <bool>[];
+  var enabled = false;
+
+  @override
+  Future<LoginStartupStatus> status() async =>
+      enabled ? LoginStartupStatus.enabled : LoginStartupStatus.disabled;
+
+  @override
+  Future<LoginStartupStatus> change(bool value) async {
+    changes.add(value);
+    enabled = value;
+    return status();
+  }
 }

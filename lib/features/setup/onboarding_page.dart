@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../domains/settings/app_settings.dart';
+import '../../domains/settings/login_startup.dart';
 import '../../domains/settings/settings_service.dart';
 import '../../domains/storage/services/workspace_store.dart';
 import '../../shared/themes/workspace_theme.dart';
@@ -20,6 +21,7 @@ class OnboardingPage extends StatefulWidget {
     required this.complete,
     required this.backgroundFetchAvailable,
     this.updateChecksAvailable = false,
+    this.loginStartup,
     this.chooseDirectory,
     this.checkGitExecutable,
     super.key,
@@ -30,6 +32,7 @@ class OnboardingPage extends StatefulWidget {
   final Future<void> Function(void Function(SettingsDraft)) complete;
   final bool backgroundFetchAvailable;
   final bool updateChecksAvailable;
+  final LoginStartup? loginStartup;
   final ChooseDirectory? chooseDirectory;
   final CheckGitExecutable? checkGitExecutable;
 
@@ -45,8 +48,25 @@ class _OnboardingPageState extends State<OnboardingPage> {
   late var _scan = _settings.read(AppSettings.scanOnStartup);
   late var _fetch = _settings.read(AppSettings.backgroundFetch);
   late var _updates = _settings.read(AppSettings.autoCheckUpdates);
+  var _launchAtLogin = false;
+  late final Future<LoginStartupStatus> _loginStatus = _readLoginStatus();
+
   bool get _showBackgroundStep =>
-      widget.backgroundFetchAvailable || widget.updateChecksAvailable;
+      widget.backgroundFetchAvailable ||
+      widget.updateChecksAvailable ||
+      widget.loginStartup != null;
+
+  Future<LoginStartupStatus> _readLoginStatus() async {
+    try {
+      return await widget.loginStartup!.status();
+    } catch (_) {
+      return LoginStartupStatus.unavailable;
+    }
+  }
+
+  bool _isRegistered(LoginStartupStatus status) =>
+      status == LoginStartupStatus.enabled ||
+      status == LoginStartupStatus.approvalRequired;
   var _step = _Step.welcome;
   var _saving = false;
   var _picking = false;
@@ -79,7 +99,25 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   Future<void> _finish() async {
     setState(() => _saving = true);
+    final login = widget.loginStartup;
+    var registeredBySetup = false;
     try {
+      if (login != null && _launchAtLogin) {
+        try {
+          final previous = await login.status();
+          if (!_isRegistered(previous)) {
+            final current = await login.change(true);
+            registeredBySetup = _isRegistered(current);
+            if (!registeredBySetup) {
+              if (mounted) _showError('Could not enable sign-in startup.');
+              return;
+            }
+          }
+        } catch (_) {
+          if (mounted) _showError('Could not enable sign-in startup.');
+          return;
+        }
+      }
       await widget.complete((draft) {
         draft.write(AppSettings.appearance, _appearance);
         draft.write(AppSettings.monitoredFolders, _roots.toList());
@@ -93,7 +131,19 @@ class _OnboardingPageState extends State<OnboardingPage> {
         }
       });
     } catch (_) {
-      if (mounted) _showError('Could not save setup. Try again.');
+      var rolledBack = true;
+      if (registeredBySetup && login != null) {
+        try {
+          rolledBack = await login.change(false) == LoginStartupStatus.disabled;
+        } catch (_) {
+          rolledBack = false;
+        }
+      }
+      if (mounted) {
+        _showError(
+          rolledBack ? 'Could not save setup. Try again.' : 'Could not save setup. Check the sign-in startup setting on this device.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -182,6 +232,33 @@ class _OnboardingPageState extends State<OnboardingPage> {
         'Background preferences',
         'Choose which checks Git Workspace can run automatically.',
         <Widget>[
+          if (widget.loginStartup != null)
+            FutureBuilder<LoginStartupStatus>(
+              future: _loginStatus,
+              builder: (context, snapshot) {
+                final status = snapshot.data;
+                final enabled = status != null && _isRegistered(status);
+                return SwitchListTile(
+                  title: const Text('Start automatically when I sign in'),
+                  subtitle: Text(switch (status) {
+                    null => 'Checking the operating system…',
+                    LoginStartupStatus.unsupported ||
+                    LoginStartupStatus.unavailable =>
+                      'Unavailable on this device.',
+                    LoginStartupStatus.approvalRequired =>
+                      'Awaiting approval in system login settings.',
+                    LoginStartupStatus.enabled =>
+                      'Already enabled on this device.',
+                    LoginStartupStatus.disabled =>
+                      'Opens Git Workspace when you sign in.',
+                  }),
+                  value: enabled || _launchAtLogin,
+                  onChanged: status == LoginStartupStatus.disabled
+                      ? (value) => setState(() => _launchAtLogin = value)
+                      : null,
+                );
+              },
+            ),
           if (widget.backgroundFetchAvailable)
             SwitchListTile(
               title: const Text('Enable background fetch'),
@@ -223,6 +300,11 @@ class _OnboardingPageState extends State<OnboardingPage> {
               _scan ? 'Scan monitored folders' : 'Restore registered checkouts',
             ),
           ),
+          if (_launchAtLogin)
+            const ListTile(
+              title: Text('Sign-in startup'),
+              subtitle: Text('Enable on this device'),
+            ),
           if (widget.backgroundFetchAvailable)
             ListTile(
               title: const Text('Background fetch'),
