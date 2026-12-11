@@ -269,9 +269,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Codeberg'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).at(1), 'developer');
+    expect(find.text('Instance URL'), findsNothing);
+    await tester.enterText(find.byType(TextFormField).at(0), 'developer');
     await tester.enterText(
-      find.byType(TextFormField).at(2),
+      find.byType(TextFormField).at(1),
       'https://elsewhere.invalid/team/repo.git',
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Add credential'));
@@ -285,7 +286,7 @@ void main() {
     expect(git.calls, isEmpty);
 
     const url = 'https://codeberg.org/team/repo.git';
-    await tester.enterText(find.byType(TextFormField).at(2), url);
+    await tester.enterText(find.byType(TextFormField).at(1), url);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Test connection'));
     await tester.pumpAndSettle();
@@ -298,6 +299,48 @@ void main() {
     expect((await storage.read())!, contains(url));
     expect(find.text('Reachable'), findsOneWidget);
   });
+
+  testWidgets(
+    'a self-hosted profile requires an instance URL but no SSH test repository',
+    (tester) async {
+      final storage = MemoryWorkspaceStorage();
+      final git = _RecordingGit();
+      await tester.pumpWidget(
+        WorkspaceApp(
+          storage: storage,
+          hostedAccountAccess: DesktopAccountAccess(git),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('GitHub').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('GitHub Enterprise'));
+      await tester.pumpAndSettle();
+      expect(find.text('Instance URL'), findsOneWidget);
+      expect(find.text('Access Token'), findsNothing);
+      await tester.tap(find.text('SSH Key'));
+      await tester.pumpAndSettle();
+      final submit = find.widgetWithText(FilledButton, 'Add credential');
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Enter an HTTPS instance URL without credentials, a query, or a fragment.',
+        ),
+        findsOneWidget,
+      );
+      const instance = 'https://git.example.org:8443/custom';
+      await tester.enterText(find.byType(TextFormField).first, instance);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+
+      expect(git.calls, isEmpty);
+      expect(await storage.read(), contains(instance));
+      expect(find.text('Saved'), findsOneWidget);
+    },
+  );
 
   test('rejects passwords in URLs and normalizes copied Azure usernames', () {
     const url = 'https://org@dev.azure.com/org/project/_git/demo';

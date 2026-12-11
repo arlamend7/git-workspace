@@ -13,6 +13,7 @@ class GitAccount {
     required this.username,
     required this.method,
     this.repositoryUrl,
+    this.instanceUrl,
     this.identity,
     this.credentialMetadata = const [],
   }) : legacyLabel = label;
@@ -24,6 +25,7 @@ class GitAccount {
   final String username;
   final String method;
   final String? repositoryUrl;
+  final String? instanceUrl;
   final AuthenticatedIdentity? identity;
 
   /// Credentials explicitly saved for this account. Legacy profiles derive a
@@ -55,9 +57,10 @@ class GitAccount {
     provider: provider,
     host: host,
     label: legacyLabel,
-    username: username,
+    username: username.isEmpty ? identity.username ?? username : username,
     method: method,
     repositoryUrl: repositoryUrl,
+    instanceUrl: instanceUrl,
     identity: identity,
     credentialMetadata: credentialMetadata,
   );

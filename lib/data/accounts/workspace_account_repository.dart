@@ -158,6 +158,7 @@ final class WorkspaceAccountRepository implements AccountRepository {
     username: json['username'] as String,
     method: json['method'] as String,
     repositoryUrl: json['repositoryUrl'] as String?,
+    instanceUrl: json['instanceUrl'] as String?,
     identity: switch (json['identity']) {
       final Map<String, dynamic> identity => _decodeIdentity(identity),
       _ => null,
@@ -176,6 +177,7 @@ final class WorkspaceAccountRepository implements AccountRepository {
     'username': account.username,
     'method': account.method,
     'repositoryUrl': ?account.repositoryUrl,
+    'instanceUrl': ?account.instanceUrl,
     if (account.identity case final identity?)
       'identity': {
         'kind': identity.kind.name,

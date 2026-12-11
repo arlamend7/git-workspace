@@ -11,8 +11,12 @@ import 'account_editor.dart';
 
 class AccountEditorState extends State<AccountEditor> {
   final _form = GlobalKey<FormState>();
-  late final _host = TextEditingController(
-    text: widget.account?.host ?? 'github.com',
+  late final _instance = TextEditingController(
+    text:
+        widget.account?.instanceUrl ??
+        (_preset?.requiresInstance != false && widget.account != null
+            ? 'https://${widget.account!.host}'
+            : ''),
   );
   final _token = TextEditingController();
   late final _repository = TextEditingController(
@@ -42,6 +46,29 @@ class AccountEditorState extends State<AccountEditor> {
   };
   bool? _asDefault;
 
+  GitProvider? get _preset => GitProvider.find(_provider);
+
+  Uri? get _instanceUri {
+    if (_preset?.requiresInstance == false) return null;
+    final value = Uri.tryParse(_instance.text.trim());
+    if (value == null ||
+        value.scheme != 'https' ||
+        value.host.isEmpty ||
+        value.authority.contains('@') ||
+        value.hasQuery ||
+        value.hasFragment) {
+      return null;
+    }
+    return value;
+  }
+
+  String get _host => _preset?.requiresInstance == false
+      ? _preset!.defaultHost
+      : _instanceUri?.host ?? '';
+
+  bool get _showUsername =>
+      _method != 'Access Token' || _identityAccess == null;
+
   bool get _isSavedDefault {
     final account = widget.account;
     return account != null &&
@@ -55,7 +82,7 @@ class AccountEditorState extends State<AccountEditor> {
     final account = widget.account;
     return account != null &&
             account.provider == _provider &&
-            account.host.toLowerCase() == _host.text.trim().toLowerCase() &&
+            account.host.toLowerCase() == _host &&
             account.username == _username.text.trim()
         ? account
         : null;
@@ -66,13 +93,19 @@ class AccountEditorState extends State<AccountEditor> {
   GitAccount _account(AuthenticatedIdentity? identity) => GitAccount(
     id: _id,
     provider: _provider,
-    host: _host.text.trim().toLowerCase(),
+    host: _host,
+    instanceUrl: _instanceUri?.toString(),
     label: widget.account?.legacyLabel ?? _username.text.trim(),
-    username: _username.text.trim(),
+    username: _showUsername || _existingIdentity?.usesAccessToken == true
+        ? _username.text.trim()
+        : '',
     method: _method,
     identity: identity ?? _existingIdentity?.identity,
     credentialMetadata: _existingIdentity?.credentialMetadata ?? const [],
-    repositoryUrl: _repository.text.trim().isEmpty
+    repositoryUrl:
+        _repository.text.trim().isEmpty ||
+            (_preset?.accountCatalog == true &&
+                _method != 'Existing SSH identity')
         ? null
         : _method == 'Existing SSH identity'
         ? _repository.text.trim()
@@ -82,7 +115,7 @@ class AccountEditorState extends State<AccountEditor> {
 
   @override
   void dispose() {
-    _host.dispose();
+    _instance.dispose();
     _token.dispose();
     _repository.dispose();
     _username.dispose();
@@ -92,14 +125,17 @@ class AccountEditorState extends State<AccountEditor> {
   String? _required(String? value) =>
       value == null || value.trim().isEmpty ? 'This field is required.' : null;
 
-  String? _validateHost(String? value) {
-    final host = value?.trim() ?? '';
-    return RegExp(
-          r'^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$',
-          caseSensitive: false,
-        ).hasMatch(host)
-        ? null
-        : 'Enter a hostname without a scheme, path, or credentials.';
+  String? _validateInstance(String? _) => _instanceUri == null
+      ? 'Enter an HTTPS instance URL without credentials, a query, or a fragment.'
+      : null;
+
+  String? _validateRepository(String? _) {
+    final account = _draft;
+    final url = account.repositoryUrl;
+    if (url == null || account.acceptsRepository(url)) return null;
+    return account.usesSsh
+        ? 'Enter an SSH clone URL for this provider.'
+        : 'Enter an HTTPS clone URL for this provider without a password or token.';
   }
 
   Future<void> _save() async {
@@ -196,7 +232,8 @@ class AccountEditorState extends State<AccountEditor> {
             : access.canStartSignIn(account))) {
       return;
     }
-    if (account.username.isEmpty) {
+    if (!_form.currentState!.validate()) return;
+    if (account.usesGitHubHttps && account.username.isEmpty) {
       setState(() => _error = 'Enter your username before signing in.');
       return;
     }
@@ -246,7 +283,6 @@ class AccountEditorState extends State<AccountEditor> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final layout = WorkspaceLayout.of(context);
-    final wide = MediaQuery.sizeOf(context).width >= 560;
     Widget labeled(String name, Widget control) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: layout.xs,
@@ -255,20 +291,6 @@ class AccountEditorState extends State<AccountEditor> {
         Semantics(label: name, child: control),
       ],
     );
-    Widget fieldPair(Widget first, Widget second) => wide
-        ? Row(
-            spacing: layout.md,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: first),
-              Expanded(child: second),
-            ],
-          )
-        : Column(
-            spacing: layout.sm,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [first, second],
-          );
     final title = widget.account == null ? 'Add credential' : 'Edit credential';
     final provider = WorkspaceDropdown<String>(
       value: _provider,
@@ -285,7 +307,8 @@ class AccountEditorState extends State<AccountEditor> {
                 _asDefault = null;
                 _signedIn = false;
                 final preset = GitProvider.find(value);
-                _host.text = preset?.defaultHost ?? '';
+                _instance.clear();
+                _username.clear();
                 _repository.clear();
                 final methods =
                     preset?.authenticationMethods(
@@ -299,12 +322,12 @@ class AccountEditorState extends State<AccountEditor> {
               });
             },
     );
-    final host = TextFormField(
-      controller: _host,
+    final instance = TextFormField(
+      controller: _instance,
       enabled: !_busy,
       style: workspaceMono,
-      decoration: const InputDecoration(),
-      validator: _validateHost,
+      decoration: const InputDecoration(hintText: 'https://git.example.com'),
+      validator: _validateInstance,
       onChanged: (_) => setState(() {
         _signedIn = false;
         _asDefault = null;
@@ -325,9 +348,10 @@ class AccountEditorState extends State<AccountEditor> {
       decoration: const InputDecoration(),
       onChanged: (_) => setState(() => _signedIn = false),
       validator: (value) {
+        if (!_draft.usesGitHubHttps) return null;
         final required = _required(value);
         if (required != null) return required;
-        if (_draft.usesGitHubHttps && !_draft.hasValidGitHubUsername) {
+        if (!_draft.hasValidGitHubUsername) {
           return 'Enter a valid GitHub.com username.';
         }
         return null;
@@ -373,7 +397,8 @@ class AccountEditorState extends State<AccountEditor> {
               spacing: layout.md,
               children: [
                 labeled('Provider', provider),
-                fieldPair(labeled('Host', host), labeled('Username', username)),
+                if (_preset?.requiresInstance != false)
+                  labeled('Instance URL', instance),
                 Text(
                   'Authentication method',
                   style: theme.textTheme.labelMedium,
@@ -404,14 +429,20 @@ class AccountEditorState extends State<AccountEditor> {
                           setState(() {
                             _method = selection.single;
                             _token.clear();
+                            _repository.clear();
                             _asDefault = null;
                             _signedIn = false;
                           });
                         },
                 ),
+                if (_showUsername)
+                  labeled(
+                    draft.usesGitHubHttps ? 'Username' : 'Username (optional)',
+                    username,
+                  ),
                 if (draft.requiresRepository && canProbeRepository)
                   labeled(
-                    'Repository clone URL',
+                    'Repository URL for testing (optional)',
                     TextFormField(
                       controller: _repository,
                       enabled: !_busy,
@@ -425,12 +456,7 @@ class AccountEditorState extends State<AccountEditor> {
                         _signedIn = false;
                         _asDefault = null;
                       }),
-                      validator: (_) =>
-                          draft.acceptsRepository(draft.repositoryUrl ?? '')
-                          ? null
-                          : draft.usesSsh
-                          ? 'Enter an SSH clone URL for this provider.'
-                          : 'Enter an HTTPS clone URL for this provider without a password or token.',
+                      validator: _validateRepository,
                     ),
                   ),
                 if (_draft.usesAccessToken)
@@ -449,9 +475,10 @@ class AccountEditorState extends State<AccountEditor> {
                         }
                         final existing = widget.account;
                         if (existing?.usesAccessToken == true &&
-                            existing!.username.toLowerCase() ==
-                                _draft.username.toLowerCase() &&
-                            existing.host == _draft.host) {
+                            (!_showUsername ||
+                                existing!.username.toLowerCase() ==
+                                    _draft.username.toLowerCase()) &&
+                            existing!.host == _draft.host) {
                           return null;
                         }
                         return _required(value);
@@ -463,7 +490,7 @@ class AccountEditorState extends State<AccountEditor> {
                     _method == 'System Git'
                         ? (draft.usesGitHubHttps
                               ? 'Sign in with GitHub in your browser to find the repositories your account can access.'
-                              : 'Uses credentials configured in system Git. Use the repository clone URL to test access.')
+                              : 'Uses credentials configured in system Git. Enter a repository URL if you want to test access.')
                         : 'Uses keys from your SSH configuration and agent.',
                     style: theme.textTheme.bodySmall,
                   ),
@@ -505,6 +532,10 @@ class AccountEditorState extends State<AccountEditor> {
                       ),
                     ),
                   ),
+                if (_verifiedIdentity case final identity? when _signedIn)
+                  Text(
+                    'Verified as ${identity.username ?? identity.displayName ?? identity.id}',
+                  ),
                 if (!draft.usesSsh &&
                     (widget.hostedAccess?.supports(draft) ?? false))
                   CheckboxListTile(
@@ -540,9 +571,11 @@ class AccountEditorState extends State<AccountEditor> {
             child: Text(
               _saving
                   ? 'Saving…'
-                  : widget.account == null
-                  ? 'Add credential'
-                  : 'Save changes',
+                  : widget.account != null
+                  ? 'Save changes'
+                  : draft.usesAccessToken
+                  ? 'Verify and connect'
+                  : 'Add credential',
             ),
           ),
         ],

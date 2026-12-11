@@ -73,9 +73,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).at(1), 'test-work');
-    await tester.enterText(find.byType(TextFormField).at(2), 'test-token');
-    await tester.tap(find.widgetWithText(FilledButton, 'Add credential'));
+    await tester.enterText(find.byType(TextFormField).at(0), 'test-work');
+    await tester.enterText(find.byType(TextFormField).at(1), 'test-token');
+    await tester.tap(find.widgetWithText(FilledButton, 'Verify and connect'));
     await tester.pumpAndSettle();
     expect(access.token, isNull);
     expect(
@@ -103,7 +103,7 @@ void main() {
       await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(find.text('This field is required.'), findsOneWidget);
-      await tester.enterText(find.byType(TextFormField).at(1), 'work-dev');
+      await tester.enterText(find.byType(TextFormField).at(0), 'work-dev');
       await tester.tap(find.text('SSH Key'));
       await tester.pumpAndSettle();
       expect(
@@ -160,11 +160,9 @@ void main() {
       await tester.tap(find.text('GitHub').last);
       await tester.pumpAndSettle();
       const placeholderToken = 'synthetic-token-for-widget-test';
-      await tester.enterText(find.byType(TextFormField).at(1), 'test-work');
-      await tester.enterText(
-        find.byType(TextFormField).at(2),
-        placeholderToken,
-      );
+      expect(find.text('Username'), findsNothing);
+      expect(find.text('Instance URL'), findsNothing);
+      await tester.enterText(find.byType(TextFormField), placeholderToken);
       expect(
         tester.widget<TextField>(find.byType(TextField).last).obscureText,
         isTrue,
@@ -172,7 +170,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),
-          matching: find.widgetWithText(FilledButton, 'Add credential'),
+          matching: find.widgetWithText(FilledButton, 'Verify and connect'),
         ),
       );
       await tester.pumpAndSettle();
@@ -181,6 +179,7 @@ void main() {
       final saved = jsonDecode((await storage.read())!) as Map<String, dynamic>;
       final account = (saved['accounts'] as List<dynamic>).single;
       expect(account['identity'], containsPair('id', '456'));
+      expect(account['username'], 'Test-Work');
       expect(await storage.read(), isNot(contains(placeholderToken)));
     },
   );

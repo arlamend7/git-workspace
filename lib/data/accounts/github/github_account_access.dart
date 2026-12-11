@@ -80,7 +80,7 @@ class GitHubAccountAccess
     GitAccount account,
     String token,
   ) async {
-    _validate(account);
+    _validate(account, allowUnknownUsername: true);
     if (!account.usesAccessToken ||
         token.isEmpty ||
         RegExp(r'[\r\n\x00]').hasMatch(token)) {
@@ -91,7 +91,7 @@ class GitHubAccountAccess
     try {
       final identity = await _verify(client, token, account);
       final result = await git.writeProtectedCredential(
-        '${_credentialInput(account)}password=$token\n\n',
+        '${_credentialInput(account.withIdentity(identity))}password=$token\n\n',
         account.id,
       );
       if (result.exitCode != 0) {
@@ -184,8 +184,10 @@ class GitHubAccountAccess
     }
   }
 
-  void _validate(GitAccount account) {
-    if (!supports(account) || !account.hasValidGitHubUsername) {
+  void _validate(GitAccount account, {bool allowUnknownUsername = false}) {
+    if (!supports(account) ||
+        !(account.hasValidGitHubUsername ||
+            allowUnknownUsername && account.username.isEmpty)) {
       throw const HostedAccountFailure('Enter a valid GitHub.com username.');
     }
   }
@@ -230,8 +232,9 @@ class GitHubAccountAccess
     if (body is! Map<String, dynamic> ||
         body['id'] is! int ||
         body['login'] is! String ||
-        (body['login'] as String).toLowerCase() !=
-            account.username.toLowerCase()) {
+        (account.username.isNotEmpty &&
+            (body['login'] as String).toLowerCase() !=
+                account.username.toLowerCase())) {
       throw const HostedAccountFailure(
         'The signed-in GitHub account does not match the username entered.',
       );
