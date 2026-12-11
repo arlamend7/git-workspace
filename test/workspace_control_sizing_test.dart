@@ -101,6 +101,23 @@ void main() {
       }
       final input = find.byKey(const ValueKey('standard-input'));
       final original = tester.getRect(input);
+      expect(
+        tester.getCenter(find.text('Placeholder').first).dy,
+        closeTo(original.center.dy, 1),
+      );
+      final iconButton = find.byKey(const ValueKey('standard-icon'));
+      final glyph = find.descendant(
+        of: iconButton,
+        matching: find.byIcon(Icons.folder_open),
+      );
+      expect(tester.getCenter(glyph), tester.getCenter(iconButton));
+      final button = find.byKey(const ValueKey('standard-button'));
+      final buttonLabel = find.descendant(
+        of: button,
+        matching: find.text('Save'),
+      );
+      expect(tester.getCenter(buttonLabel), tester.getCenter(button));
+
       await tester.enterText(input, 'Entered');
       await tester.pumpAndSettle();
       expect(tester.getRect(input), original);

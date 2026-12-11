@@ -138,17 +138,24 @@ class _BranchesPageState extends State<BranchesPage> {
           ),
           title: const Text('Branches'),
           actions: [
-            TextButton.icon(
-              onPressed: _busy ? null : _reload,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Refresh branches'),
-            ),
-            FilledButton.icon(
-              onPressed: _busy || _error != null && _branches.isEmpty
-                  ? null
-                  : _create,
-              icon: const Icon(Icons.add),
-              label: const Text('New branch'),
+            WorkspaceControlScope.region(
+              region: WorkspaceControlContext.toolbar,
+              child: Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: _busy ? null : _reload,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Refresh branches'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: _busy || _error != null && _branches.isEmpty
+                        ? null
+                        : _create,
+                    icon: const Icon(Icons.add),
+                    label: const Text('New branch'),
+                  ),
+                ],
+              ),
             ),
             SizedBox(width: layout.md),
           ],
@@ -238,11 +245,14 @@ class _BranchesPageState extends State<BranchesPage> {
                             ),
                             trailing: branch.isCurrent
                                 ? const Text('Current')
-                                : OutlinedButton(
-                                    onPressed: _busy
-                                        ? null
-                                        : () => _reload(checkout: branch),
-                                    child: const Text('Checkout'),
+                                : WorkspaceControlScope.region(
+                                    region: WorkspaceControlContext.inlineAction,
+                                    child: OutlinedButton(
+                                      onPressed: _busy
+                                          ? null
+                                          : () => _reload(checkout: branch),
+                                      child: const Text('Checkout'),
+                                    ),
                                   ),
                           );
                         },
