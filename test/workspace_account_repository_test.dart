@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/data/accounts/workspace_account_repository.dart';
 import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
+import 'package:git_workspace/domains/accounts/models/authenticated_identity.dart';
 import 'package:git_workspace/domains/accounts/models/git_account.dart';
+import 'package:git_workspace/domains/accounts/models/git_credential.dart';
 import 'package:git_workspace/domains/storage/services/workspace_store.dart';
 
 void main() {
@@ -27,6 +29,12 @@ void main() {
       await store.load();
       final repository = WorkspaceAccountRepository(store);
       expect(repository.find('work')?.label, 'Work');
+      final legacy = repository.find('work')!;
+      expect(legacy.identity, isNull);
+      expect(
+        legacy.credentials.single.method,
+        GitAuthenticationMethod.systemGit,
+      );
 
       var updates = 0;
       void listener() => updates++;
@@ -52,6 +60,111 @@ void main() {
         WorkspaceAccountRepository(reloaded).find('work')?.method,
         'Existing SSH identity',
       );
+    },
+  );
+
+  test(
+    'persists separate SSH and API credentials under a stable identity',
+    () async {
+      final storage = MemoryWorkspaceStorage();
+      final store = WorkspaceStore(storage);
+      addTearDown(store.dispose);
+      final repository = WorkspaceAccountRepository(store);
+      const credentials = [
+        GitCredential(
+          id: 'ssh',
+          method: GitAuthenticationMethod.sshKey,
+          transport: GitTransport.ssh,
+          reference: 'keychain-reference',
+          sshUsername: 'git',
+          fingerprint: 'SHA256:public-fingerprint',
+        ),
+        GitCredential(
+          id: 'api',
+          method: GitAuthenticationMethod.credentialManager,
+        ),
+      ];
+
+      GitAccount account(String username) => GitAccount(
+        id: 'stable',
+        provider: 'GitHub',
+        host: 'github.com',
+        label: username,
+        username: username,
+        method: 'Existing SSH identity',
+        identity: AuthenticatedIdentity.user(
+          id: 'provider-user',
+          username: username,
+        ),
+        credentialMetadata: credentials,
+      );
+
+      await repository.save(account('old-login'), asDefault: true);
+      await repository.save(account('new-login'));
+      final reloaded = WorkspaceStore(storage);
+      addTearDown(reloaded.dispose);
+      await reloaded.load();
+      final saved = WorkspaceAccountRepository(reloaded)
+          .defaultForHost('github.com')!;
+      expect(saved.id, 'stable');
+      expect(saved.identity?.id, 'provider-user');
+      expect(saved.identity?.username, 'new-login');
+      expect(saved.credentials.first.sshUsername, 'git');
+      expect(saved.credentials.first.reference, 'keychain-reference');
+      expect(saved.credentials.first.transport, GitTransport.ssh);
+      expect(saved.credentials.last.transport, isNull);
+      expect(
+        saved.credentials.last.method,
+        GitAuthenticationMethod.credentialManager,
+      );
+    },
+  );
+
+  test(
+    'keeps principals distinct by provider, instance and identity kind',
+    () async {
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      addTearDown(store.dispose);
+      final repository = WorkspaceAccountRepository(store);
+
+      GitAccount account(
+        String id,
+        AuthenticatedIdentity identity, {
+        String provider = 'GitLab Self-Managed',
+        String host = 'git.example.com',
+      }) => GitAccount(
+        id: id,
+        provider: provider,
+        host: host,
+        label: 'shared',
+        username: 'shared',
+        method: 'System Git',
+        identity: identity,
+      );
+
+      const user = AuthenticatedIdentity.user(id: '123', username: 'shared');
+      const resource = AuthenticatedIdentity.resource(
+        id: '123',
+        displayName: 'shared',
+      );
+      await repository.save(account('user', user));
+      await repository.save(account('resource', resource));
+      await repository.save(
+        account('other-instance', user, host: 'elsewhere.example.com'),
+      );
+      await repository.save(
+        account('other-provider', user, provider: 'Custom Git'),
+      );
+      await expectLater(
+        repository.save(account('duplicate', user, host: 'GIT.EXAMPLE.COM')),
+        throwsStateError,
+      );
+      expect(repository.all, hasLength(4));
+      expect(
+        repository.find('resource')?.identity?.kind,
+        GitIdentityKind.resource,
+      );
+      expect(repository.find('resource')?.identity?.username, isNull);
     },
   );
 }

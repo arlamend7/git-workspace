@@ -43,6 +43,16 @@ class AccountEditorState extends State<AccountEditor> {
   late final _id =
       widget.account?.id ?? DateTime.now().microsecondsSinceEpoch.toString();
 
+  GitAccount? get _existingIdentity {
+    final account = widget.account;
+    return account != null &&
+            account.provider == _provider &&
+            account.host.toLowerCase() == _host.text.trim().toLowerCase() &&
+            account.username == _username.text.trim()
+        ? account
+        : null;
+  }
+
   GitAccount get _draft => GitAccount(
     id: _id,
     provider: _provider,
@@ -50,6 +60,8 @@ class AccountEditorState extends State<AccountEditor> {
     label: widget.account?.label ?? _username.text.trim(),
     username: _username.text.trim(),
     method: _method,
+    identity: _existingIdentity?.identity,
+    credentialMetadata: _existingIdentity?.credentialMetadata ?? const [],
     repositoryUrl: _repository.text.trim().isEmpty
         ? null
         : _method == 'Existing SSH identity'

@@ -1,5 +1,7 @@
 import '../../repositories/models/clone_request.dart';
 import '../../repositories/models/git_remote.dart';
+import 'authenticated_identity.dart';
+import 'git_credential.dart';
 import 'git_provider.dart';
 
 class GitAccount {
@@ -11,6 +13,8 @@ class GitAccount {
     required this.username,
     required this.method,
     this.repositoryUrl,
+    this.identity,
+    this.credentialMetadata = const [],
   });
 
   final String id;
@@ -20,6 +24,31 @@ class GitAccount {
   final String username;
   final String method;
   final String? repositoryUrl;
+  final AuthenticatedIdentity? identity;
+
+  /// Credentials explicitly saved for this account. Legacy profiles derive a
+  /// transport credential from the original fields.
+  final List<GitCredential> credentialMetadata;
+
+  List<GitCredential> get credentials {
+    if (credentialMetadata.isNotEmpty) {
+      return List<GitCredential>.unmodifiable(credentialMetadata);
+    }
+    final legacyMethod = switch (method) {
+      'System Git' => GitAuthenticationMethod.systemGit,
+      'Access Token' => GitAuthenticationMethod.accessToken,
+      'Existing SSH identity' => GitAuthenticationMethod.sshKey,
+      _ => null,
+    };
+    return [
+      if (legacyMethod != null)
+        GitCredential(
+          id: id,
+          method: legacyMethod,
+          transport: usesSsh ? GitTransport.ssh : GitTransport.https,
+        ),
+    ];
+  }
 
   GitProvider? get preset => GitProvider.find(provider);
   bool get usesSsh => method == 'Existing SSH identity';

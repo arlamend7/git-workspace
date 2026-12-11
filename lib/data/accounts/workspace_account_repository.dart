@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 
 import '../../domains/accounts/contracts/account_repository.dart';
+import '../../domains/accounts/models/authenticated_identity.dart';
 import '../../domains/accounts/models/git_account.dart';
+import '../../domains/accounts/models/git_credential.dart';
 import '../../domains/storage/services/workspace_store.dart';
 
 final class WorkspaceAccountRepository implements AccountRepository {
@@ -87,14 +89,29 @@ final class WorkspaceAccountRepository implements AccountRepository {
     data,
   ) {
     final items = (data['accounts'] as List<dynamic>?) ?? [];
-    if (items.any(
-      (item) =>
-          item['id'] != account.id &&
-          item['host'] == account.host &&
-          item['username'].toString().toLowerCase() ==
-              account.username.toLowerCase(),
-    )) {
-      throw StateError('An account already exists for this host and username.');
+    if (items.any((item) {
+      final existing = _decode(item as Map<String, dynamic>);
+      if (existing.id == account.id ||
+          existing.provider != account.provider ||
+          existing.host.toLowerCase() != account.host.toLowerCase()) {
+        return false;
+      }
+      final existingIdentity = existing.identity;
+      final identity = account.identity;
+      if (existingIdentity != null && identity != null) {
+        return existingIdentity.kind == identity.kind &&
+            existingIdentity.id == identity.id;
+      }
+      if (existingIdentity?.kind == GitIdentityKind.resource ||
+          identity?.kind == GitIdentityKind.resource) {
+        return false;
+      }
+      return account.username.isNotEmpty &&
+          existing.username.toLowerCase() == account.username.toLowerCase();
+    })) {
+      throw StateError(
+        'An account already exists for this provider and identity.',
+      );
     }
     final index = items.indexWhere((item) => item['id'] == account.id);
     if (index == -1) {
@@ -141,6 +158,14 @@ final class WorkspaceAccountRepository implements AccountRepository {
     username: json['username'] as String,
     method: json['method'] as String,
     repositoryUrl: json['repositoryUrl'] as String?,
+    identity: switch (json['identity']) {
+      final Map<String, dynamic> identity => _decodeIdentity(identity),
+      _ => null,
+    },
+    credentialMetadata: List.unmodifiable([
+      for (final item in json['credentials'] as List<dynamic>? ?? [])
+        _decodeCredential(item as Map<String, dynamic>),
+    ]),
   );
 
   static Map<String, dynamic> _encode(GitAccount account) => {
@@ -151,5 +176,55 @@ final class WorkspaceAccountRepository implements AccountRepository {
     'username': account.username,
     'method': account.method,
     'repositoryUrl': ?account.repositoryUrl,
+    if (account.identity case final identity?)
+      'identity': {
+        'kind': identity.kind.name,
+        'id': identity.id,
+        'username': ?identity.username,
+        'displayName': ?identity.displayName,
+        'email': ?identity.email,
+      },
+    if (account.credentialMetadata.isNotEmpty)
+      'credentials': [
+        for (final credential in account.credentialMetadata)
+          {
+            'id': credential.id,
+            'method': credential.method.name,
+            'transport': ?credential.transport?.name,
+            'reference': ?credential.reference,
+            'sshUsername': ?credential.sshUsername,
+            'fingerprint': ?credential.fingerprint,
+          },
+      ],
   };
+
+  static AuthenticatedIdentity _decodeIdentity(Map<String, dynamic> json) {
+    final id = json['id'] as String;
+    final displayName = json['displayName'] as String?;
+    return switch (GitIdentityKind.values.byName(json['kind'] as String)) {
+      GitIdentityKind.resource => AuthenticatedIdentity.resource(
+        id: id,
+        displayName: displayName,
+      ),
+      GitIdentityKind.user => AuthenticatedIdentity.user(
+        id: id,
+        displayName: displayName,
+        username: json['username'] as String?,
+        email: json['email'] as String?,
+      ),
+    };
+  }
+
+  static GitCredential _decodeCredential(Map<String, dynamic> json) =>
+      GitCredential(
+        id: json['id'] as String,
+        method: GitAuthenticationMethod.values.byName(json['method'] as String),
+        transport: switch (json['transport']) {
+          final String transport => GitTransport.values.byName(transport),
+          _ => null,
+        },
+        reference: json['reference'] as String?,
+        sshUsername: json['sshUsername'] as String?,
+        fingerprint: json['fingerprint'] as String?,
+      );
 }
