@@ -9,6 +9,15 @@ final class Setting<T> {
 }
 
 abstract final class AppSettings {
+  static const currentOnboardingVersion = 1;
+  static const onboardingVersion = Setting<int?>(
+    'onboardingVersion',
+    _positiveVersion,
+    _positiveVersion,
+  );
+  static int? _positiveVersion(Object? value) =>
+      value is int && value > 0 ? value : null;
+
   static const appearance = Setting<AppAppearance>(
     'theme',
     _appearance,

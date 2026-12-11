@@ -70,9 +70,22 @@ final class WorkspaceDependencies {
   final BranchOperations? branches;
   final bool backgroundFetchAvailable;
 
-  bool get needsSetup =>
-      setupTools != null &&
-      !SettingsService(store).read(AppSettings.desktopSetupCompleted);
+  bool get needsSetup {
+    if (setupTools == null) return false;
+    final settings = SettingsService(store);
+    if (settings.read(AppSettings.desktopSetupCompleted) ||
+        settings.read(AppSettings.onboardingVersion) != null) {
+      return false;
+    }
+    // Workspaces created before the setup flag was added can already be in use.
+    return !_hasEstablishedData('accounts') &&
+        !_hasEstablishedData('registeredCheckouts');
+  }
+
+  bool _hasEstablishedData(String key) {
+    final value = store.get<Object?>(key);
+    return value is List && value.isNotEmpty;
+  }
 
   Future<void> initialize() async {
     await store.load();
@@ -80,7 +93,13 @@ final class WorkspaceDependencies {
   }
 
   Future<void> completeSetup() async {
-    await SettingsService(store).write(AppSettings.desktopSetupCompleted, true);
+    await SettingsService(store).edit((draft) {
+      draft.write(
+        AppSettings.onboardingVersion,
+        AppSettings.currentOnboardingVersion,
+      );
+      draft.write(AppSettings.desktopSetupCompleted, true);
+    });
     _startWorkspace();
   }
 

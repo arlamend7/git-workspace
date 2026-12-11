@@ -9,6 +9,20 @@ import 'package:git_workspace/shared/widgets/workspace_dropdown.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets(
+    'established workspaces skip first-run setup without a legacy flag',
+    (tester) async {
+      final storage = MemoryWorkspaceStorage();
+      await storage.write('{"version":1,"registeredCheckouts":["/linked"]}');
+      await tester.pumpWidget(
+        WorkspaceApp(storage: storage, setupTools: _SetupTools()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(Tab, 'Repositories'), findsOneWidget);
+      expect(find.text('Continue to workspace'), findsNothing);
+    },
+  );
+
   testWidgets('checks startup tools, rechecks after install, and opens once', (
     tester,
   ) async {
