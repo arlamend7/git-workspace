@@ -105,6 +105,24 @@ class _FoldersSectionState extends State<FoldersSection> {
           value: data.get<bool>('recursive') ?? true,
           onChanged: (value) => _update((state) => state['recursive'] = value),
         ),
+        if (widget.chooseDirectory != null) ...[
+          SwitchListTile(
+            title: const Text('Search inside Git repositories'),
+            subtitle: const Text(
+              'Find independent nested repositories. This can take longer.',
+            ),
+            value: data.get<bool>('deepDiscovery') ?? false,
+            onChanged: (value) =>
+                _update((state) => state['deepDiscovery'] = value),
+          ),
+          SwitchListTile(
+            title: const Text('Skip common build and dependency folders'),
+            value: data.get<bool>('skipCommonDiscoveryDirectories') ?? true,
+            onChanged: (value) => _update(
+              (state) => state['skipCommonDiscoveryDirectories'] = value,
+            ),
+          ),
+        ],
         ListTile(
           title: const Text('Excluded directories'),
           subtitle: Text(

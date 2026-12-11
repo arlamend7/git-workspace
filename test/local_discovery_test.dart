@@ -177,4 +177,47 @@ void main() {
       expect(folders.skipped, 1);
     },
   );
+
+  test('deep discovery finds nested repositories with configurable default exclusions', () async {
+    final root = await Directory.systemTemp.createTemp('git-workspace-deep-');
+    addTearDown(() => root.delete(recursive: true));
+    const git = GitCli();
+    Future<String> init(String relative) async {
+      final folder = await Directory('${root.path}/$relative')
+          .create(recursive: true);
+      await git.require(
+        ['init', '-q'],
+        directory: folder.path,
+        failure: 'init',
+      );
+      return folder.resolveSymbolicLinks();
+    }
+
+    final project = await init('project');
+    final nested = await init('project/independent');
+    final build = await init('project/build');
+    var skipCommon = true;
+    final discovery = LocalDiscovery(
+      git,
+      deepScan: () => true,
+      skipCommonDirectories: () => skipCommon,
+    );
+    Future<Set<String>> paths(
+      List<String> roots, {
+      List<String> excludes = const [],
+    }) async => (await discovery.discover(
+      roots,
+      recursive: true,
+      excludes: excludes,
+    )).checkouts.map((repo) => repo.path).toSet();
+
+    expect(await paths([root.path]), {project, nested});
+    expect(await paths([root.path, build]), {project, nested, build});
+    expect(await paths([root.path, build], excludes: ['build']), {
+      project,
+      nested,
+    });
+    skipCommon = false;
+    expect(await paths([root.path]), {project, nested, build});
+  });
 }

@@ -20,7 +20,12 @@ WorkspaceApp buildDesktopApp() {
   final git = GitCli(
     resolveExecutable: () => store.get<String>('gitExecutable') ?? 'git',
   );
-  final discovery = LocalDiscovery(git);
+  final discovery = LocalDiscovery(
+    git,
+    deepScan: () => store.get<bool>('deepDiscovery') ?? false,
+    skipCommonDirectories: () =>
+        store.get<bool>('skipCommonDiscoveryDirectories') ?? true,
+  );
   final credentials = GitHubCredentialArguments(
     WorkspaceAccountRepository(store),
   );
