@@ -97,4 +97,25 @@ void main() {
       expect(await run(local, ['rev-parse', 'HEAD']), before);
     },
   );
+
+  test('confirms a freshly detected dirty checkout before pulling', () async {
+    final checkout = (await const LocalDiscovery(git).inspect(local.path))!;
+    expect(checkout.changedFiles, 0);
+    await commit(other, 'remote change');
+    await run(other, ['push', 'origin', 'main']);
+    final dirty = File('${local.path}/notes.txt');
+    await dirty.writeAsString('keep these notes');
+    final before = await run(local, ['rev-parse', 'HEAD']);
+    await sync.pullWithConfirmation(checkout, (current) async {
+      expect(current.changedFiles, 1);
+      return false;
+    });
+    expect(await run(local, ['rev-parse', 'HEAD']), before);
+    await sync.pullWithConfirmation(checkout, (_) async => true);
+    expect(
+      await run(local, ['rev-parse', 'HEAD']),
+      await run(other, ['rev-parse', 'HEAD']),
+    );
+    expect(await dirty.readAsString(), 'keep these notes');
+  });
 }

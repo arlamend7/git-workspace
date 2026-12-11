@@ -11,6 +11,7 @@ import '../domains/accounts/contracts/hosted_account_access.dart';
 import '../domains/accounts/models/git_account.dart';
 import '../domains/repositories/contracts/clone_repository.dart';
 import '../domains/repositories/contracts/repository_launcher.dart';
+import '../domains/repositories/contracts/synchronize_operations.dart';
 import '../domains/repositories/models/catalog_repository.dart';
 import '../domains/repositories/models/checkout.dart';
 import '../domains/repositories/models/git_failure.dart';
@@ -120,6 +121,8 @@ class WorkspaceNavigation {
         defaultStartupPage: dependencies.defaultStartupPage,
         chooseDirectory: dependencies.chooseDirectory,
         onFoldersChanged: dependencies.repositories.refreshLocal,
+        dirtyPullConfirmationAvailable:
+            dependencies.synchronize is ConfirmedPullOperations,
         onRefreshCatalog: dependencies.hostedAccountAccess == null
             ? null
             : dependencies.repositories.refreshHosted,
@@ -439,6 +442,34 @@ class WorkspaceNavigation {
                 .read(AppSettings.cloneDestination),
       );
 
+  Future<bool> _confirmDirtyPull(
+    BuildContext context,
+    Checkout checkout,
+  ) async {
+    if (!context.mounted) return false;
+    final count = checkout.changedFiles;
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Pull with local changes?'),
+            content: Text(
+              '${checkout.name} has $count local ${count == 1 ? 'change' : 'changes'}. Git will attempt a fast-forward pull.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Pull changes'),
+              ),
+            ],
+          ),
+        ) ==
+        true;
+  }
+
   Future<void> _runGitOperation(
     BuildContext context,
     Checkout checkout,
@@ -470,8 +501,13 @@ class WorkspaceNavigation {
                 detail = failures.length == 1 ? outcome.remote : null;
               }
             }
+          } else if (operations case final ConfirmedPullOperations guarded
+              when _settings.read(AppSettings.confirmDirtyPull)) {
+            await guarded.pullWithConfirmation(
+              checkout,
+              (current) => _confirmDirtyPull(context, current),
+            );
           } else {
-            // Git pull fetches the current branch's upstream and fast-forwards it.
             await operations.pull(checkout);
           }
         } on GitFailure catch (error) {

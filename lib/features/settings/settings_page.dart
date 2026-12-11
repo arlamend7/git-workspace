@@ -33,11 +33,13 @@ class SettingsPage extends StatefulWidget {
     this.loginStartup,
     this.defaultStartupPage = StartupPage.repositories,
     this.backgroundFetchAvailable = false,
+    this.dirtyPullConfirmationAvailable = false,
     super.key,
   });
 
   final WorkspaceStore store;
   final bool backgroundFetchAvailable;
+  final bool dirtyPullConfirmationAvailable;
   final ChooseDirectory? chooseDirectory;
   final LatestWorkspaceRelease? latestRelease;
   final CheckGitExecutable? checkGitExecutable;
@@ -181,6 +183,12 @@ class _SettingsPageState extends State<SettingsPage> {
         title: Text('Pull strategy'),
         trailing: Text('Fast-forward only'),
       ),
+      if (widget.dirtyPullConfirmationAvailable)
+        SwitchListTile(
+          title: const Text('Confirm pull when there are local changes'),
+          value: _settings.read(AppSettings.confirmDirtyPull),
+          onChanged: (value) => _save(AppSettings.confirmDirtyPull, value),
+        ),
       if (widget.onRefreshCatalog case final refresh?)
         ListTile(
           title: const Text('Hosted repositories'),

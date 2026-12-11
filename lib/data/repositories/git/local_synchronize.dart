@@ -6,7 +6,8 @@ import '../../../domains/repositories/models/remote_outcome.dart';
 import '../../git/git_cli.dart';
 import 'local_discovery.dart';
 
-class LocalSynchronize implements SynchronizeOperations {
+class LocalSynchronize
+    implements SynchronizeOperations, ConfirmedPullOperations {
   const LocalSynchronize(this.git, {this.credentialArguments});
   final GitCli git;
   final List<String> Function(CredentialRemote remote)? credentialArguments;
@@ -58,7 +59,15 @@ class LocalSynchronize implements SynchronizeOperations {
       });
 
   @override
-  Future<void> pull(Checkout checkout) =>
+  Future<void> pull(Checkout checkout) => _pull(checkout);
+
+  @override
+  Future<void> pullWithConfirmation(
+    Checkout checkout,
+    ConfirmDirtyPull confirm,
+  ) => _pull(checkout, confirm: confirm);
+
+  Future<void> _pull(Checkout checkout, {ConfirmDirtyPull? confirm}) =>
       git.withWorktreeLock(checkout.path, () async {
         final current = await LocalDiscovery(git).inspect(checkout.path);
         if (current == null) {
@@ -100,6 +109,11 @@ class LocalSynchronize implements SynchronizeOperations {
             .where((candidate) => candidate.name == remoteName)
             .firstOrNull
             ?.url;
+        if (current.changedFiles > 0 &&
+            confirm != null &&
+            !await confirm(current)) {
+          return;
+        }
         await git.require(
           [
             if (remoteUrl != null)
