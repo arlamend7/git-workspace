@@ -232,19 +232,20 @@ class WorkspaceControlScope extends StatelessWidget {
     required WorkspaceControlSize size,
     required this.child,
     super.key,
-  }) : _size = size,
-       _region = null;
+  }) : override = size,
+       region = null;
+
   const WorkspaceControlScope.region({
-    required WorkspaceControlContext region,
-    WorkspaceControlSize? override,
+    required this.region,
+    this.override,
     required this.child,
     super.key,
-  }) : _region = region,
-       _size = override;
+  });
 
-  final WorkspaceControlContext? _region;
-  final WorkspaceControlSize? _size;
-  WorkspaceControlSize get size => _size ?? _region!.size;
+  final WorkspaceControlContext? region;
+  final WorkspaceControlSize? override;
+  WorkspaceControlSize get size =>
+      override ?? region?.size ?? WorkspaceControlSize.standard;
   final Widget child;
 
   @override
