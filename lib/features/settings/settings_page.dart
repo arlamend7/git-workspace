@@ -1,3 +1,4 @@
+import '../../domains/settings/login_startup.dart';
 import '../../domains/settings/preferences_files.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +14,7 @@ import '../../shared/widgets/workspace_page.dart';
 import 'about_section.dart';
 import 'folders_section.dart';
 import 'git_executable_setting.dart';
+import 'login_startup_setting.dart';
 import 'portable_preferences_actions.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -28,6 +30,7 @@ class SettingsPage extends StatefulWidget {
     this.onRefreshCatalog,
     this.launchRepository,
     this.preferencesFiles,
+    this.loginStartup,
     this.backgroundFetchAvailable = false,
     super.key,
   });
@@ -44,6 +47,7 @@ class SettingsPage extends StatefulWidget {
   final Future<void> Function()? onRefreshCatalog;
   final RepositoryLauncher? launchRepository;
   final PreferencesFiles? preferencesFiles;
+  final LoginStartup? loginStartup;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -191,6 +195,8 @@ class _SettingsPageState extends State<SettingsPage> {
           _appearance(context),
         ], expanded: true),
         _section('Startup & Background', Icons.power_settings_new, [
+          if (widget.loginStartup case final service?)
+            LoginStartupSetting(service: service),
           SwitchListTile(
             title: const Text('Scan monitored folders on startup'),
             subtitle: const Text(

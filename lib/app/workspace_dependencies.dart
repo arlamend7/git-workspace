@@ -1,3 +1,4 @@
+import '../domains/settings/login_startup.dart';
 import '../domains/settings/preferences_files.dart';
 
 import 'dart:async';
@@ -39,6 +40,7 @@ final class WorkspaceDependencies {
     this.scanCheckoutFolders,
     this.launchRepository,
     this.preferencesFiles,
+    this.loginStartup,
     this.synchronize,
     this.branches,
     this.backgroundFetchAvailable = true,
@@ -71,6 +73,7 @@ final class WorkspaceDependencies {
   final ScanCheckoutFolders? scanCheckoutFolders;
   final RepositoryLauncher? launchRepository;
   final PreferencesFiles? preferencesFiles;
+  final LoginStartup? loginStartup;
   final SynchronizeOperations? synchronize;
   final BranchOperations? branches;
   final bool backgroundFetchAvailable;

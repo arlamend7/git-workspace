@@ -1,3 +1,4 @@
+import '../domains/settings/login_startup.dart';
 import '../domains/settings/preferences_files.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -32,6 +33,7 @@ class WorkspaceApp extends StatefulWidget {
     this.scanCheckoutFolders,
     this.launchRepository,
     this.preferencesFiles,
+    this.loginStartup,
     this.synchronize,
     this.branches,
     this.discovery = const MemoryDiscovery(),
@@ -53,6 +55,7 @@ class WorkspaceApp extends StatefulWidget {
   final ScanCheckoutFolders? scanCheckoutFolders;
   final RepositoryLauncher? launchRepository;
   final PreferencesFiles? preferencesFiles;
+  final LoginStartup? loginStartup;
   final SynchronizeOperations? synchronize;
   final BranchOperations? branches;
   final RepositoryDiscovery discovery;
