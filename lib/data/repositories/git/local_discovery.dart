@@ -83,10 +83,14 @@ class LocalDiscovery implements RepositoryDiscovery {
         : '$parent$separator$child';
   }
 
-  Future<Iterable<String>> _trackedSubmodulePaths(String root) async {
+  Future<Iterable<String>> _trackedSubmodulePaths(
+    String root,
+    bool Function() cancelled,
+  ) async {
     final metadata = _childPath(root, '.gitmodules');
     if (await FileSystemEntity.type(metadata, followLinks: false) !=
-        FileSystemEntityType.file) {
+            FileSystemEntityType.file ||
+        cancelled()) {
       return const [];
     }
 
@@ -99,7 +103,7 @@ class LocalDiscovery implements RepositoryDiscovery {
       '--get-regexp',
       r'^submodule\..*\.path$',
     ], directory: root);
-    if (config.exitCode != 0) return const [];
+    if (config.exitCode != 0 || cancelled()) return const [];
 
     final candidates = <String>{};
     for (final entry in (config.stdout as String).split('\u0000')) {
@@ -120,7 +124,7 @@ class LocalDiscovery implements RepositoryDiscovery {
       }
       candidates.add(value);
     }
-    if (candidates.isEmpty) return const [];
+    if (candidates.isEmpty || cancelled()) return const [];
 
     final index = await git.run([
       '--literal-pathspecs',
@@ -234,7 +238,11 @@ class LocalDiscovery implements RepositoryDiscovery {
             if (valid && !deep) {
               listed.add(key);
               if (recursive && !cancelled()) {
-                for (final submodule in await _trackedSubmodulePaths(path)) {
+                for (final submodule in await _trackedSubmodulePaths(
+                  path,
+                  cancelled,
+                )) {
+                  if (cancelled()) break;
                   var child = path;
                   var eligible = true;
                   for (final segment in submodule.split('/')) {
@@ -356,7 +364,9 @@ class LocalDiscovery implements RepositoryDiscovery {
       '--git-common-dir',
       '--show-superproject-working-tree',
     ], directory: path);
-    final lines = (result.stdout as String).trimRight().split(RegExp(r'\r?\n'));
+    final lines = (result.stdout as String)
+        .replaceFirst(RegExp(r'\r?\n$'), '')
+        .split(RegExp(r'\r?\n'));
     if (result.exitCode != 0 ||
         lines.length < 2 ||
         lines.length > 3 ||

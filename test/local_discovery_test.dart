@@ -6,6 +6,18 @@ import 'package:git_workspace/data/repositories/git/local_discovery.dart';
 import 'package:git_workspace/domains/repositories/models/git_failure.dart';
 import 'package:git_workspace/domains/repositories/models/checkout.dart';
 
+class _StoppingGit extends GitCli {
+  int validations = 0;
+  bool get cancelled => validations >= 2;
+
+  @override
+  Future<ProcessResult> run(List<String> args, {String? directory}) async {
+    final result = await super.run(args, directory: directory);
+    if (args.first == 'rev-parse') validations++;
+    return result;
+  }
+}
+
 void main() {
   test('finds linked worktrees, nested roots, dirty state and reports missing folders', () async {
     final root = await Directory.systemTemp.createTemp('git-workspace-test-');
@@ -328,5 +340,38 @@ void main() {
       discovery.validateCheckout(bare.path),
       throwsA(isA<GitFailure>()),
     );
+  });
+
+  test('stopping an active scan preserves completed candidates and stops scheduling Git work', () async {
+    final temp = await Directory.systemTemp.createTemp('git-workspace-cancel-');
+    addTearDown(() => temp.delete(recursive: true));
+    final paths = <String>[];
+    for (final name in ['first', 'second', 'third']) {
+      final folder = await Directory('${temp.path}/$name').create();
+      const git = GitCli();
+      await git.require(
+        ['init', '-q'],
+        directory: folder.path,
+        failure: 'fixture init failed',
+      );
+      paths.add(await folder.resolveSymbolicLinks());
+    }
+    final git = _StoppingGit();
+    final discovery = LocalDiscovery(git);
+    final result = await discovery.scanCheckoutFolders(
+      monitoredFolders: paths,
+      excludes: [],
+      cancelled: () => git.cancelled,
+      onProgress: (count) => expect(git.cancelled, isFalse),
+    );
+    expect(git.validations, 2);
+    expect(result.folders, [paths.first]);
+    final restarted = await discovery.scanCheckoutFolders(
+      monitoredFolders: paths,
+      excludes: [],
+      cancelled: () => false,
+      onProgress: (_) {},
+    );
+    expect(restarted.folders, unorderedEquals(paths));
   });
 }
