@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/data/accounts/workspace_account_repository.dart';
 import 'package:git_workspace/data/git/github_credential_arguments.dart';
+import 'package:git_workspace/data/git/git_cli.dart';
 import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
 import 'package:git_workspace/domains/accounts/models/git_account.dart';
 import 'package:git_workspace/domains/storage/services/workspace_store.dart';
@@ -15,6 +18,36 @@ GitAccount _profile(String name, {String host = 'github.com'}) => GitAccount(
 );
 
 void main() {
+  test(
+    'protected Git calls select the same OS store as credential writes',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'workspace-credential-test',
+      );
+      addTearDown(() => temporary.delete(recursive: true));
+      final command = File('${temporary.path}/git-fixture');
+      await command.writeAsString(r'''#!/bin/sh
+printf '%s\n' "$GCM_CREDENTIAL_STORE" "$GCM_NAMESPACE" "$GCM_TRACE_SECRETS"
+''');
+      final chmod = await Process.run('chmod', ['700', command.path]);
+      expect(chmod.exitCode, 0);
+      final git = GitCli(executable: command.path);
+      final expectedStore = Platform.isMacOS ? 'keychain' : 'secretservice';
+      final expected = [expectedStore, 'git-workspace-profile', '0'];
+      final repositoryCall = await git.run([
+        ...GitCli.protectedCredentialOptions('profile'),
+        'fetch',
+        'origin',
+      ]);
+      final credentialCall = await git.writeProtectedCredential('', 'profile');
+      expect(repositoryCall.exitCode, 0);
+      expect(credentialCall.exitCode, 0);
+      expect((repositoryCall.stdout as String).trim().split('\n'), expected);
+      expect((credentialCall.stdout as String).trim().split('\n'), expected);
+    },
+    skip: Platform.isWindows,
+  );
+
   test('default credential arguments are scoped, persisted, replaceable and removable', () async {
     final storage = MemoryWorkspaceStorage();
     final store = WorkspaceStore(storage);

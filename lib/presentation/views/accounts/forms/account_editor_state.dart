@@ -111,6 +111,7 @@ class AccountEditorState extends State<AccountEditor> {
       _error = null;
     });
     var account = _draft;
+    var wroteToken = false;
     try {
       if (account.usesAccessToken && _token.text.trim().isNotEmpty) {
         final identityAccess = _identityAccess;
@@ -123,14 +124,33 @@ class AccountEditorState extends State<AccountEditor> {
           );
           if (identity != null) account = account.withIdentity(identity);
         }
+        wroteToken = true;
       }
-      await widget.accounts.save(
-        account,
-        asDefault:
-            !account.usesSsh && widget.hostedAccess?.supports(account) == true
-            ? _asDefault
-            : false,
-      );
+      try {
+        await widget.accounts.save(
+          account,
+          asDefault:
+              !account.usesSsh && widget.hostedAccess?.supports(account) == true
+              ? _asDefault
+              : false,
+        );
+      } catch (_) {
+        final previous = widget.account;
+        final replacesExistingToken =
+            previous?.usesAccessToken == true &&
+            previous!.host == account.host &&
+            previous.username.toLowerCase() == account.username.toLowerCase();
+        if (wroteToken && !replacesExistingToken) {
+          try {
+            await _managedTokens!.removeToken(account);
+          } catch (_) {
+            throw const HostedAccountFailure(
+              'Could not save the account or remove its new token from the OS credential store.',
+            );
+          }
+        }
+        rethrow;
+      }
       if (widget.account case final old?
           when old.usesAccessToken &&
               (!account.usesAccessToken ||

@@ -57,7 +57,35 @@ class _IdentityAccess extends _ManagedAccess implements AccountIdentityAccess {
   }
 }
 
+class _UnavailableStorage extends MemoryWorkspaceStorage {
+  @override
+  Future<void> write(String data) async => throw Exception('Write failed');
+}
+
 void main() {
+  testWidgets('a new token is discarded if the profile cannot be saved', (
+    tester,
+  ) async {
+    final access = _ManagedAccess();
+    await tester.pumpWidget(
+      WorkspaceApp(storage: _UnavailableStorage(), hostedAccountAccess: access),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(1), 'test-work');
+    await tester.enterText(find.byType(TextFormField).at(2), 'test-token');
+    await tester.tap(find.widgetWithText(FilledButton, 'Add credential'));
+    await tester.pumpAndSettle();
+    expect(access.token, isNull);
+    expect(
+      find.text(
+        'Could not save the account. Check workspace storage and try again.',
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets(
     'add validates fields, persists an account, and edit can cancel',
     (tester) async {

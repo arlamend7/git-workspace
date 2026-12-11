@@ -156,6 +156,7 @@ class GitCli {
   }
 
   Future<ProcessResult> run(List<String> args, {String? directory}) async {
+    final protectedAccount = _protectedAccountFor(args);
     try {
       return await Process.run(
         _binary,
@@ -174,8 +175,7 @@ class GitCli {
           'GIT_TRACE_PACKET': '0',
           'GIT_TRACE_CURL': '0',
           'GIT_CURL_VERBOSE': '0',
-          'GCM_TRACE': '0',
-          'GCM_TRACE_SECRETS': '0',
+          ..._credentialEnvironment(protectedAccount),
           'GCM_INTERACTIVE': 'Never',
           'LC_ALL': 'C',
         },
@@ -237,18 +237,45 @@ class GitCli {
     if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(accountId)) {
       throw const GitFailure('Invalid Git Workspace account identifier.');
     }
-    final store = Platform.isMacOS
-        ? 'keychain'
-        : Platform.isWindows
-        ? 'wincredman'
-        : 'secretservice';
     return [
       '-c',
-      'credential.credentialStore=$store',
+      'credential.credentialStore=$_protectedStore',
       '-c',
       'credential.namespace=git-workspace-$accountId',
     ];
   }
+
+  static String get _protectedStore => Platform.isMacOS
+      ? 'keychain'
+      : Platform.isWindows
+      ? 'wincredman'
+      : 'secretservice';
+
+  static final _protectedNamespace = RegExp(
+    r'^credential\.namespace=git-workspace-([a-zA-Z0-9_-]+)$',
+  );
+
+  static String? _protectedAccountFor(List<String> args) {
+    for (
+      var index = 0;
+      index < args.length && args[index] == '-c';
+      index += 2
+    ) {
+      if (index + 1 >= args.length) break;
+      final account = _protectedNamespace.firstMatch(args[index + 1])?.group(1);
+      if (account != null) return account;
+    }
+    return null;
+  }
+
+  static Map<String, String> _credentialEnvironment(String? accountId) => {
+    'GCM_TRACE': '0',
+    'GCM_TRACE_SECRETS': '0',
+    if (accountId != null) ...{
+      'GCM_NAMESPACE': 'git-workspace-$accountId',
+      'GCM_CREDENTIAL_STORE': _protectedStore,
+    },
+  };
 
   Future<ProcessResult> writeProtectedCredential(
     String input,
@@ -307,16 +334,10 @@ class GitCli {
         'GIT_ASKPASS': '',
         'SSH_ASKPASS': '',
         'GCM_INTERACTIVE': browser ? 'true' : 'false',
-        'GCM_TRACE_SECRETS': 'false',
+        ..._credentialEnvironment(
+          protectedAccount ?? _protectedAccountFor(args),
+        ),
         if (browser) 'GCM_GITHUB_AUTHMODES': 'browser',
-        if (protectedAccount != null) ...{
-          'GCM_NAMESPACE': 'git-workspace-$protectedAccount',
-          'GCM_CREDENTIAL_STORE': Platform.isMacOS
-              ? 'keychain'
-              : Platform.isWindows
-              ? 'wincredman'
-              : 'secretservice',
-        },
       },
     );
     final stdout = const Utf8Codec(allowMalformed: true).decoder
