@@ -47,6 +47,7 @@ final class WorkspaceDependencies {
     this.synchronize,
     this.branches,
     this.backgroundFetchAvailable = true,
+    this.systemCredentialPreferenceAvailable = false,
   }) : store =
            workspaceStore ??
            WorkspaceStore(storage ?? MemoryWorkspaceStorage()) {
@@ -83,6 +84,7 @@ final class WorkspaceDependencies {
   final SynchronizeOperations? synchronize;
   final BranchOperations? branches;
   final bool backgroundFetchAvailable;
+  final bool systemCredentialPreferenceAvailable;
 
   StartupPage get defaultStartupPage =>
       setupTools == null ? StartupPage.accounts : StartupPage.repositories;

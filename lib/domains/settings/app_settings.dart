@@ -125,6 +125,11 @@ abstract final class AppSettings {
   );
   static const terminalApp = Setting<String?>('terminalApp', _path, _path);
   static const editorApp = Setting<String?>('editorApp', _path, _path);
+  static const allowSystemCredentials = Setting<bool>(
+    'allowSystemCredentials',
+    _enabledByDefault,
+    _identity,
+  );
   static const gitExecutable = Setting<String?>('gitExecutable', _path, _path);
   static const desktopSetupCompleted = Setting<bool>(
     'desktopSetupCompleted',

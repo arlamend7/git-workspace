@@ -32,6 +32,7 @@ class WorkspaceAppState extends State<WorkspaceApp> {
     preferencesFiles: widget.preferencesFiles,
     loginStartup: widget.loginStartup,
     backgroundFetchAvailable: !widget.demo,
+    systemCredentialPreferenceAvailable: widget.nativeDesktopCommands,
     synchronize: widget.synchronize,
     branches: widget.branches,
   );

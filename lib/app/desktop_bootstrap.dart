@@ -38,6 +38,8 @@ WorkspaceApp buildDesktopApp() {
   );
   final credentials = GitHubCredentialArguments(
     WorkspaceAccountRepository(store),
+    allowSystemCredentials: () =>
+        settings.read(AppSettings.allowSystemCredentials),
   );
   return WorkspaceApp(
     store: store,

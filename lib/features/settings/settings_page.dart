@@ -44,6 +44,7 @@ class SettingsPage extends StatefulWidget {
     this.backgroundFetchAvailable = false,
     this.catalogSchedulingAvailable = false,
     this.dirtyPullConfirmationAvailable = false,
+    this.systemCredentialPreferenceAvailable = false,
     super.key,
   });
 
@@ -52,6 +53,7 @@ class SettingsPage extends StatefulWidget {
   final bool backgroundFetchAvailable;
   final bool catalogSchedulingAvailable;
   final bool dirtyPullConfirmationAvailable;
+  final bool systemCredentialPreferenceAvailable;
   final ChooseDirectory? chooseDirectory;
   final ReleaseChecks? releaseChecks;
   final CheckGitExecutable? checkGitExecutable;
@@ -395,6 +397,18 @@ class _SettingsPageState extends State<SettingsPage> {
             GitDiagnosticsSetting(
               diagnostics: diagnostics,
               chooseDirectory: widget.chooseDirectory,
+            ),
+          if (widget.systemCredentialPreferenceAvailable)
+            SwitchListTile(
+              title: const Text(
+                'Allow system credentials for unassigned remotes',
+              ),
+              subtitle: const Text(
+                'Applies when no matching workspace credential is available.',
+              ),
+              value: _settings.read(AppSettings.allowSystemCredentials),
+              onChanged: (value) =>
+                  _save(AppSettings.allowSystemCredentials, value),
             ),
           const ListTile(
             title: Text('Credential management'),

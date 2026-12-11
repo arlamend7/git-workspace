@@ -1,18 +1,16 @@
 import '../../domains/accounts/contracts/account_repository.dart';
 import '../../domains/accounts/models/git_account.dart';
 import '../../domains/repositories/models/git_failure.dart';
+import '../../domains/repositories/models/clone_request.dart';
 import 'git_cli.dart';
 
 class GitHubCredentialArguments {
-  const GitHubCredentialArguments(this.accounts);
+  const GitHubCredentialArguments(this.accounts, {this.allowSystemCredentials});
   final AccountRepository accounts;
+  final bool Function()? allowSystemCredentials;
 
-  List<String> forRemote(CredentialRemote remote) {
-    final account = accounts.accountForRemote(remote);
-    return account == null
-        ? const []
-        : forUrl(remote.url, accountId: account.id);
-  }
+  List<String> forRemote(CredentialRemote remote) =>
+      forUrl(remote.url, accountId: accounts.assignedAccountId(remote));
 
   List<String> forUrl(String url, {String? accountId}) {
     final account = accountId == null
@@ -22,6 +20,12 @@ class GitHubCredentialArguments {
       if (accountId != null) {
         throw const GitFailure(
           'The selected account is unavailable or does not match the repository URL.',
+        );
+      }
+      if (CloneRequest.remoteHost(url) != null &&
+          allowSystemCredentials?.call() == false) {
+        throw const GitFailure(
+          'No matching credential is assigned. Choose a credential or enable system credentials in Settings.',
         );
       }
       return const [];

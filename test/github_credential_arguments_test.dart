@@ -94,6 +94,44 @@ printf '%s\n' "$GCM_CREDENTIAL_STORE" "$GCM_NAMESPACE" "$GCM_TRACE_SECRETS"
     expect(resolver.forUrl(url), isEmpty);
   });
 
+  test(
+    'system fallback is live and cannot replace an invalid explicit binding',
+    () async {
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      addTearDown(store.dispose);
+      final accounts = WorkspaceAccountRepository(store);
+      var systemAllowed = true;
+      final resolver = GitHubCredentialArguments(
+        accounts,
+        allowSystemCredentials: () => systemAllowed,
+      );
+      const url = 'https://github.com/team/project.git';
+      const remote = (path: '/checkout', name: 'origin', url: url);
+      expect(resolver.forRemote(remote), isEmpty);
+      systemAllowed = false;
+      expect(() => resolver.forRemote(remote), throwsException);
+      expect(() => resolver.forUrl(url), throwsException);
+      expect(resolver.forUrl('/local/repository.git'), isEmpty);
+      await accounts.save(_profile('personal'), asDefault: true);
+      expect(
+        resolver.forRemote(remote),
+        contains('credential.https://github.com.username=personal'),
+      );
+      await store.change((data) {
+        data['remoteAccounts'] = [
+          {
+            'path': remote.path,
+            'remote': remote.name,
+            'url': url,
+            'accountId': 'unavailable',
+          },
+        ];
+      });
+      systemAllowed = true;
+      expect(() => resolver.forRemote(remote), throwsException);
+    },
+  );
+
   test('a remote binding is scoped to the path and exact URL and is cleared on removal', () async {
     final store = WorkspaceStore(MemoryWorkspaceStorage());
     addTearDown(store.dispose);

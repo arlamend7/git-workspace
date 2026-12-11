@@ -141,6 +141,8 @@ class WorkspaceNavigation {
         releaseChecks: dependencies.releaseChecks,
         checkGitExecutable: dependencies.checkGitExecutable,
         openSupportLink: dependencies.openSupportLink,
+        systemCredentialPreferenceAvailable:
+            dependencies.systemCredentialPreferenceAvailable,
         gitDiagnostics: switch (dependencies.setupTools) {
           final GitDiagnostics diagnostics => diagnostics,
           _ => null,
