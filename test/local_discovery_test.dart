@@ -1,3 +1,5 @@
+import 'package:git_workspace/domains/repositories/models/discovery_scan.dart';
+
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -308,6 +310,30 @@ void main() {
       CheckoutKind.submodule,
     );
     expect(await scan(['modules']), {'project'});
+
+    Future<Set<String>> review({
+      required bool deep,
+      required bool submodules,
+    }) async {
+      final result = await discovery.scanRepositories(
+        DiscoveryScan(
+          folders: [parent.path],
+          exclusions: const [],
+          deep: deep,
+          includeSubmodules: submodules,
+        ),
+        cancelled: () => false,
+        onProgress: (_) {},
+      );
+      return result.checkouts.map((checkout) => checkout.name).toSet();
+    }
+
+    expect(await review(deep: false, submodules: true), {'project', 'real'});
+    expect(await review(deep: false, submodules: false), {'project'});
+    expect(await review(deep: true, submodules: false), {
+      'project',
+      'ordinary',
+    });
   });
 
   test('classifies separate Git metadata and rejects bare repositories as checkouts', () async {
@@ -373,5 +399,54 @@ void main() {
       onProgress: (_) {},
     );
     expect(restarted.folders, unorderedEquals(paths));
+  });
+
+  test('interactive discovery reports real counts and applies glob and regex exclusions', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'git-workspace-patterns-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final other = await Directory('${root.path}/other').create();
+    final source = await Directory('${root.path}/source').create();
+    const git = GitCli();
+    for (final name in [
+      'keep',
+      'group/cache/nested',
+      'temp-fixture',
+      'build',
+    ]) {
+      final project = await Directory('${source.path}/$name')
+          .create(recursive: true);
+      await git.require(
+        ['init', '-q'],
+        directory: project.path,
+        failure: 'fixture init',
+      );
+    }
+    await git.require(
+      ['init', '-q'],
+      directory: other.path,
+      failure: 'fixture init',
+    );
+    final progress = <DiscoveryProgress>[];
+    final results = await const LocalDiscovery(git).scanRepositories(
+      DiscoveryScan(
+        folders: [source.path, other.path],
+        exclusions: const ['**/cache/**', '^temp-.*', 'build/'],
+        deep: true,
+        includeSubmodules: true,
+      ),
+      cancelled: () => false,
+      onProgress: progress.add,
+    );
+    expect(
+      results.checkouts.map((project) => project.name),
+      unorderedEquals(['keep', 'other']),
+    );
+    expect(results.skipped, 0);
+    expect(progress.last.excluded, 3);
+    expect(progress.last.found, 2);
+    expect(progress.last.folderCounts, {source.path: 1, other.path: 1});
+    expect(progress.last.currentPath, isNull);
   });
 }

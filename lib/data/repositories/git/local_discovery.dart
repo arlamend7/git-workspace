@@ -5,6 +5,8 @@ import 'dart:io';
 import '../../../domains/repositories/contracts/repository_discovery.dart';
 import '../../../domains/repositories/models/checkout.dart';
 import '../../../domains/repositories/models/discovery_result.dart';
+import '../../../domains/repositories/models/discovery_scan.dart';
+import '../../../domains/repositories/models/discovery_exclusion.dart';
 import '../../../domains/repositories/models/git_failure.dart';
 import '../../../domains/repositories/models/git_remote.dart';
 import '../../git/git_cli.dart';
@@ -70,6 +72,82 @@ class LocalDiscovery implements RepositoryDiscovery {
     );
     folders.sort();
     return (folders: folders, skipped: skipped);
+  }
+
+  Future<DiscoveryResults> scanRepositories(
+    DiscoveryScan scan, {
+    required bool Function() cancelled,
+    required void Function(DiscoveryProgress progress) onProgress,
+  }) async {
+    final checkouts = <String, Checkout>{};
+    final folderCounts = <String, int>{};
+    final visited = <String>{};
+    final listed = <String>{};
+    var directories = 0;
+    var excluded = 0;
+    var skipped = 0;
+    final clock = Stopwatch()..start();
+
+    void report(String? path, {bool immediately = false}) {
+      if (!immediately && clock.elapsedMilliseconds < 150) return;
+      onProgress((
+        currentPath: path,
+        directories: directories,
+        found: checkouts.length,
+        excluded: excluded,
+        folderCounts: Map.unmodifiable(folderCounts),
+      ));
+      clock.reset();
+    }
+
+    final exclusions = [
+      ...scan.exclusions.map(DiscoveryExclusion.new),
+      if (Platform.isMacOS)
+        for (final path in ['/System', '/dev', '/net', '/home'])
+          DiscoveryExclusion(path),
+      if (Platform.isLinux)
+        for (final path in ['/proc', '/sys', '/dev', '/run'])
+          DiscoveryExclusion(path),
+    ];
+    for (final root in scan.folders) {
+      if (cancelled()) break;
+      folderCounts[root] = 0;
+      report(root, immediately: true);
+      await _walk(
+        [root],
+        excludes: const [],
+        recursive: true,
+        deepOverride: scan.deep,
+        scanSubmodules: scan.includeSubmodules,
+        runExclusions: exclusions,
+        visitedPaths: visited,
+        listedPaths: listed,
+        cancelled: cancelled,
+        onDirectory: (path) {
+          directories++;
+          report(path);
+        },
+        onExcluded: () => excluded++,
+        onCheckout: (path) async {
+          final checkout = await inspect(path, includeUntracked: false);
+          if (checkout == null) {
+            throw const GitFailure('Could not read the Git working tree.');
+          }
+          if (!scan.includeSubmodules &&
+              checkout.kind == CheckoutKind.submodule) {
+            return;
+          }
+          checkouts[path] = checkout;
+          folderCounts[root] = folderCounts[root]! + 1;
+          report(path);
+        },
+        onSkipped: (_) => skipped++,
+      );
+      if (!cancelled()) report(null, immediately: true);
+    }
+    final sorted = checkouts.values.toList()
+      ..sort((a, b) => a.path.compareTo(b.path));
+    return (checkouts: sorted, skipped: skipped);
   }
 
   static bool _neverCancelled() => false;
@@ -155,24 +233,22 @@ class LocalDiscovery implements RepositoryDiscovery {
     required void Function(String message) onSkipped,
     bool Function() cancelled = _neverCancelled,
     void Function(int checked)? onProgress,
+    void Function(String path)? onDirectory,
+    void Function()? onExcluded,
+    bool? deepOverride,
+    bool scanSubmodules = true,
+    List<DiscoveryExclusion>? runExclusions,
+    Set<String>? visitedPaths,
+    Set<String>? listedPaths,
   }) async {
     if (cancelled()) return;
     await git.require(['--version'], failure: 'Git is unavailable.');
     final excluded = {'.git', ...excludes.map(_pathKey)};
-    final commonNames = skipCommonDirectories?.call() == false
+    final commonNames =
+        runExclusions != null || skipCommonDirectories?.call() == false
         ? const <String>{}
-        : {
-            '.dart_tool',
-            '.gradle',
-            '.venv',
-            '__pycache__',
-            'build',
-            'dist',
-            'node_modules',
-            'obj',
-            _pathKey('DerivedData'),
-          };
-    final deep = recursive && deepScan?.call() == true;
+        : commonDiscoveryExclusions.map(_pathKey).toSet();
+    final deep = recursive && (deepOverride ?? deepScan?.call() ?? false);
     final pending =
         Queue<
           ({Directory directory, String? root, int depth, bool candidateOnly})
@@ -186,8 +262,8 @@ class LocalDiscovery implements RepositoryDiscovery {
             ),
           ),
         );
-    final visited = <String>{};
-    final listed = <String>{};
+    final visited = visitedPaths ?? <String>{};
+    final listed = listedPaths ?? <String>{};
     final progress = Stopwatch()..start();
     var checked = 0;
 
@@ -195,7 +271,14 @@ class LocalDiscovery implements RepositoryDiscovery {
       final name = directory.uri.pathSegments
           .where((segment) => segment.isNotEmpty)
           .lastOrNull;
-      return excluded.contains(_pathKey(directory.path)) ||
+      return (runExclusions?.any(
+                (rule) => rule.matches(
+                  directory.path,
+                  ignoreCase: Platform.isWindows,
+                ),
+              ) ??
+              false) ||
+          excluded.contains(_pathKey(directory.path)) ||
           (name != null &&
               (excluded.contains(_pathKey(name)) ||
                   !explicitRoot && commonNames.contains(_pathKey(name))));
@@ -217,9 +300,18 @@ class LocalDiscovery implements RepositoryDiscovery {
           try {
             if (await listing.entries.moveNext()) {
               final entry = listing.entries.current;
-              if (!cancelled() &&
-                  entry is Directory &&
-                  !isExcluded(entry, explicitRoot: false)) {
+              if (!cancelled() && entry is Directory) {
+                if (isExcluded(entry, explicitRoot: false)) {
+                  if (_pathKey(
+                        entry.uri.pathSegments
+                            .where((part) => part.isNotEmpty)
+                            .last,
+                      ) !=
+                      '.git') {
+                    onExcluded?.call();
+                  }
+                  continue;
+                }
                 pending.add((
                   directory: entry,
                   root: listing.root,
@@ -230,7 +322,9 @@ class LocalDiscovery implements RepositoryDiscovery {
               continue;
             }
           } on FileSystemException {
-            if (onProgress != null || listing.depth == 0) {
+            if (onProgress != null ||
+                onDirectory != null ||
+                listing.depth == 0) {
               onSkipped('Could not scan ${listing.folder.path}.');
             }
           }
@@ -242,18 +336,23 @@ class LocalDiscovery implements RepositoryDiscovery {
         final (:directory, :root, :depth, :candidateOnly) = pending
             .removeFirst();
         try {
-          if (isExcluded(directory, explicitRoot: root == null)) continue;
+          if (isExcluded(directory, explicitRoot: root == null)) {
+            onExcluded?.call();
+            continue;
+          }
           final path = await directory.resolveSymbolicLinks();
           final key = _pathKey(path);
           final folder = Directory(path);
           if (cancelled()) break;
-          if (isExcluded(folder, explicitRoot: root == null) ||
-              (root != null && !key.startsWith(_childPath(root, '')))) {
+          if (isExcluded(folder, explicitRoot: root == null)) {
+            onExcluded?.call();
             continue;
           }
+          if (root != null && !key.startsWith(_childPath(root, ''))) continue;
 
           if (visited.add(key)) {
             checked++;
+            onDirectory?.call(path);
             if (progress.elapsedMilliseconds >= 200) {
               onProgress?.call(checked);
               progress.reset();
@@ -276,7 +375,7 @@ class LocalDiscovery implements RepositoryDiscovery {
               }
               if (valid && !deep) {
                 listed.add(key);
-                if (recursive && !cancelled()) {
+                if (recursive && scanSubmodules && !cancelled()) {
                   for (final submodule in await _trackedSubmodulePaths(
                     path,
                     cancelled,
@@ -326,7 +425,7 @@ class LocalDiscovery implements RepositoryDiscovery {
             ));
           }
         } on FileSystemException {
-          if (onProgress != null || depth == 0) {
+          if (onProgress != null || onDirectory != null || depth == 0) {
             onSkipped('Could not scan ${directory.path}.');
           }
         }
@@ -424,7 +523,7 @@ class LocalDiscovery implements RepositoryDiscovery {
     return (kind: kind, gitDirectory: lines[0], gitCommonDirectory: lines[1]);
   }
 
-  Future<Checkout?> inspect(String path) async {
+  Future<Checkout?> inspect(String path, {bool includeUntracked = true}) async {
     final status = await git.run([
       '--no-optional-locks',
       '-c',
@@ -432,6 +531,7 @@ class LocalDiscovery implements RepositoryDiscovery {
       'status',
       '--porcelain=v2',
       '--branch',
+      if (!includeUntracked) '--untracked-files=no',
       '-z',
     ], directory: path);
     if (status.exitCode != 0) return null;

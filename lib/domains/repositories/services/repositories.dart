@@ -29,12 +29,22 @@ class Repositories extends ChangeNotifier {
 
   List<String> get roots =>
       SettingsService(store).read(AppSettings.monitoredFolders);
+  Set<String> get registeredPaths =>
+      (store.get<List<dynamic>>('registeredCheckouts') ?? const [])
+          .whereType<String>()
+          .toSet();
+
+  bool matchesHosted(Checkout checkout) => checkout.remotes.any(
+    (remote) => _catalogIndex.containsKey(identifyRemote(remote.url)),
+  );
+
   Future<void> register(Checkout repo, {String? accountId}) =>
       registerAll([repo], accountId: accountId);
 
   Future<void> registerAll(
     List<Checkout> repositories, {
     String? accountId,
+    bool autoLinkHosted = true,
   }) async {
     if (repositories.isEmpty) return;
     try {
@@ -44,6 +54,20 @@ class Repositories extends ChangeNotifier {
           ...paths,
           for (final checkout in repositories) checkout.path,
         }.toList();
+        final localOnly =
+            (data['manualHostedLinkPaths'] as List<dynamic>? ?? [])
+                .whereType<String>()
+                .toSet();
+        for (final checkout in repositories) {
+          if (autoLinkHosted) {
+            localOnly.remove(checkout.path);
+          } else {
+            localOnly.add(checkout.path);
+          }
+        }
+        if (localOnly.isNotEmpty || data.containsKey('manualHostedLinkPaths')) {
+          data['manualHostedLinkPaths'] = localOnly.toList();
+        }
         _updateHostedLinks(data, repositories);
         if (accountId != null &&
             (data['accounts'] as List<dynamic>? ?? []).any(
@@ -128,13 +152,22 @@ class Repositories extends ChangeNotifier {
           remote.name: _serializeIdentity(identity),
   };
 
+  Set<String> get _manualHostedLinkPaths =>
+      (store.get<List<dynamic>>('manualHostedLinkPaths') ?? const [])
+          .whereType<String>()
+          .toSet();
+
   void _updateHostedLinks(
     Map<String, dynamic> data,
     Iterable<Checkout> repositories,
   ) {
     final saved = (data['hostedCheckoutLinks'] as Map<String, dynamic>?) ?? {};
+    final localOnly = (data['manualHostedLinkPaths'] as List<dynamic>? ?? [])
+        .toSet();
     for (final checkout in repositories) {
-      final links = _confirmedLinks(checkout, saved[checkout.path]);
+      final links = localOnly.contains(checkout.path)
+          ? const <String, List<Object?>>{}
+          : _confirmedLinks(checkout, saved[checkout.path]);
       if (links.isEmpty) {
         saved.remove(checkout.path);
       } else {
@@ -153,9 +186,13 @@ class Repositories extends ChangeNotifier {
     if (paths.isEmpty) return;
     final previous =
         store.get<Map<String, dynamic>>('hostedCheckoutLinks') ?? {};
+    final localOnly = _manualHostedLinkPaths;
     final changed = checkouts
         .where((checkout) {
-          if (!paths.contains(checkout.path)) return false;
+          if (!paths.contains(checkout.path) ||
+              localOnly.contains(checkout.path)) {
+            return false;
+          }
           final old = previous[checkout.path];
           final links = _confirmedLinks(checkout, old);
           if (old is! Map) return links.isNotEmpty;
@@ -190,6 +227,7 @@ class Repositories extends ChangeNotifier {
   /// Exact matches in the current catalog, supplemented by confirmed links for
   /// registered checkouts whose remote identity has not changed.
   Map<String, String> hostedLinks(Checkout checkout) {
+    if (_manualHostedLinkPaths.contains(checkout.path)) return const {};
     final saved = store.get<Map<String, dynamic>>('hostedCheckoutLinks');
     final previous = saved?[checkout.path];
     final links = <String, String>{};
@@ -213,9 +251,11 @@ class Repositories extends ChangeNotifier {
   List<CatalogRepository> get clonable => _clonable ??= _buildClonable();
 
   List<CatalogRepository> _buildClonable() {
+    final localOnly = _manualHostedLinkPaths;
     final downloaded = {
       for (final checkout in checkouts)
-        for (final remote in checkout.remotes) ?identifyRemote(remote.url),
+        if (!localOnly.contains(checkout.path))
+          for (final remote in checkout.remotes) ?identifyRemote(remote.url),
     };
     return List.unmodifiable(
       catalog.where((repo) => !downloaded.contains(identifyRemote(repo.url))),

@@ -1,13 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/app/workspace_app.dart';
 import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
-import 'package:git_workspace/data/repositories/memory_discovery.dart';
 import 'package:git_workspace/domains/accounts/contracts/hosted_account_access.dart';
 import 'package:git_workspace/domains/accounts/models/git_account.dart';
 import 'package:git_workspace/domains/repositories/models/catalog_repository.dart';
 import 'package:git_workspace/domains/repositories/models/checkout.dart';
+import 'package:git_workspace/domains/repositories/models/discovery_scan.dart';
 import 'package:git_workspace/domains/repositories/models/git_failure.dart';
 import 'package:git_workspace/domains/repositories/models/git_remote.dart';
 import 'package:material_ui/material_ui.dart';
@@ -164,81 +165,157 @@ void main() {
     expect(attempts, 3);
   });
 
-  testWidgets('auto-discover links only selected results', (tester) async {
-    final storage = MemoryWorkspaceStorage();
-    var picked = false;
-    await tester.pumpWidget(
-      WorkspaceApp(
-        storage: storage,
-        discovery: const MemoryDiscovery([
-          Checkout(
-            path: '/projects/known',
-            name: 'known',
-            branch: null,
-            changedFiles: 0,
-          ),
-        ]),
-        chooseDirectory: () async {
-          picked = true;
-          return '/projects';
-        },
-        scanCheckoutFolders:
-            ({
-              required monitoredFolders,
-              required excludes,
-              required cancelled,
-              required onProgress,
-            }) async {
-              expect(picked, isTrue);
-              expect(monitoredFolders, ['/projects']);
-              onProgress(9);
-              return (
-                folders: [
-                  '/projects/first',
-                  '/projects/second',
-                  '/projects/known',
-                  '/projects/first',
-                ],
-                skipped: 1,
-              );
-            },
-        validateCheckout: (path) async => Checkout(
-          path: path,
-          name: path.split('/').last,
-          branch: 'main',
-          changedFiles: 0,
+  testWidgets(
+    'auto-discover stages options, rescans, and adds only selected results',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(900, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final storage = MemoryWorkspaceStorage();
+      await storage.write(
+        '{"version":1,"registeredCheckouts":["/projects/known"]}',
+      );
+      final scans = <DiscoveryScan>[];
+      final pending = <Completer<DiscoveryResults>>[];
+      Checkout checkout(String name) => Checkout(
+        path: '/projects/$name',
+        name: name,
+        branch: 'main',
+        changedFiles: 0,
+      );
+
+      await tester.pumpWidget(
+        WorkspaceApp(
+          storage: storage,
+          chooseDirectory: () async => '/projects',
+          scanCheckoutFolders:
+              (scan, {required cancelled, required onProgress}) {
+                scans.add(scan);
+                onProgress((
+                  currentPath: '/projects/nested',
+                  directories: 9,
+                  found: 2,
+                  excluded: 1,
+                  folderCounts: {'/projects': 2},
+                ));
+                final attempt = Completer<DiscoveryResults>();
+                pending.add(attempt);
+                return attempt.future;
+              },
+          validateCheckout: (path) async => checkout(path.split('/').last),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(Tab, 'Repositories'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Auto-discover'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Skipped 1 unreadable or invalid folders.'),
-      findsOneWidget,
-    );
-    expect(
-      find.textContaining('2 available to link · 1 already listed'),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.text('/projects/known'),
-      ),
-      findsNothing,
-    );
-    await tester.tap(find.text('/projects/second'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Link selected'));
-    await tester.pumpAndSettle();
-    expect(find.text('first'), findsOneWidget);
-    expect(find.text('second'), findsNothing);
-    final saved = jsonDecode((await storage.read())!) as Map<String, dynamic>;
-    expect(saved['registeredCheckouts'], ['/projects/first']);
-  });
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(Tab, 'Repositories'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Auto-discover'));
+      await tester.pumpAndSettle();
+      expect(find.text('Repository Discovery'), findsOneWidget);
+      expect(scans, isEmpty);
+      await tester.tap(find.text('Add folder'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Deep discovery'));
+      await tester.tap(
+        find.text('Automatically link matching online repositories'),
+      );
+      await tester.tap(find.text('Discover registered Git submodules'));
+      await tester.enterText(find.byType(TextField).last, '^tmp-.*');
+      await tester.tap(find.text('Discover repositories'));
+      await tester.pump();
+      expect(find.text('Scanning Repositories'), findsOneWidget);
+      expect(find.text('/projects/nested'), findsOneWidget);
+      expect(scans.single.folders, ['/projects']);
+      expect(scans.single.exclusions, contains('^tmp-.*'));
+      expect(scans.single.deep, isTrue);
+      expect(scans.single.includeSubmodules, isFalse);
+
+      final result = (
+        checkouts: ['first', 'second', 'known', 'first'].map(checkout).toList(),
+        skipped: 1,
+      );
+      pending.single.complete(result);
+      await tester.pumpAndSettle();
+      expect(find.text('Discovery Results'), findsOneWidget);
+      expect(
+        find.text('2 new · 1 already registered across 1 folder'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Skipped 1 unreadable or invalid folders.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Rescan'));
+      await tester.pump();
+      expect(scans.length, 2);
+      pending.last.complete(result);
+      await tester.pumpAndSettle();
+
+      final selectAll = find.bySemanticsLabel('Select all new repositories');
+      await tester.tap(selectAll);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Add 0 repositories'),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(selectAll);
+      await tester.pumpAndSettle();
+      final second = find.widgetWithText(ListTile, 'second');
+      await tester.tap(
+        find.descendant(of: second, matching: find.byType(Checkbox)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add 1 repository'));
+      await tester.pumpAndSettle();
+      expect(find.text('first'), findsOneWidget);
+      expect(find.text('second'), findsNothing);
+      final saved = jsonDecode((await storage.read())!) as Map<String, dynamic>;
+      expect(saved['registeredCheckouts'], [
+        '/projects/known',
+        '/projects/first',
+      ]);
+      expect(saved['manualHostedLinkPaths'], ['/projects/first']);
+    },
+  );
+
+  testWidgets(
+    'canceling discovery signals the scanner and discards late results',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 480));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final storage = MemoryWorkspaceStorage();
+      await storage.write('{"version":1,"roots":["/projects"]}');
+      final pending = Completer<DiscoveryResults>();
+      late bool Function() checkCancelled;
+      await tester.pumpWidget(
+        WorkspaceApp(
+          storage: storage,
+          scanCheckoutFolders:
+              (scan, {required cancelled, required onProgress}) {
+                checkCancelled = cancelled;
+                return pending.future;
+              },
+          validateCheckout: (_) async => throw StateError('Unexpected add'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(Tab, 'Repositories'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Auto-discover'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discover repositories'));
+      await tester.pump();
+      expect(checkCancelled(), isFalse);
+      await tester.tap(find.text('Cancel scan'));
+      await tester.pumpAndSettle();
+      expect(checkCancelled(), isTrue);
+      pending.complete((checkouts: <Checkout>[], skipped: 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Discovery Results'), findsNothing);
+    },
+  );
 
   test(
     'remote identity compares transport-independent host and owner path',

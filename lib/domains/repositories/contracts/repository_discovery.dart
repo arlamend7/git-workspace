@@ -1,5 +1,6 @@
 import '../models/checkout.dart';
 import '../models/discovery_result.dart';
+import '../models/discovery_scan.dart';
 
 abstract interface class RepositoryDiscovery {
   Future<DiscoveryResult> discover(
@@ -11,10 +12,8 @@ abstract interface class RepositoryDiscovery {
 
 typedef ValidateCheckout = Future<Checkout> Function(String path);
 
-typedef ScanCheckoutFolders =
-    Future<({List<String> folders, int skipped})> Function({
-      required List<String> monitoredFolders,
-      required List<String> excludes,
-      required bool Function() cancelled,
-      required void Function(int checked) onProgress,
-    });
+typedef ScanCheckoutFolders = Future<DiscoveryResults> Function(
+  DiscoveryScan scan, {
+  required bool Function() cancelled,
+  required void Function(DiscoveryProgress progress) onProgress,
+});

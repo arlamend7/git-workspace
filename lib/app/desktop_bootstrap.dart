@@ -53,7 +53,7 @@ WorkspaceApp buildDesktopApp() {
     clone: LocalClone(git, credentialArguments: credentials.forUrl).call,
     discovery: discovery,
     validateCheckout: discovery.validateCheckout,
-    scanCheckoutFolders: discovery.scanCheckoutFolders,
+    scanCheckoutFolders: discovery.scanRepositories,
     launchRepository: (path, target) => launchRepository(
       path,
       target,

@@ -1,3 +1,4 @@
+import '../domains/repositories/models/discovery_scan.dart';
 import '../domains/settings/git_diagnostics.dart';
 import '../domains/settings/app_settings.dart';
 import '../domains/settings/settings_service.dart';
@@ -297,9 +298,7 @@ class WorkspaceNavigation {
       dependencies.validateCheckout,
     )) {
       (final scan?, final validate?) => () async {
-        final choose = dependencies.chooseDirectory;
-        final folder = choose == null ? null : await choose();
-        if (!context.mounted || (choose != null && folder == null)) return;
+        final settings = SettingsService(dependencies.store);
         await showDialog<void>(
           context: context,
           barrierDismissible: false,
@@ -307,14 +306,16 @@ class WorkspaceNavigation {
             scan: scan,
             validate: validate,
             register: dependencies.repositories.registerAll,
-            monitoredFolders: [?folder],
-            excludes: SettingsService(dependencies.store)
-                .read(AppSettings.excludedFolders),
-            knownFolders: {
-              for (final checkout in dependencies.repositories.checkouts)
-                checkout.path,
-            },
-            linkOne: _canLink ? () => _openLink(context) : null,
+            chooseDirectory: dependencies.chooseDirectory,
+            monitoredFolders: settings.read(AppSettings.monitoredFolders),
+            initialDeep: settings.read(AppSettings.deepDiscovery),
+            excludes: [
+              if (settings.read(AppSettings.skipCommonFolders))
+                ...commonDiscoveryExclusions,
+              ...settings.read(AppSettings.excludedFolders),
+            ],
+            knownFolders: dependencies.repositories.registeredPaths,
+            matchesHosted: dependencies.repositories.matchesHosted,
           ),
         );
       },

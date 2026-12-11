@@ -310,6 +310,47 @@ void main() {
   );
 
   test(
+    'discovery opt-out survives a hosted refresh and can be linked explicitly',
+    () async {
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      final accounts = WorkspaceAccountRepository(store);
+      final repositories = Repositories(
+        store,
+        _UnexpectedLocalScan(),
+        accounts: accounts,
+        hostedAccess: _HostedAccess(),
+      );
+      addTearDown(store.dispose);
+      addTearDown(repositories.dispose);
+      const checkout = Checkout(
+        path: '/projects/shared',
+        name: 'shared',
+        branch: null,
+        changedFiles: 0,
+        remotes: [GitRemote('origin', 'git@github.com:org/shared.git')],
+      );
+      await accounts.save(_account('personal'));
+      await repositories.refreshHosted();
+
+      await repositories.registerAll([checkout], autoLinkHosted: false);
+      await repositories.refreshHosted();
+      expect(repositories.matchesHosted(checkout), isTrue);
+      expect(repositories.hostedLinks(checkout), isEmpty);
+      expect(
+        repositories.clonable.any((repo) => repo.name == 'org/shared'),
+        isTrue,
+      );
+
+      await repositories.register(checkout);
+      expect(repositories.hostedLinks(checkout), {'origin': 'org/shared'});
+      expect(
+        repositories.clonable.any((repo) => repo.name == 'org/shared'),
+        isFalse,
+      );
+    },
+  );
+
+  test(
     'clonable results are reused until catalog or checkout metadata changes',
     () {
       final store = WorkspaceStore(MemoryWorkspaceStorage());
