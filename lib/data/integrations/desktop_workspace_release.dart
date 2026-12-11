@@ -38,6 +38,8 @@ Future<void> openWorkspaceSupportLink(Uri uri) async {
   if (uri.scheme != 'https' ||
       uri.authority != 'github.com' ||
       !const {
+        '/arlamend7/git-workspace/',
+        '/arlamend7/git-workspace/tree/main/docs',
         '/arlamend7/git-workspace/releases',
         '/arlamend7/git-workspace/issues',
       }.contains(uri.path) ||

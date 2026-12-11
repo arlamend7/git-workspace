@@ -18,6 +18,7 @@ import '../domains/storage/contracts/workspace_storage.dart';
 import '../domains/storage/services/workspace_store.dart';
 import '../domains/settings/app_settings.dart';
 import '../domains/settings/settings_service.dart';
+import '../domains/settings/release_checks.dart';
 import '../features/settings/about_section.dart';
 import '../features/settings/folders_section.dart';
 import '../features/settings/git_executable_setting.dart';
@@ -32,7 +33,7 @@ final class WorkspaceDependencies {
     this.hostedAccountAccess,
     this.clone,
     this.chooseDirectory,
-    this.latestRelease,
+    LatestWorkspaceRelease? latestRelease,
     this.checkGitExecutable,
     this.setupTools,
     this.openSupportLink,
@@ -47,6 +48,7 @@ final class WorkspaceDependencies {
   }) : store =
            workspaceStore ??
            WorkspaceStore(storage ?? MemoryWorkspaceStorage()) {
+    releaseChecks = latestRelease == null ? null : ReleaseChecks(latestRelease);
     accounts = WorkspaceAccountRepository(store);
     repositories = Repositories(
       store,
@@ -65,7 +67,7 @@ final class WorkspaceDependencies {
   final HostedAccountAccess? hostedAccountAccess;
   final CloneRepository? clone;
   final ChooseDirectory? chooseDirectory;
-  final LatestWorkspaceRelease? latestRelease;
+  late final ReleaseChecks? releaseChecks;
   final CheckGitExecutable? checkGitExecutable;
   final SetupTools? setupTools;
   final OpenSupportLink? openSupportLink;
@@ -114,6 +116,9 @@ final class WorkspaceDependencies {
   void startWorkspace() {
     if (_started || needsSetup) return;
     _started = true;
+    if (SettingsService(store).read(AppSettings.autoCheckUpdates)) {
+      unawaited(releaseChecks?.check());
+    }
     unawaited(
       repositories.refresh(
         scanMonitoredFolders: SettingsService(store)
@@ -128,6 +133,7 @@ final class WorkspaceDependencies {
 
   void dispose() {
     _backgroundFetch?.dispose();
+    releaseChecks?.dispose();
     repositories.dispose();
     store.dispose();
   }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/app/workspace_app.dart';
 import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
@@ -80,4 +82,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(selected(), 2);
   });
+
+  testWidgets(
+    'update checks honor their preference and do not block the workspace',
+    (tester) async {
+      final storage = MemoryWorkspaceStorage();
+      await storage.write('{"version":1,"autoCheckUpdates":false}');
+      var requests = 0;
+      final response = Completer<String?>();
+      Future<String?> lookup() {
+        requests++;
+        return response.future;
+      }
+
+      await tester.pumpWidget(
+        WorkspaceApp(storage: storage, latestRelease: lookup),
+      );
+      await tester.pumpAndSettle();
+      expect(requests, 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await storage.write('{"version":1,"autoCheckUpdates":true}');
+      await tester.pumpWidget(
+        WorkspaceApp(storage: storage, latestRelease: lookup),
+      );
+      await tester.pumpAndSettle();
+      expect(requests, 1);
+      expect(find.widgetWithText(Tab, 'Repositories'), findsOneWidget);
+      response.complete('v9.4.0');
+      await tester.pumpAndSettle();
+    },
+  );
 }

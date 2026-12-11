@@ -111,6 +111,7 @@ class WorkspaceAppState extends State<WorkspaceApp> {
                   store: _dependencies.store,
                   checkGitExecutable: _dependencies.checkGitExecutable,
                   chooseDirectory: _dependencies.chooseDirectory,
+                  updateChecksAvailable: _dependencies.releaseChecks != null,
                   backgroundFetchAvailable:
                       _dependencies.backgroundFetchAvailable &&
                       _dependencies.synchronize != null,

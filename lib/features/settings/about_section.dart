@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-typedef LatestWorkspaceRelease = Future<String?> Function();
+import '../../domains/settings/release_checks.dart';
+
+export '../../domains/settings/release_checks.dart' show LatestWorkspaceRelease;
+
 typedef OpenSupportLink = Future<void> Function(Uri uri);
 
 String workspaceReleaseStatus(String current, String? latest) {
@@ -22,9 +25,9 @@ String workspaceReleaseStatus(String current, String? latest) {
 }
 
 class AboutSection extends StatefulWidget {
-  const AboutSection({this.latestRelease, this.openSupportLink, super.key});
+  const AboutSection({this.checks, this.openSupportLink, super.key});
 
-  final LatestWorkspaceRelease? latestRelease;
+  final ReleaseChecks? checks;
   final OpenSupportLink? openSupportLink;
 
   @override
@@ -33,25 +36,6 @@ class AboutSection extends StatefulWidget {
 
 class _AboutSectionState extends State<AboutSection> {
   static const _version = String.fromEnvironment('GIT_WORKSPACE_VERSION');
-  bool _checking = false;
-  String? _status;
-
-  Future<void> _check() async {
-    setState(() => _checking = true);
-    String status;
-    try {
-      status = workspaceReleaseStatus(_version, await widget.latestRelease!());
-    } catch (_) {
-      status = 'Could not check for updates. Try again.';
-    }
-    if (mounted) {
-      setState(() {
-        _checking = false;
-        _status = status;
-      });
-    }
-  }
-
   Future<void> _open(String path) async {
     try {
       await widget.openSupportLink!(
@@ -67,40 +51,71 @@ class _AboutSectionState extends State<AboutSection> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      ListTile(
-        title: const Text('Git Workspace'),
-        subtitle: Text(
-          _version.isEmpty ? 'Development build' : 'Version $_version',
-        ),
-        trailing: widget.latestRelease == null
-            ? null
-            : OutlinedButton(
-                onPressed: _checking ? null : _check,
-                child: Text(_checking ? 'Checking…' : 'Check for updates'),
-              ),
-      ),
-      if (_status case final status?)
-        ListTile(title: Semantics(liveRegion: true, child: Text(status))),
-      if (widget.openSupportLink != null)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Wrap(
-            spacing: 8,
-            children: [
-              TextButton(
-                onPressed: () => _open('releases'),
-                child: const Text('Release notes'),
-              ),
-              TextButton(
-                onPressed: () => _open('issues'),
-                child: const Text('Get support'),
-              ),
-            ],
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([widget.checks]),
+    builder: (context, _) {
+      final checks = widget.checks;
+      final checked = checks?.lastChecked;
+      final locale = MaterialLocalizations.of(context);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            title: const Text('Git Workspace'),
+            subtitle: Text(
+              _version.isEmpty ? 'Development build' : 'Version $_version',
+            ),
+            trailing: checks == null
+                ? null
+                : OutlinedButton(
+                    onPressed: checks.checking ? null : checks.check,
+                    child: Text(
+                      checks.checking ? 'Checking…' : 'Check for updates',
+                    ),
+                  ),
           ),
-        ),
-    ],
+          if (checked != null)
+            ListTile(
+              title: Semantics(
+                liveRegion: true,
+                child: Text(
+                  checks!.failed
+                      ? 'Could not check for updates. Try again.'
+                      : workspaceReleaseStatus(_version, checks.latest),
+                ),
+              ),
+              subtitle: Text(
+                'Last checked ${locale.formatShortDate(checked)} · '
+                '${locale.formatTimeOfDay(TimeOfDay.fromDateTime(checked))}',
+              ),
+            ),
+          if (widget.openSupportLink != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: () => _open(''),
+                    child: const Text('Source code'),
+                  ),
+                  TextButton(
+                    onPressed: () => _open('tree/main/docs'),
+                    child: const Text('Documentation'),
+                  ),
+                  TextButton(
+                    onPressed: () => _open('releases'),
+                    child: const Text('Release notes & downloads'),
+                  ),
+                  TextButton(
+                    onPressed: () => _open('issues'),
+                    child: const Text('Get support'),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      );
+    },
   );
 }

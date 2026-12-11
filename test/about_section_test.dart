@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/features/settings/about_section.dart';
+import 'package:git_workspace/domains/settings/release_checks.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   test('stable release comparisons use numeric version components', () {
@@ -20,5 +24,40 @@ void main() {
       workspaceReleaseStatus('1.2.9', null),
       'No stable release information is available.',
     );
+  });
+
+  test('concurrent update checks share the request and leave a usable failure state', () async {
+    final response = Completer<String?>();
+    var requested = 0;
+    final checks = ReleaseChecks(() {
+      requested++;
+      return response.future;
+    });
+    addTearDown(checks.dispose);
+    final first = checks.check();
+    expect(checks.check(), same(first));
+    expect(checks.checking, isTrue);
+    response.completeError(StateError('network unavailable'));
+    await first;
+    expect(requested, 1);
+    expect(checks.checking, isFalse);
+    expect(checks.lastChecked, isNotNull);
+    expect(checks.failed, isTrue);
+  });
+
+  testWidgets('manual update check reports the latest release and check time', (
+    tester,
+  ) async {
+    final checks = ReleaseChecks(() async => 'v9.4.0');
+    addTearDown(checks.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: AboutSection(checks: checks)),
+      ),
+    );
+    await tester.tap(find.text('Check for updates'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('v9.4.0'), findsOneWidget);
+    expect(find.textContaining('Last checked'), findsOneWidget);
   });
 }

@@ -19,6 +19,7 @@ class OnboardingPage extends StatefulWidget {
     required this.tools,
     required this.complete,
     required this.backgroundFetchAvailable,
+    this.updateChecksAvailable = false,
     this.chooseDirectory,
     this.checkGitExecutable,
     super.key,
@@ -28,6 +29,7 @@ class OnboardingPage extends StatefulWidget {
   final SetupTools tools;
   final Future<void> Function(void Function(SettingsDraft)) complete;
   final bool backgroundFetchAvailable;
+  final bool updateChecksAvailable;
   final ChooseDirectory? chooseDirectory;
   final CheckGitExecutable? checkGitExecutable;
 
@@ -42,6 +44,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
   late final _roots = _settings.read(AppSettings.monitoredFolders).toSet();
   late var _scan = _settings.read(AppSettings.scanOnStartup);
   late var _fetch = _settings.read(AppSettings.backgroundFetch);
+  late var _updates = _settings.read(AppSettings.autoCheckUpdates);
+  bool get _showBackgroundStep =>
+      widget.backgroundFetchAvailable || widget.updateChecksAvailable;
   var _step = _Step.welcome;
   var _saving = false;
   var _picking = false;
@@ -82,6 +87,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
         draft.write(AppSettings.scanOnStartup, _scan);
         if (widget.backgroundFetchAvailable) {
           draft.write(AppSettings.backgroundFetch, _fetch);
+        }
+        if (widget.updateChecksAvailable) {
+          draft.write(AppSettings.autoCheckUpdates, _updates);
         }
       });
     } catch (_) {
@@ -171,14 +179,24 @@ class _OnboardingPageState extends State<OnboardingPage> {
         ],
       ),
       _Step.background => (
-        'Background fetch',
-        'Git fetch checks for remote changes without changing working files.',
+        'Background preferences',
+        'Choose which checks Git Workspace can run automatically.',
         <Widget>[
-          SwitchListTile(
-            title: const Text('Enable background fetch'),
-            value: _fetch,
-            onChanged: (value) => setState(() => _fetch = value),
-          ),
+          if (widget.backgroundFetchAvailable)
+            SwitchListTile(
+              title: const Text('Enable background fetch'),
+              subtitle: const Text(
+                'Check remotes for new commits without changing working files.',
+              ),
+              value: _fetch,
+              onChanged: (value) => setState(() => _fetch = value),
+            ),
+          if (widget.updateChecksAvailable)
+            SwitchListTile(
+              title: const Text('Check for updates on startup'),
+              value: _updates,
+              onChanged: (value) => setState(() => _updates = value),
+            ),
         ],
       ),
       _Step.review => (
@@ -210,6 +228,11 @@ class _OnboardingPageState extends State<OnboardingPage> {
               title: const Text('Background fetch'),
               subtitle: Text(_fetch ? 'Enabled' : 'Off'),
             ),
+          if (widget.updateChecksAvailable)
+            ListTile(
+              title: const Text('Update checks'),
+              subtitle: Text(_updates ? 'On startup' : 'Manual'),
+            ),
         ],
       ),
       _Step.tools => throw StateError(
@@ -218,7 +241,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
     };
 
     void next() {
-      if (_step == _Step.repositories && !widget.backgroundFetchAvailable) {
+      if (_step == _Step.repositories && !_showBackgroundStep) {
         setState(() => _step = _Step.review);
       } else {
         _next();
@@ -226,7 +249,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
     }
 
     void back() {
-      if (_step == _Step.review && !widget.backgroundFetchAvailable) {
+      if (_step == _Step.review && !_showBackgroundStep) {
         setState(() => _step = _Step.repositories);
       } else {
         _back();

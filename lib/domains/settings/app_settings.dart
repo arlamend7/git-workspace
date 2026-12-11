@@ -113,6 +113,12 @@ abstract final class AppSettings {
       FetchInterval.fifteenMinutes;
   static int _intervalMinutes(FetchInterval value) => value.minutes;
 
+  static const autoCheckUpdates = Setting<bool>(
+    'autoCheckUpdates',
+    _enabledByDefault,
+    _identity,
+  );
+
   static const confirmDirtyPull = Setting<bool>(
     'confirmDirtyPull',
     _enabledByDefault,

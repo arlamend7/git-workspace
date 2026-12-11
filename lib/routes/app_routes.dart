@@ -133,7 +133,7 @@ class WorkspaceNavigation {
         backgroundFetchAvailable:
             dependencies.backgroundFetchAvailable &&
             dependencies.synchronize != null,
-        latestRelease: dependencies.latestRelease,
+        releaseChecks: dependencies.releaseChecks,
         checkGitExecutable: dependencies.checkGitExecutable,
         openSupportLink: dependencies.openSupportLink,
         openDesktopSetup: switch (dependencies.setupTools) {

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domains/repositories/contracts/repository_launcher.dart';
 import '../../domains/settings/app_settings.dart';
 import '../../domains/settings/settings_service.dart';
+import '../../domains/settings/release_checks.dart';
 import '../../domains/storage/contracts/workspace_storage.dart';
 import '../../domains/storage/services/workspace_store.dart';
 import '../../shared/themes/workspace_theme.dart';
@@ -21,7 +22,7 @@ class SettingsPage extends StatefulWidget {
   const SettingsPage({
     required this.store,
     this.chooseDirectory,
-    this.latestRelease,
+    this.releaseChecks,
     this.checkGitExecutable,
     this.openSupportLink,
     this.openDesktopSetup,
@@ -41,7 +42,7 @@ class SettingsPage extends StatefulWidget {
   final bool backgroundFetchAvailable;
   final bool dirtyPullConfirmationAvailable;
   final ChooseDirectory? chooseDirectory;
-  final LatestWorkspaceRelease? latestRelease;
+  final ReleaseChecks? releaseChecks;
   final CheckGitExecutable? checkGitExecutable;
   final OpenSupportLink? openSupportLink;
   final VoidCallback? openDesktopSetup;
@@ -334,8 +335,17 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
         ]),
         _section('About & Updates', Icons.info_outline, [
+          if (widget.releaseChecks != null)
+            SwitchListTile(
+              title: const Text('Check for updates on startup'),
+              subtitle: const Text(
+                'Checks stable releases. Installation is manual.',
+              ),
+              value: _settings.read(AppSettings.autoCheckUpdates),
+              onChanged: (value) => _save(AppSettings.autoCheckUpdates, value),
+            ),
           AboutSection(
-            latestRelease: widget.latestRelease,
+            checks: widget.releaseChecks,
             openSupportLink: widget.openSupportLink,
           ),
         ]),
