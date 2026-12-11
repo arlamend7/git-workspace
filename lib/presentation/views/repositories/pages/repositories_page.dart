@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +8,8 @@ import '../../../../domains/repositories/models/catalog_repository.dart';
 import '../../../../domains/repositories/models/checkout.dart';
 import '../../../../domains/repositories/services/repositories.dart';
 import '../../../../domains/repositories/services/repository_credential_filter.dart';
+import '../../../../domains/settings/app_settings.dart';
+import '../../../../domains/settings/settings_service.dart';
 import '../../../../shared/themes/workspace_theme.dart';
 import '../../../../shared/widgets/workspace_page.dart';
 import '../widgets/repository_action_menu.dart';
@@ -50,6 +53,21 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
   @override
   void initState() {
     super.initState();
+    final settings = SettingsService(widget.repositories.store);
+    if (settings.read(AppSettings.rememberRepositoryFilters)) {
+      final view = settings.read(AppSettings.repositoryView);
+      _filter =
+          _Filter.values.where((option) => option.name == view).firstOrNull ??
+          _Filter.all;
+      final saved = settings
+          .read(AppSettings.repositoryCredentialFilters)
+          .toSet();
+      _credentialFilters.addAll(
+        _credentialOptions.keys.where(
+          (filter) => saved.contains(_filterKey(filter)),
+        ),
+      );
+    }
     widget.accounts?.addListener(_accountsChanged);
   }
 
@@ -71,7 +89,44 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
 
   void _accountsChanged() {
     if (!mounted) return;
-    setState(() => _credentialFilters.retainAll(_credentialOptions.keys));
+    final removed = _credentialFilters.difference(
+      _credentialOptions.keys.toSet(),
+    );
+    setState(() => _credentialFilters.removeAll(removed));
+    if (removed.isNotEmpty) unawaited(_rememberFilters());
+  }
+
+  String _filterKey(CredentialFilter filter) => jsonEncode([
+    filter.relationship.name,
+    filter.accountId,
+    filter.credentialId,
+  ]);
+
+  Future<void> _rememberFilters() async {
+    final settings = SettingsService(widget.repositories.store);
+    if (!settings.read(AppSettings.rememberRepositoryFilters)) return;
+    final view = _filter.name;
+    final filters = _credentialFilters.map(_filterKey).toList();
+    try {
+      await settings.edit((draft) {
+        if (!draft.read(AppSettings.rememberRepositoryFilters)) return;
+        draft.write(AppSettings.repositoryView, view);
+        draft.write(AppSettings.repositoryCredentialFilters, filters);
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not remember repository filters.'),
+          ),
+        );
+      }
+    }
+  }
+
+  void _changeFilters(VoidCallback change) {
+    setState(change);
+    unawaited(_rememberFilters());
   }
 
   Map<CredentialFilter, String> get _credentialOptions {
@@ -101,14 +156,14 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
       MenuItemButton(
         onPressed: _credentialFilters.isEmpty
             ? null
-            : () => setState(_credentialFilters.clear),
+            : () => _changeFilters(_credentialFilters.clear),
         child: const Text('All credentials'),
       ),
       for (final option in _credentialOptions.entries)
         CheckboxMenuButton(
           value: _credentialFilters.contains(option.key),
           closeOnActivate: false,
-          onChanged: (selected) => setState(() {
+          onChanged: (selected) => _changeFilters(() {
             if (selected == true) {
               _credentialFilters.add(option.key);
             } else {
@@ -236,7 +291,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                 ChoiceChip(
                   label: Text(label),
                   selected: _filter == filter,
-                  onSelected: (_) => setState(() => _filter = filter),
+                  onSelected: (_) => _changeFilters(() => _filter = filter),
                 ),
               if (widget.accounts != null) _credentialMenu(),
             ],

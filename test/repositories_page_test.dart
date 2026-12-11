@@ -13,6 +13,8 @@ import 'package:git_workspace/domains/repositories/models/discovery_result.dart'
 import 'package:git_workspace/domains/repositories/models/git_remote.dart';
 import 'package:git_workspace/domains/repositories/services/repositories.dart';
 import 'package:git_workspace/domains/storage/services/workspace_store.dart';
+import 'package:git_workspace/domains/settings/app_settings.dart';
+import 'package:git_workspace/domains/settings/settings_service.dart';
 import 'package:git_workspace/presentation/views/repositories/pages/repositories_page.dart';
 import 'package:git_workspace/presentation/views/repositories/widgets/repository_action_menu.dart';
 import 'package:git_workspace/shared/themes/workspace_theme.dart';
@@ -325,17 +327,16 @@ void main() {
           'work',
         ]),
       ];
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: workspaceTheme(Brightness.dark),
-          home: Scaffold(
-            body: RepositoriesPage(
-              repositories: repositories,
-              accounts: accounts,
-            ),
+      Widget page() => MaterialApp(
+        theme: workspaceTheme(Brightness.dark),
+        home: Scaffold(
+          body: RepositoriesPage(
+            repositories: repositories,
+            accounts: accounts,
           ),
         ),
       );
+      await tester.pumpWidget(page());
       await tester.tap(find.text('Credentials'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('GitHub · Work'));
@@ -356,9 +357,35 @@ void main() {
       expect(find.text('Offline repo'), findsOneWidget);
       expect(find.text('Local repo'), findsNothing);
       expect(find.text('org/online'), findsNothing);
+      Future<void> reopen() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(page());
+        await tester.pumpAndSettle();
+      }
+
+      await reopen();
+      expect(find.text('Credentials (2)'), findsOneWidget);
+      expect(
+        tester
+            .widget<ChoiceChip>(
+              find.widgetWithText(ChoiceChip, 'Downloaded (2)'),
+            )
+            .selected,
+        isTrue,
+      );
       await accounts.remove('work');
       await tester.pumpAndSettle();
       expect(find.text('Credentials (1)'), findsOneWidget);
+      await SettingsService(store)
+          .write(AppSettings.rememberRepositoryFilters, false);
+      await reopen();
+      expect(find.text('Credentials'), findsOneWidget);
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All (3)'))
+            .selected,
+        isTrue,
+      );
       expect(discovery.requests, isEmpty);
     },
   );

@@ -77,6 +77,20 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  Future<void> _rememberRepositoryFilters(bool value) async {
+    try {
+      await _settings.edit((draft) {
+        draft.write(AppSettings.rememberRepositoryFilters, value);
+        if (!value) {
+          draft.write(AppSettings.repositoryView, null);
+          draft.write(AppSettings.repositoryCredentialFilters, <String>[]);
+        }
+      });
+    } catch (_) {
+      _showError('Could not save the repository filter preference.');
+    }
+  }
+
   Future<void> _setStartupPage(StartupPage page) async {
     try {
       await _settings.edit((draft) {
@@ -283,6 +297,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 if (value != null) _setStartupPage(value);
               },
             ),
+          ),
+          SwitchListTile(
+            title: const Text('Remember repository filters'),
+            value: _settings.read(AppSettings.rememberRepositoryFilters),
+            onChanged: _rememberRepositoryFilters,
           ),
           SwitchListTile(
             title: const Text('Scan monitored folders on startup'),

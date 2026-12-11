@@ -70,6 +70,22 @@ abstract final class AppSettings {
       .firstOrNull;
   static String? _lastOpenedPageName(RememberedPage? value) => value?.name;
 
+  static const rememberRepositoryFilters = Setting<bool>(
+    'rememberRepositoryFilters',
+    _enabledByDefault,
+    _identity,
+  );
+  static const repositoryView = Setting<String?>(
+    'repositoryView',
+    _path,
+    _path,
+  );
+  static const repositoryCredentialFilters = Setting<List<String>>(
+    'repositoryCredentialFilters',
+    _strings,
+    _encodeStrings,
+  );
+
   static const scanOnStartup = Setting<bool>(
     'scanOnStartup',
     _enabledByDefault,
