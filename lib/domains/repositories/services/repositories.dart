@@ -219,8 +219,9 @@ class Repositories extends ChangeNotifier {
   Future<List<String>>? _activeHostedScan;
   Future<List<String>>? _activeLocalScan;
   bool _disposed = false;
+  bool _hasLocalSnapshot = false;
 
-  bool get refreshing => _activeRefresh != null;
+  bool get refreshing => _activeRefresh != null || _activeLocalScan != null;
 
   Future<void> refresh() {
     if (_disposed) return Future.value();
@@ -233,6 +234,26 @@ class Repositories extends ChangeNotifier {
   Future<void> refreshAfterGitOperation() async {
     await _activeRefresh;
     await refresh();
+  }
+
+  Future<void> refreshAddedRoot(String root) async {
+    while (true) {
+      final active = _activeRefresh ?? _activeLocalScan;
+      if (active == null) break;
+      await active;
+    }
+    if (_disposed || !roots.contains(root)) return;
+    final local = _activeLocalScan = _hasLocalSnapshot
+        ? _discoverLocal(addedRoot: root)
+        : _discoverLocal();
+    notifyListeners();
+    try {
+      _localWarnings = {..._localWarnings, ...await local}.toList();
+    } finally {
+      _activeLocalScan = null;
+    }
+    await _reconcileRegisteredLinks();
+    if (!_disposed) notifyListeners();
   }
 
   /// Called after authentication changes. Reuses the current local results.
@@ -252,6 +273,7 @@ class Repositories extends ChangeNotifier {
 
   Future<void> _discover() async {
     try {
+      await _activeLocalScan;
       if (_disposed) return;
       final local = _activeLocalScan = _discoverLocal();
       final hosted = _loadHosted().then((result) {
@@ -271,21 +293,25 @@ class Repositories extends ChangeNotifier {
     }
   }
 
-  Future<List<String>> _discoverLocal() async {
+  Future<List<String>> _discoverLocal({String? addedRoot}) async {
     try {
       final linked = (store.get<List<dynamic>>('registeredCheckouts') ?? [])
           .cast<String>();
       final validate = validateCheckout;
       final result = await discovery.discover(
-        [...roots, if (validate == null) ...linked],
+        addedRoot == null
+            ? [...roots, if (validate == null) ...linked]
+            : [addedRoot],
         recursive: store.get<bool>('recursive') ?? true,
         excludes: (store.get<List<dynamic>>('excludes') ?? []).cast<String>(),
       );
       final found = {
+        if (addedRoot != null)
+          for (final checkout in checkouts) checkout.path: checkout,
         for (final checkout in result.checkouts) checkout.path: checkout,
       };
       final scanWarnings = [...result.warnings];
-      if (validate != null) {
+      if (validate != null && addedRoot == null) {
         for (final path in linked) {
           if (found.containsKey(path)) continue;
           try {
@@ -298,6 +324,7 @@ class Repositories extends ChangeNotifier {
       }
       checkouts = found.values.toList()
         ..sort((a, b) => a.path.compareTo(b.path));
+      _hasLocalSnapshot = true;
       return scanWarnings;
     } catch (_) {
       return [

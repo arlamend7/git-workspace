@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 
 class _DeferredDiscovery implements RepositoryDiscovery {
   final requests = <Completer<DiscoveryResult>>[];
+  final scannedRoots = <List<String>>[];
 
   @override
   Future<DiscoveryResult> discover(
@@ -29,6 +30,7 @@ class _DeferredDiscovery implements RepositoryDiscovery {
   }) {
     final request = Completer<DiscoveryResult>();
     requests.add(request);
+    scannedRoots.add(List.of(roots));
     return request.future;
   }
 }
@@ -67,6 +69,49 @@ void main() {
     },
   );
 
+  test(
+    'adding a monitored folder scans only that root after a local snapshot',
+    () async {
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      final discovery = _DeferredDiscovery();
+      final repositories = Repositories(store, discovery);
+      addTearDown(repositories.dispose);
+      addTearDown(store.dispose);
+      await store.change((data) => data['roots'] = ['/first']);
+      final initial = repositories.refresh();
+      await Future<void>.delayed(Duration.zero);
+      discovery.requests.single.complete(
+        const DiscoveryResult([
+          Checkout(
+            path: '/first/one',
+            name: 'one',
+            branch: null,
+            changedFiles: 0,
+          ),
+        ]),
+      );
+      await initial;
+      await store.change((data) => data['roots'] = ['/first', '/second']);
+      final added = repositories.refreshAddedRoot('/second');
+      await Future<void>.delayed(Duration.zero);
+      expect(discovery.scannedRoots, [
+        ['/first'],
+        ['/second'],
+      ]);
+      discovery.requests.last.complete(
+        const DiscoveryResult([
+          Checkout(
+            path: '/second/two',
+            name: 'two',
+            branch: null,
+            changedFiles: 0,
+          ),
+        ]),
+      );
+      await added;
+      expect(repositories.checkouts.map((repo) => repo.name), ['one', 'two']);
+    },
+  );
   testWidgets('refresh loads checkouts and search and filter narrow them', (
     tester,
   ) async {

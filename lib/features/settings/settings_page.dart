@@ -17,6 +17,7 @@ class SettingsPage extends StatefulWidget {
     this.openSupportLink,
     this.openDesktopSetup,
     this.onFoldersChanged,
+    this.onMonitoredRootAdded,
     this.backgroundFetchAvailable = false,
     super.key,
   });
@@ -28,6 +29,7 @@ class SettingsPage extends StatefulWidget {
   final OpenSupportLink? openSupportLink;
   final VoidCallback? openDesktopSetup;
   final Future<void> Function()? onFoldersChanged;
+  final Future<void> Function(String root)? onMonitoredRootAdded;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -106,6 +108,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   FoldersSection(
                     store: widget.store,
                     onChanged: widget.onFoldersChanged ?? () async {},
+                    onRootAdded: widget.onMonitoredRootAdded,
                     chooseDirectory: widget.chooseDirectory,
                   )
                 else if (title == 'Synchronization') ...[

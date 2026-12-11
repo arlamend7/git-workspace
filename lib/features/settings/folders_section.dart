@@ -9,22 +9,27 @@ class FoldersSection extends StatefulWidget {
     required this.store,
     required this.onChanged,
     this.chooseDirectory,
+    this.onRootAdded,
     super.key,
   });
 
   final WorkspaceStore store;
   final Future<void> Function() onChanged;
   final ChooseDirectory? chooseDirectory;
+  final Future<void> Function(String root)? onRootAdded;
 
   @override
   State<FoldersSection> createState() => _FoldersSectionState();
 }
 
 class _FoldersSectionState extends State<FoldersSection> {
-  Future<void> _update(void Function(Map<String, dynamic>) edit) async {
+  Future<void> _update(
+    void Function(Map<String, dynamic>) edit, {
+    Future<void> Function()? afterSave,
+  }) async {
     try {
       await widget.store.change(edit);
-      await widget.onChanged();
+      await (afterSave ?? widget.onChanged)();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -82,10 +87,15 @@ class _FoldersSectionState extends State<FoldersSection> {
             onPressed: () async {
               final path = await _pick('Add monitored folder');
               if (path == null || path.isEmpty || roots.contains(path)) return;
-              await _update((state) {
-                final current = (state['roots'] as List<dynamic>?) ?? [];
-                state['roots'] = {...current, path}.toList();
-              });
+              await _update(
+                (state) {
+                  final current = (state['roots'] as List<dynamic>?) ?? [];
+                  state['roots'] = {...current, path}.toList();
+                },
+                afterSave: widget.onRootAdded == null
+                    ? null
+                    : () => widget.onRootAdded!(path),
+              );
             },
           ),
         ),
