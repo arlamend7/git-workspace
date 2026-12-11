@@ -36,6 +36,8 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
   var _stopRequested = false;
   var _checked = 0;
   var _skipped = 0;
+  var _known = 0;
+  final _elapsed = Stopwatch();
   List<String> _found = [];
   final _selected = <String>{};
   String? _error;
@@ -47,6 +49,7 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
   }
 
   Future<void> _scan() async {
+    _elapsed.start();
     try {
       final result = await widget.scan(
         monitoredFolders: widget.monitoredFolders,
@@ -58,9 +61,9 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
       );
       if (!mounted || _cancelled) return;
       setState(() {
-        _found = result.folders
-            .where((path) => !widget.knownFolders.contains(path))
-            .toList();
+        final unique = result.folders.toSet();
+        _known = unique.intersection(widget.knownFolders).length;
+        _found = unique.difference(widget.knownFolders).toList();
         _selected.addAll(_found);
         _skipped = result.skipped;
       });
@@ -71,6 +74,7 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
         setState(() => _error = 'Could not scan for Git repositories.');
       }
     } finally {
+      _elapsed.stop();
       if (mounted && !_cancelled) setState(() => _scanning = false);
     }
   }
@@ -148,10 +152,21 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
                     ? 'Stopping the scan…'
                     : _scanning
                     ? 'Searching the selected folder and its subfolders. $_checked folders checked.'
+                    : _stopRequested
+                    ? 'Scan stopped. Review the results found so far.'
                     : _found.isEmpty
                     ? 'No additional Git working trees found.'
                     : 'Select the repositories to link.',
               ),
+              if (!_scanning && _error == null)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    '${_found.length} available to link · $_known already listed · '
+                    '${(_elapsed.elapsedMilliseconds / 1000).toStringAsFixed(1)} s',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
               if (_skipped > 0)
                 Text('Skipped $_skipped unreadable or invalid folders.'),
               if (_error case final error?)

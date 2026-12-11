@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/app/workspace_app.dart';
 import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
+import 'package:git_workspace/data/repositories/memory_discovery.dart';
 import 'package:git_workspace/domains/accounts/contracts/hosted_account_access.dart';
 import 'package:git_workspace/domains/accounts/models/git_account.dart';
 import 'package:git_workspace/domains/repositories/models/catalog_repository.dart';
@@ -169,6 +170,14 @@ void main() {
     await tester.pumpWidget(
       WorkspaceApp(
         storage: storage,
+        discovery: const MemoryDiscovery([
+          Checkout(
+            path: '/projects/known',
+            name: 'known',
+            branch: null,
+            changedFiles: 0,
+          ),
+        ]),
         chooseDirectory: () async {
           picked = true;
           return '/projects';
@@ -184,7 +193,12 @@ void main() {
               expect(monitoredFolders, ['/projects']);
               onProgress(9);
               return (
-                folders: ['/projects/first', '/projects/second'],
+                folders: [
+                  '/projects/first',
+                  '/projects/second',
+                  '/projects/known',
+                  '/projects/first',
+                ],
                 skipped: 1,
               );
             },
@@ -204,6 +218,17 @@ void main() {
     expect(
       find.text('Skipped 1 unreadable or invalid folders.'),
       findsOneWidget,
+    );
+    expect(
+      find.textContaining('2 available to link · 1 already listed'),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('/projects/known'),
+      ),
+      findsNothing,
     );
     await tester.tap(find.text('/projects/second'));
     await tester.pumpAndSettle();
