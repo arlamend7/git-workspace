@@ -115,6 +115,54 @@ void main() {
     },
   );
 
+  test('clearing the repository cache preserves registrations, accounts and bindings', () async {
+    final store = WorkspaceStore(MemoryWorkspaceStorage());
+    addTearDown(store.dispose);
+    await store.change((data) {
+      data.addAll({
+        'roots': ['/monitored'],
+        'registeredCheckouts': ['/projects/registered'],
+        'accounts': [
+          {'id': 'saved'},
+        ],
+        'remoteAccounts': [
+          {'accountId': 'saved'},
+        ],
+      });
+    });
+    const checkout = Checkout(
+      path: '/projects/registered',
+      name: 'Registered repo',
+      branch: 'main',
+      changedFiles: 0,
+    );
+    final repositories = Repositories(store, const MemoryDiscovery([checkout]));
+    addTearDown(repositories.dispose);
+    await repositories.refreshLocal();
+    repositories.catalog = const [
+      CatalogRepository('test/repo', 'https://github.com/test/repo.git', [
+        'saved',
+      ]),
+    ];
+
+    await repositories.clearCache();
+    expect(repositories.checkouts, isEmpty);
+    expect(repositories.catalog, isEmpty);
+    expect(repositories.roots, ['/monitored']);
+    expect(store.get<List<dynamic>>('registeredCheckouts'), [
+      '/projects/registered',
+    ]);
+    expect(store.get<List<dynamic>>('accounts'), [
+      {'id': 'saved'},
+    ]);
+    expect(store.get<List<dynamic>>('remoteAccounts'), [
+      {'accountId': 'saved'},
+    ]);
+
+    await repositories.refreshLocal();
+    expect(repositories.checkouts, [checkout]);
+  });
+
   test('refreshes only the checkout changed by a Git operation', () async {
     final store = WorkspaceStore(MemoryWorkspaceStorage());
     final discovery = _DeferredDiscovery();

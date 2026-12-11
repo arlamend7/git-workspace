@@ -249,6 +249,22 @@ class Repositories extends ChangeNotifier {
     return refresh;
   }
 
+  Future<void> clearCache() async {
+    while (!_disposed) {
+      final active = _activeRefresh ?? _activeLocalScan ?? _activeHostedScan;
+      if (active == null) break;
+      await active;
+    }
+    if (_disposed) return;
+    checkouts = [];
+    catalog = [];
+    _hasLocalSnapshot = false;
+    _localWarnings = [];
+    hostedWarnings = [];
+    _linkWarning = null;
+    notifyListeners();
+  }
+
   Future<void> refreshAfterGitOperation({Iterable<String>? paths}) async {
     final validate = validateCheckout;
     if (paths == null || validate == null) {

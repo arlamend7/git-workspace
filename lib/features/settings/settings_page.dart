@@ -429,7 +429,16 @@ class _SettingsPageState extends State<SettingsPage> {
           if (widget.store.storage case final LocalWorkspaceStorage storage)
             ListTile(
               title: const Text('Workspace folder'),
-              subtitle: SelectableText(storage.workspaceDirectory),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SelectableText(storage.workspaceDirectory),
+                  const Text(
+                    'Contains preferences, repository links, account profiles and preference backups. '
+                    'Managed secrets use operating system credential storage.',
+                  ),
+                ],
+              ),
               trailing: widget.launchRepository == null
                   ? null
                   : _action(
@@ -444,6 +453,14 @@ class _SettingsPageState extends State<SettingsPage> {
             const ListTile(
               title: Text('Workspace storage'),
               subtitle: Text('In memory for this session'),
+            ),
+          if (widget.repositories case final repositories?)
+            ListTile(
+              title: const Text('Repository cache'),
+              subtitle: const Text(
+                'Discard current repository details and load them again when needed.',
+              ),
+              trailing: _action('Clear cache', repositories.clearCache),
             ),
           if (widget.preferencesFiles case final files?)
             PortablePreferencesActions(
