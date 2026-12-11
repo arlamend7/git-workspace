@@ -1,0 +1,17 @@
+# Repository discovery baseline
+
+Baseline `cafeb2b`. All 87 Flutter tests passed before discovery changes.
+
+| Area | Existing behavior | Gap |
+| --- | --- | --- |
+| Startup and manual refresh | `Repositories.refresh` coalesces parallel calls and runs monitored-folder and provider discovery concurrently. Registered checkouts are validated separately. | Settings changes and Git operations can repeat an entire scan. |
+| Auto-discover | The desktop folder picker provides the selected root. The dialog scans, lets users select results, and validates the selected folders before registration. | Its scanner and monitored refresh use separate traversal loops. Both enumerate contents beneath valid worktrees. Neither opens source files, but directory listing still yields their entries. |
+| Roots and exclusions | Auto-discover canonicalizes explicit roots and skips common system paths. Monitored refresh supports a recursive toggle and exact path or directory-name exclusions. | Exclusion rules differ between entry points. Broad-root overrides exist as an injected test or configuration input. |
+| Repository validation | Auto-discover and manually linked folders use `rev-parse --show-toplevel`; monitored refresh uses Git porcelain status after detecting a directory or file named `.git`. | The refresh scanner does not check that the marker belongs to the reported worktree root. |
+| Git invocations | Refresh runs a version check, status, remote names and effective fetch URL per remote, plus upstream configuration when applicable. Auto-discover checks Git and runs `rev-parse` per marker, then extracts checkout details only upon registration. | Git status itself can enumerate untracked files and remains necessary for the dirty-file display. |
+| Path identity | Local scans use canonical paths for visited keys and compare Windows paths case-insensitively. Registered paths are persisted by checkout path. | A raw path used in persistence can differ from the canonical key used by a scan. Linked worktrees must retain separate checkout identities. |
+| Hosted catalog and linking | GitHub has a provider catalog. Clonable suppression uses existing transport-neutral remote identities. Manual catalog linking validates the selected worktree and the matching host and namespace. | There is no explicit reconciled checkout-to-catalog relationship or normalized catalog index for automatic linking. |
+| Credential resolution | The account repository resolves an exact path, remote name and URL binding before attempting a compatible host default. Clone can record an explicitly chosen origin binding. | Repository filtering does not query credential relationships. A catalog account ID establishes catalog visibility, not access through every credential on that account. |
+| Repository screen | Search combines checkout name or path and hosted name with All, Downloaded and Clonable tabs. | Account and credential filters are absent. |
+| Background and persistence | Startup, settings and post-operation refresh use the current discovery contract. Background fetch uses existing checkouts. Workspace JSON persists settings and registrations separately from protected secrets. | No discovery cache or incremental reconciliation. |
+| Regression coverage | Existing tests cover worktrees, missing roots, exclusions, registration, hosted discovery, background behavior, authenticated Git operations and search. | Add traversal-boundary, malformed-marker descendant, catalog identity and credential filter coverage. |
