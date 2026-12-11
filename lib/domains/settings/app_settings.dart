@@ -1,5 +1,9 @@
 enum AppAppearance { system, light, dark }
 
+enum StartupPage { repositories, accounts, lastOpened }
+
+enum RememberedPage { repositories, accounts, settings }
+
 enum FetchInterval {
   fiveMinutes(5),
   fifteenMinutes(15),
@@ -46,6 +50,26 @@ abstract final class AppSettings {
     _strings,
     _encodeStrings,
   );
+  static const startupPage = Setting<StartupPage?>(
+    'startupPage',
+    _startupPage,
+    _startupPageName,
+  );
+  static StartupPage? _startupPage(Object? value) => StartupPage.values
+      .where((candidate) => candidate.name == value)
+      .firstOrNull;
+  static String? _startupPageName(StartupPage? value) => value?.name;
+
+  static const lastOpenedPage = Setting<RememberedPage?>(
+    'lastOpenedPage',
+    _lastOpenedPage,
+    _lastOpenedPageName,
+  );
+  static RememberedPage? _lastOpenedPage(Object? value) => RememberedPage.values
+      .where((candidate) => candidate.name == value)
+      .firstOrNull;
+  static String? _lastOpenedPageName(RememberedPage? value) => value?.name;
+
   static const scanOnStartup = Setting<bool>(
     'scanOnStartup',
     _enabledByDefault,

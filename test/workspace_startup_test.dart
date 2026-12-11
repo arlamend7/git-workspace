@@ -58,4 +58,26 @@ void main() {
       ]);
     },
   );
+
+  testWidgets('restores the most recently selected workspace tab on restart', (
+    tester,
+  ) async {
+    final storage = MemoryWorkspaceStorage();
+    await storage.write(
+      '{"version":1,"startupPage":"lastOpened","lastOpenedPage":"repositories"}',
+    );
+    int selected() =>
+        tester.widget<TabBar>(find.byType(TabBar)).controller!.index;
+    await tester.pumpWidget(WorkspaceApp(storage: storage));
+    await tester.pumpAndSettle();
+    expect(selected(), 1);
+    await tester.tap(find.widgetWithText(Tab, 'Settings'));
+    await tester.pumpAndSettle();
+    expect(selected(), 2);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(WorkspaceApp(storage: storage));
+    await tester.pumpAndSettle();
+    expect(selected(), 2);
+  });
 }

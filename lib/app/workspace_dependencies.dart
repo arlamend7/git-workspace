@@ -78,6 +78,9 @@ final class WorkspaceDependencies {
   final BranchOperations? branches;
   final bool backgroundFetchAvailable;
 
+  StartupPage get defaultStartupPage =>
+      setupTools == null ? StartupPage.accounts : StartupPage.repositories;
+
   bool get needsSetup {
     if (setupTools == null) return false;
     final settings = SettingsService(store);

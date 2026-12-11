@@ -7,11 +7,13 @@ class WorkspaceShell extends StatefulWidget {
   const WorkspaceShell({
     required this.initialTab,
     required this.pages,
+    this.onTabSelected,
     super.key,
   });
 
   final WorkspaceTab initialTab;
   final Map<WorkspaceTab, WidgetBuilder> pages;
+  final ValueChanged<WorkspaceTab>? onTabSelected;
 
   @override
   State<WorkspaceShell> createState() => _WorkspaceShellState();
@@ -39,6 +41,7 @@ class _WorkspaceShellState extends State<WorkspaceShell>
     final segmented = theme.platform == TargetPlatform.macOS;
     final navigation = TabBar(
       controller: _tabs,
+      onTap: (index) => widget.onTabSelected?.call(WorkspaceTab.values[index]),
       isScrollable: !segmented,
       padding: segmented ? null : EdgeInsets.symmetric(horizontal: layout.md),
       dividerHeight: segmented ? 0 : null,

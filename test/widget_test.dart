@@ -53,6 +53,8 @@ void main() {
     await tester.tap(find.text('Finish setup'));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.widgetWithText(Tab, 'Accounts'));
+    await tester.pumpAndSettle();
     expect(find.text('No Git accounts added.'), findsOneWidget);
     expect(find.text('Global Git identity'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());

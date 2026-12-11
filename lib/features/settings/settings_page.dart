@@ -31,6 +31,7 @@ class SettingsPage extends StatefulWidget {
     this.launchRepository,
     this.preferencesFiles,
     this.loginStartup,
+    this.defaultStartupPage = StartupPage.repositories,
     this.backgroundFetchAvailable = false,
     super.key,
   });
@@ -48,6 +49,7 @@ class SettingsPage extends StatefulWidget {
   final RepositoryLauncher? launchRepository;
   final PreferencesFiles? preferencesFiles;
   final LoginStartup? loginStartup;
+  final StartupPage defaultStartupPage;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -62,6 +64,19 @@ class _SettingsPageState extends State<SettingsPage> {
       await _settings.write(setting, value);
     } catch (_) {
       _showError('Could not save the preference. Try again.');
+    }
+  }
+
+  Future<void> _setStartupPage(StartupPage page) async {
+    try {
+      await _settings.edit((draft) {
+        draft.write(AppSettings.startupPage, page);
+        if (page == StartupPage.lastOpened) {
+          draft.write(AppSettings.lastOpenedPage, RememberedPage.settings);
+        }
+      });
+    } catch (_) {
+      _showError('Could not save the startup page.');
     }
   }
 
@@ -197,6 +212,24 @@ class _SettingsPageState extends State<SettingsPage> {
         _section('Startup & Background', Icons.power_settings_new, [
           if (widget.loginStartup case final service?)
             LoginStartupSetting(service: service),
+          Padding(
+            padding: EdgeInsets.all(WorkspaceLayout.of(context).md),
+            child: WorkspaceDropdown<StartupPage>(
+              key: ValueKey(_settings.read(AppSettings.startupPage)),
+              label: 'Open on startup',
+              value:
+                  _settings.read(AppSettings.startupPage) ??
+                  widget.defaultStartupPage,
+              options: const {
+                StartupPage.repositories: 'Repositories',
+                StartupPage.accounts: 'Accounts',
+                StartupPage.lastOpened: 'Last opened page',
+              },
+              onChanged: (value) {
+                if (value != null) _setStartupPage(value);
+              },
+            ),
+          ),
           SwitchListTile(
             title: const Text('Scan monitored folders on startup'),
             subtitle: const Text(

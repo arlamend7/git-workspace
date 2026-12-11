@@ -33,12 +33,38 @@ class WorkspaceNavigation {
   WorkspaceNavigation(this.dependencies);
 
   final WorkspaceDependencies dependencies;
+  late final _settings = SettingsService(dependencies.store);
+  late final WorkspaceTab _startupTab = switch (_settings.read(
+        AppSettings.startupPage,
+      ) ??
+      dependencies.defaultStartupPage) {
+    StartupPage.accounts => WorkspaceTab.accounts,
+    StartupPage.repositories => WorkspaceTab.repositories,
+    StartupPage.lastOpened => WorkspaceTab.values.byName(
+      (_settings.read(AppSettings.lastOpenedPage) ??
+              RememberedPage.repositories)
+          .name,
+    ),
+  };
+
+  Future<void> _rememberTab(WorkspaceTab tab) async {
+    final destination = RememberedPage.values.byName(tab.name);
+    try {
+      await _settings.edit((draft) {
+        if (draft.read(AppSettings.startupPage) == StartupPage.lastOpened) {
+          draft.write(AppSettings.lastOpenedPage, destination);
+        }
+      });
+    } catch (_) {
+      // Navigation remains available if writing optional restoration state fails.
+    }
+  }
 
   late final RouteDefinerRouter router = createMaterialRouter(
     routes: [
       RouteDefiner<void>.simple(
         path: '/',
-        builder: (_) => _buildWorkspace(WorkspaceTab.accounts),
+        builder: (_) => _buildWorkspace(_startupTab),
       ),
       for (final tab in WorkspaceTab.values)
         RouteDefiner<void>.simple(
@@ -63,6 +89,11 @@ class WorkspaceNavigation {
 
   Widget _buildWorkspace(WorkspaceTab initialTab) => WorkspaceShell(
     initialTab: initialTab,
+    onTabSelected: (tab) {
+      if (_settings.read(AppSettings.startupPage) == StartupPage.lastOpened) {
+        unawaited(_rememberTab(tab));
+      }
+    },
     pages: {
       WorkspaceTab.accounts: (context) => AccountsPage(
         accounts: dependencies.accounts,
@@ -86,6 +117,7 @@ class WorkspaceNavigation {
       WorkspaceTab.repositories: _buildRepositories,
       WorkspaceTab.settings: (context) => SettingsPage(
         store: dependencies.store,
+        defaultStartupPage: dependencies.defaultStartupPage,
         chooseDirectory: dependencies.chooseDirectory,
         onFoldersChanged: dependencies.repositories.refreshLocal,
         onRefreshCatalog: dependencies.hostedAccountAccess == null
