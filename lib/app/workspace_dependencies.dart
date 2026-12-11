@@ -54,6 +54,7 @@ final class WorkspaceDependencies {
 
   final WorkspaceStore store;
   BackgroundFetch? _backgroundFetch;
+  bool _started = false;
   late final AccountRepository accounts;
   late final Repositories repositories;
   final HostedAccountAccess? hostedAccountAccess;
@@ -87,10 +88,7 @@ final class WorkspaceDependencies {
     return value is List && value.isNotEmpty;
   }
 
-  Future<void> initialize() async {
-    await store.load();
-    if (!needsSetup) _startWorkspace();
-  }
+  Future<void> initialize() => store.load();
 
   Future<void> completeSetup() async {
     await SettingsService(store).edit((draft) {
@@ -100,11 +98,17 @@ final class WorkspaceDependencies {
       );
       draft.write(AppSettings.desktopSetupCompleted, true);
     });
-    _startWorkspace();
   }
 
-  void _startWorkspace() {
-    unawaited(repositories.refresh());
+  void startWorkspace() {
+    if (_started || needsSetup) return;
+    _started = true;
+    unawaited(
+      repositories.refresh(
+        scanMonitoredFolders: SettingsService(store)
+            .read(AppSettings.scanOnStartup),
+      ),
+    );
     if (synchronize case final operations? when backgroundFetchAvailable) {
       _backgroundFetch = BackgroundFetch(store, repositories, operations)
         ..start();

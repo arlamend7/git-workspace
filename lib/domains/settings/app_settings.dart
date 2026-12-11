@@ -33,6 +33,11 @@ abstract final class AppSettings {
     _strings,
     _encodeStrings,
   );
+  static const scanOnStartup = Setting<bool>(
+    'scanOnStartup',
+    _enabledByDefault,
+    _identity,
+  );
   static const recursive = Setting<bool>(
     'recursive',
     _enabledByDefault,

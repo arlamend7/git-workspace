@@ -9,6 +9,7 @@ import '../../storage/services/workspace_store.dart';
 import '../contracts/repository_discovery.dart';
 import '../models/catalog_repository.dart';
 import '../models/checkout.dart';
+import '../models/discovery_result.dart';
 import '../models/git_remote.dart';
 
 class Repositories extends ChangeNotifier {
@@ -237,10 +238,12 @@ class Repositories extends ChangeNotifier {
 
   bool get refreshing => _activeRefresh != null || _activeLocalScan != null;
 
-  Future<void> refresh() {
+  Future<void> refresh({bool scanMonitoredFolders = true}) {
     if (_disposed) return Future.value();
     if (_activeRefresh case final active?) return active;
-    final refresh = _activeRefresh = Future<void>.microtask(_discover);
+    final refresh = _activeRefresh = Future<void>.microtask(
+      () => _discover(scanMonitoredFolders: scanMonitoredFolders),
+    );
     notifyListeners();
     return refresh;
   }
@@ -318,11 +321,13 @@ class Repositories extends ChangeNotifier {
     });
   }
 
-  Future<void> _discover() async {
+  Future<void> _discover({required bool scanMonitoredFolders}) async {
     try {
       await _activeLocalScan;
       if (_disposed) return;
-      final local = _activeLocalScan = _discoverLocal();
+      final local = _activeLocalScan = _discoverLocal(
+        scanMonitoredFolders: scanMonitoredFolders,
+      );
       final hosted = _loadHosted().then((result) {
         hostedWarnings = result;
         if (!_disposed) notifyListeners();
@@ -340,18 +345,28 @@ class Repositories extends ChangeNotifier {
     }
   }
 
-  Future<List<String>> _discoverLocal({String? addedRoot}) async {
+  Future<List<String>> _discoverLocal({
+    String? addedRoot,
+    bool scanMonitoredFolders = true,
+  }) async {
     try {
       final linked = (store.get<List<dynamic>>('registeredCheckouts') ?? [])
           .cast<String>();
       final validate = validateCheckout;
-      final result = await discovery.discover(
-        addedRoot == null
-            ? [...roots, if (validate == null) ...linked]
-            : [addedRoot],
-        recursive: SettingsService(store).read(AppSettings.recursive),
-        excludes: SettingsService(store).read(AppSettings.excludedFolders),
-      );
+      final scannedRoots = addedRoot != null
+          ? [addedRoot]
+          : [
+              if (scanMonitoredFolders) ...roots,
+              if (validate == null) ...linked,
+            ];
+      final result = !scanMonitoredFolders && scannedRoots.isEmpty
+          ? const DiscoveryResult([])
+          : await discovery.discover(
+              scannedRoots,
+              recursive: SettingsService(store).read(AppSettings.recursive),
+              excludes: SettingsService(store)
+                  .read(AppSettings.excludedFolders),
+            );
       final found = {
         if (addedRoot != null)
           for (final checkout in checkouts) checkout.path: checkout,

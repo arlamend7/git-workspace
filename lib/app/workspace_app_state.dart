@@ -34,6 +34,7 @@ class WorkspaceAppState extends State<WorkspaceApp> {
   );
   late final _load = _dependencies.initialize();
   WorkspaceNavigation? _activeNavigation;
+  bool _startupScheduled = false;
   WorkspaceNavigation get _navigation =>
       _activeNavigation ??= WorkspaceNavigation(_dependencies);
 
@@ -123,32 +124,40 @@ class WorkspaceAppState extends State<WorkspaceApp> {
         AppAppearance.dark => ThemeMode.dark,
       };
 
-  Widget _buildApp() => MaterialApp.router(
-    title: _title,
-    debugShowCheckedModeBanner: false,
-    theme: workspaceTheme(Brightness.light),
-    darkTheme: workspaceTheme(Brightness.dark),
-    themeMode: _themeMode,
-    builder: widget.demo
-        ? (context, child) => Column(
-            children: [
-              Material(
-                color: Theme.of(context).colorScheme.secondaryContainer,
-                child: const SizedBox(
-                  width: double.infinity,
-                  child: Padding(
-                    padding: EdgeInsets.all(8),
-                    child: Text(
-                      'Browser demo · Sample data resets on reload',
-                      textAlign: TextAlign.center,
+  Widget _buildApp() {
+    if (!_startupScheduled) {
+      _startupScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _dependencies.startWorkspace();
+      });
+    }
+    return MaterialApp.router(
+      title: _title,
+      debugShowCheckedModeBanner: false,
+      theme: workspaceTheme(Brightness.light),
+      darkTheme: workspaceTheme(Brightness.dark),
+      themeMode: _themeMode,
+      builder: widget.demo
+          ? (context, child) => Column(
+              children: [
+                Material(
+                  color: Theme.of(context).colorScheme.secondaryContainer,
+                  child: const SizedBox(
+                    width: double.infinity,
+                    child: Padding(
+                      padding: EdgeInsets.all(8),
+                      child: Text(
+                        'Browser demo · Sample data resets on reload',
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              Expanded(child: child ?? const SizedBox.shrink()),
-            ],
-          )
-        : null,
-    routerConfig: _navigation.router.config,
-  );
+                Expanded(child: child ?? const SizedBox.shrink()),
+              ],
+            )
+          : null,
+      routerConfig: _navigation.router.config,
+    );
+  }
 }
