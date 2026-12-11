@@ -51,3 +51,11 @@ The target design resolves a remote by normalized host, checkout path, remote na
 | Releases | Decide update-check policy and Windows signing before production. Record Windows 11 clean-machine results before widening platform support. |
 
 The [implementation audit](implementation-audit.md) tracks the concrete coverage and gaps. The [publishing guide](publishing.md) documents build and deployment ownership.
+
+## Repository discovery and hosted links
+
+The desktop scanner validates each Git marker before listing children. Standard discovery stops at validated worktree boundaries and reads registered submodule paths from Git metadata. Explicit roots are independent, and users can enable deep discovery under Settings. Local checkouts retain their own paths even when linked worktrees share a Git common directory.
+
+Hosted matches use normalized remote identities. Registered checkouts retain confirmed matches for unchanged remotes, including when the catalog is unavailable. Discovery stores these links independently of credential assignments. Repository filters consume the current local and hosted relationships without starting a refresh.
+
+The [discovery audit](repository-discovery-audit.md), [benchmark](repository-discovery-benchmarks.md) and [progress checkpoint](repository-discovery-improvements-progress.md) record remaining platform and provider validation.

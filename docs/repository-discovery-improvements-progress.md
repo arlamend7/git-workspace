@@ -21,3 +21,45 @@
 | 30–31 | Partial | Keep Git validation sequential and stop scheduling marker, index or checkout work after cancellation. The scanner returns only completed candidates for review. | 101 Flutter tests passed. A live fixture cancels during the second Git validation and then restarts successfully. Running subprocesses drain instead of being terminated. |
 | 32–33 | Partial | Distinguish stopped scans, count new and previously listed folders, show elapsed time, discard duplicate result paths, and retain confirmation before registration. | 101 application tests and the benchmark fixture passed. The widget test confirms that duplicates and already listed paths do not become registration candidates. Hosted metadata is shown on registered repository actions rather than on unvalidated scan rows. |
 | 30b | Verified | Stream directory entries depth-first so ordinary child traversal does not queue the entire breadth of a directory tree; close open streams when stopping. | 101 application tests and the benchmark fixture passed. Directory streaming retains the same 7-visit result. |
+
+## Verification checkpoint
+
+- Formatting is scoped to the project and benchmark fixture. Static analysis found no issues.
+- 101 Flutter application tests and the independent benchmark fixture passed. All 7 Python packaging tests passed.
+- The isolated browser demo built in release mode, including a successful Wasm dry run. The native scanner is not part of the browser demo.
+- The local Git fixtures ran on macOS. Windows junction, Linux filesystem and live provider smoke tests still need representative environments.
+- No deployment or release tag was created.
+
+## Remaining work
+
+| Steps | Status | Remaining verification or implementation |
+| --- | --- | --- |
+| 06, 12–14, 39 | Partial | Verify native path alias behavior, collect explicit push URLs where needed, and carry stable hosted provider IDs where adapters support them. |
+| 11, 26, 28 | Partial | Implement versioned disk cache, lazy expensive metadata updates and bounded native filesystem watchers with platform fallback. |
+| 21–25, 37 | Partial | Establish reliable per-credential catalog access and validation state through the upstream multi-credential resolver. Current exact credential matches are limited to identifiable profiles. |
+| 27, 29 | Partial | Reconcile removed roots without rescanning unrelated roots, and model moved, deleted and temporarily unavailable checkouts separately. |
+| 31–34 | Partial | Add verified hosted metadata to candidate previews and complete configuration and native interaction verification. |
+| 35–36, 38 | Verified for current scope | Existing operation regressions and the reproducible before/after comparison passed. |
+| 40–42 | Partial | The browser demo compiles and the local regression suite passes. Dedicated demo credential fixtures and native/provider release gates remain. |
+
+## Implementation commits
+
+- `55b68fc` Audit repository discovery before changing traversal
+- `b78f5e3` Measure baseline repository scanning performance
+- `f258db2` Stop directory discovery at validated Git worktrees
+- `5564acb` Link local remotes to exact indexed catalog matches
+- `36497cb` Show matched hosted remotes in repository actions
+- `db6d836` Resolve credential relationships for repository filtering
+- `81e7faf` Filter Repositories by account and credential relationships
+- `c70799c` Refresh hosted repositories without rescanning local folders
+- `eeb4e0e` Make nested scanning and common exclusions configurable
+- `fc5a12a` Discover initialized submodules from Git metadata
+- `c62a9b5` Match documented GitHub and Azure transport endpoints
+- `c1f64b6` Save late hosted matches during reconciliation
+- `c208815` Scan newly monitored roots without a full refresh
+- `ad76210` Refresh affected checkouts after Git operations
+- `5cd4fb2` Reuse the clonable snapshot until repository data changes
+- `28ade7b` Classify checkout metadata without conflating worktrees
+- `ea347d0` Stop scheduling repository checks promptly on cancellation
+- `e774d03` Summarize confirmed Auto-discover candidates
+- `749473c` Stream directory traversal without buffering wide trees
