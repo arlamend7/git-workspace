@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
 
@@ -200,101 +201,139 @@ class LocalDiscovery implements RepositoryDiscovery {
                   !explicitRoot && commonNames.contains(_pathKey(name))));
     }
 
-    while (pending.isNotEmpty && !cancelled()) {
-      final (:directory, :root, :depth, :candidateOnly) = pending.removeFirst();
-      try {
-        if (isExcluded(directory, explicitRoot: root == null)) continue;
-        final path = await directory.resolveSymbolicLinks();
-        final key = _pathKey(path);
-        final folder = Directory(path);
-        if (cancelled()) break;
-        if (isExcluded(folder, explicitRoot: root == null) ||
-            (root != null && !key.startsWith(_childPath(root, '')))) {
-          continue;
-        }
-
-        if (visited.add(key)) {
-          checked++;
-          if (progress.elapsedMilliseconds >= 200) {
-            onProgress?.call(checked);
-            progress.reset();
-          }
-          final marker = await FileSystemEntity.type(
-            _childPath(path, '.git'),
-            followLinks: false,
-          );
-          if (marker == FileSystemEntityType.file ||
-              marker == FileSystemEntityType.directory) {
-            var valid = false;
-            try {
-              if (cancelled()) break;
-              await _validateRoot(path);
-              valid = true;
-              if (cancelled()) break;
-              await onCheckout(path);
-            } on GitFailure {
-              onSkipped('Could not inspect Git checkout at $path.');
-            }
-            if (valid && !deep) {
-              listed.add(key);
-              if (recursive && !cancelled()) {
-                for (final submodule in await _trackedSubmodulePaths(
-                  path,
-                  cancelled,
-                )) {
-                  if (cancelled()) break;
-                  var child = path;
-                  var eligible = true;
-                  for (final segment in submodule.split('/')) {
-                    child = _childPath(child, segment);
-                    if (isExcluded(Directory(child), explicitRoot: false) ||
-                        await FileSystemEntity.type(
-                              child,
-                              followLinks: false,
-                            ) !=
-                            FileSystemEntityType.directory) {
-                      eligible = false;
-                      break;
-                    }
-                  }
-                  if (!eligible || cancelled()) continue;
-                  final marker = await FileSystemEntity.type(
-                    _childPath(child, '.git'),
-                    followLinks: false,
-                  );
-                  if (marker == FileSystemEntityType.directory ||
-                      marker == FileSystemEntityType.file) {
-                    pending.add((
-                      directory: Directory(child),
-                      root: key,
-                      depth: depth + 1,
-                      candidateOnly: true,
-                    ));
-                  }
-                }
+    final listings =
+        <
+          ({
+            StreamIterator<FileSystemEntity> entries,
+            Directory folder,
+            String root,
+            int depth,
+          })
+        >[];
+    try {
+      while ((pending.isNotEmpty || listings.isNotEmpty) && !cancelled()) {
+        if (pending.isEmpty) {
+          final listing = listings.last;
+          try {
+            if (await listing.entries.moveNext()) {
+              final entry = listing.entries.current;
+              if (!cancelled() &&
+                  entry is Directory &&
+                  !isExcluded(entry, explicitRoot: false)) {
+                pending.add((
+                  directory: entry,
+                  root: listing.root,
+                  depth: listing.depth + 1,
+                  candidateOnly: false,
+                ));
               }
               continue;
             }
-          }
-        }
-
-        if (!candidateOnly && (recursive || depth == 0) && listed.add(key)) {
-          await for (final entry in folder.list(followLinks: false)) {
-            if (cancelled()) break;
-            if (entry is Directory && !isExcluded(entry, explicitRoot: false)) {
-              pending.add((
-                directory: entry,
-                root: root ?? key,
-                depth: depth + 1,
-                candidateOnly: false,
-              ));
+          } on FileSystemException {
+            if (onProgress != null || listing.depth == 0) {
+              onSkipped('Could not scan ${listing.folder.path}.');
             }
           }
+          listings.removeLast();
+          await listing.entries.cancel();
+          continue;
         }
-      } on FileSystemException {
-        if (onProgress != null || depth == 0) {
-          onSkipped('Could not scan ${directory.path}.');
+
+        final (:directory, :root, :depth, :candidateOnly) = pending
+            .removeFirst();
+        try {
+          if (isExcluded(directory, explicitRoot: root == null)) continue;
+          final path = await directory.resolveSymbolicLinks();
+          final key = _pathKey(path);
+          final folder = Directory(path);
+          if (cancelled()) break;
+          if (isExcluded(folder, explicitRoot: root == null) ||
+              (root != null && !key.startsWith(_childPath(root, '')))) {
+            continue;
+          }
+
+          if (visited.add(key)) {
+            checked++;
+            if (progress.elapsedMilliseconds >= 200) {
+              onProgress?.call(checked);
+              progress.reset();
+            }
+            final marker = await FileSystemEntity.type(
+              _childPath(path, '.git'),
+              followLinks: false,
+            );
+            if (marker == FileSystemEntityType.file ||
+                marker == FileSystemEntityType.directory) {
+              var valid = false;
+              try {
+                if (cancelled()) break;
+                await _validateRoot(path);
+                valid = true;
+                if (cancelled()) break;
+                await onCheckout(path);
+              } on GitFailure {
+                onSkipped('Could not inspect Git checkout at $path.');
+              }
+              if (valid && !deep) {
+                listed.add(key);
+                if (recursive && !cancelled()) {
+                  for (final submodule in await _trackedSubmodulePaths(
+                    path,
+                    cancelled,
+                  )) {
+                    if (cancelled()) break;
+                    var child = path;
+                    var eligible = true;
+                    for (final segment in submodule.split('/')) {
+                      child = _childPath(child, segment);
+                      if (isExcluded(Directory(child), explicitRoot: false) ||
+                          await FileSystemEntity.type(
+                                child,
+                                followLinks: false,
+                              ) !=
+                              FileSystemEntityType.directory) {
+                        eligible = false;
+                        break;
+                      }
+                    }
+                    if (!eligible || cancelled()) continue;
+                    final marker = await FileSystemEntity.type(
+                      _childPath(child, '.git'),
+                      followLinks: false,
+                    );
+                    if (marker == FileSystemEntityType.directory ||
+                        marker == FileSystemEntityType.file) {
+                      pending.add((
+                        directory: Directory(child),
+                        root: key,
+                        depth: depth + 1,
+                        candidateOnly: true,
+                      ));
+                    }
+                  }
+                }
+                continue;
+              }
+            }
+          }
+
+          if (!candidateOnly && (recursive || depth == 0) && listed.add(key)) {
+            listings.add((
+              entries: StreamIterator(folder.list(followLinks: false)),
+              folder: folder,
+              root: root ?? key,
+              depth: depth,
+            ));
+          }
+        } on FileSystemException {
+          if (onProgress != null || depth == 0) {
+            onSkipped('Could not scan ${directory.path}.');
+          }
         }
+      }
+    } finally {
+      for (final listing in listings.reversed) {
+        await listing.entries.cancel();
       }
     }
     if (!cancelled()) onProgress?.call(checked);
