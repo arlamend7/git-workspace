@@ -305,6 +305,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                       child: _expandedPath == repo.path
                           ? RepositoryActionMenu(
                               checkout: repo,
+                              hostedLinks: repositories.hostedLinks(repo),
                               actions: {
                                 for (final action in widget.actions.keys)
                                   action: (repo) => _runAction(action, repo),

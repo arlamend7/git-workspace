@@ -6,6 +6,7 @@ import 'package:git_workspace/data/repositories/memory_discovery.dart';
 import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
 import 'package:git_workspace/domains/repositories/contracts/repository_discovery.dart';
 import 'package:git_workspace/domains/repositories/models/checkout.dart';
+import 'package:git_workspace/domains/repositories/models/catalog_repository.dart';
 import 'package:git_workspace/domains/repositories/models/discovery_result.dart';
 import 'package:git_workspace/domains/repositories/models/git_remote.dart';
 import 'package:git_workspace/domains/repositories/services/repositories.dart';
@@ -134,6 +135,13 @@ void main() {
       );
       final selected = <(RepositoryAction, Checkout)>[];
       await repositories.refresh();
+      repositories.catalog = const [
+        CatalogRepository(
+          'team/alpha',
+          'https://example.test/team/alpha.git',
+          [],
+        ),
+      ];
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -170,6 +178,7 @@ void main() {
       expect(expandingHeight, greaterThan(collapsedHeight));
       expect(expandingHeight, lessThan(tester.getSize(alphaCard).height));
       expect(find.text('System SSH configuration'), findsOneWidget);
+      expect(find.text('origin · team/alpha'), findsOneWidget);
       expect(find.text('origin'), findsOneWidget);
       for (final action in RepositoryAction.values) {
         await tester.tap(find.text(action.label));

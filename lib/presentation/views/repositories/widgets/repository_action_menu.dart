@@ -54,6 +54,7 @@ String remoteCredentialLabel(
 class RepositoryActionMenu extends StatelessWidget {
   const RepositoryActionMenu({
     required this.checkout,
+    this.hostedLinks = const {},
     required this.actions,
     this.accounts,
     this.gitBusy = false,
@@ -61,6 +62,7 @@ class RepositoryActionMenu extends StatelessWidget {
   });
 
   final Checkout checkout;
+  final Map<String, String> hostedLinks;
   final bool gitBusy;
   final AccountRepository? accounts;
   final Map<RepositoryAction, ValueChanged<Checkout>> actions;
@@ -111,6 +113,12 @@ class RepositoryActionMenu extends StatelessWidget {
                     );
             },
           ),
+          if (hostedLinks.isNotEmpty)
+            for (final link in hostedLinks.entries)
+              Text(
+                '${link.key} · ${link.value}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
           if (checkout.remotes.isNotEmpty)
             ListenableBuilder(
               listenable: Listenable.merge([accounts]),
