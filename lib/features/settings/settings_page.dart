@@ -401,6 +401,10 @@ class _SettingsPageState extends State<SettingsPage> {
           if (widget.preferencesFiles case final files?)
             PortablePreferencesActions(
               files: files,
+              backups: switch (widget.store.storage) {
+                final PreferencesBackups backups => backups,
+                _ => null,
+              },
               settings: _settings,
               onDiscoveryChanged: widget.onFoldersChanged,
             ),

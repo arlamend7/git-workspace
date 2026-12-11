@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../storage/services/workspace_store.dart';
 import 'app_settings.dart';
 
@@ -13,7 +15,7 @@ final class SettingsService {
   Future<void> write<T>(Setting<T> setting, T value) =>
       edit((draft) => draft.write(setting, value));
 
-  Future<void> edit(void Function(SettingsDraft) change) =>
+  Future<void> edit(FutureOr<void> Function(SettingsDraft) change) =>
       _store.change((data) => change(SettingsDraft._(data)));
 }
 

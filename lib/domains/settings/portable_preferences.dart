@@ -32,13 +32,22 @@ final class PortablePreferences {
   final Map<_PortableField<Object?>, Object?> _values;
 
   static String export(SettingsService settings) =>
-      const JsonEncoder.withIndent('  ').convert({
-        'format': _format,
-        'version': 1,
-        'preferences': {
-          for (final field in _fields) field.key: field.export(settings),
-        },
-      });
+      _encode({for (final field in _fields) field.key: field.export(settings)});
+
+  static String _encode(Map<String, Object?> preferences) =>
+      const JsonEncoder.withIndent(
+        '  ',
+      ).convert({'format': _format, 'version': 1, 'preferences': preferences});
+
+  static String _snapshot(SettingsDraft draft) =>
+      _encode({for (final field in _fields) field.key: field.capture(draft)});
+
+  static Future<bool> reset(
+    SettingsService settings, {
+    required Future<void> Function(String) backup,
+  }) => PortablePreferences._({
+    for (final field in _fields) field: field.defaultValue,
+  }).apply(settings, backup: backup);
 
   factory PortablePreferences.parse(String source) {
     if (source.length > maxBytes || utf8.encode(source).length > maxBytes) {
@@ -82,9 +91,18 @@ final class PortablePreferences {
     }
   }
 
-  Future<bool> apply(SettingsService settings) async {
+  Future<bool> apply(
+    SettingsService settings, {
+    Future<void> Function(String)? backup,
+  }) async {
     var discoveryChanged = false;
-    await settings.edit((draft) {
+    await settings.edit((draft) async {
+      if (!_values.entries.any(
+        (entry) => entry.key.changed(draft, entry.value),
+      )) {
+        return;
+      }
+      if (backup != null) await backup(_snapshot(draft));
       for (final entry in _values.entries) {
         if (entry.key.affectsDiscovery &&
             entry.key.changed(draft, entry.value)) {
@@ -112,8 +130,12 @@ final class _PortableField<T> {
   bool changed(SettingsDraft draft, Object? value) =>
       draft.read(_setting) != value;
 
+  T get defaultValue => _setting.decode(null);
+
   Object? export(SettingsService settings) =>
       _setting.encode(settings.read(_setting));
+
+  Object? capture(SettingsDraft draft) => _setting.encode(draft.read(_setting));
 
   Object? decode(Object? raw) {
     final decoded = _setting.decode(raw);
