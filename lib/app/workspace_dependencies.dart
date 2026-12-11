@@ -90,8 +90,9 @@ final class WorkspaceDependencies {
 
   Future<void> initialize() => store.load();
 
-  Future<void> completeSetup() async {
+  Future<void> completeSetup(void Function(SettingsDraft) preferences) async {
     await SettingsService(store).edit((draft) {
+      preferences(draft);
       draft.write(
         AppSettings.onboardingVersion,
         AppSettings.currentOnboardingVersion,

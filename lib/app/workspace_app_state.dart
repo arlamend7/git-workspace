@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../features/setup/setup_page.dart';
+import '../features/setup/onboarding_page.dart';
 import '../domains/settings/app_settings.dart';
 import '../domains/settings/settings_service.dart';
 import '../routes/app_routes.dart';
@@ -104,10 +104,14 @@ class WorkspaceAppState extends State<WorkspaceApp> {
                 theme: workspaceTheme(Brightness.light),
                 darkTheme: workspaceTheme(Brightness.dark),
                 themeMode: _themeMode,
-                home: SetupPage(
+                home: OnboardingPage(
                   tools: _dependencies.setupTools!,
                   store: _dependencies.store,
                   checkGitExecutable: _dependencies.checkGitExecutable,
+                  chooseDirectory: _dependencies.chooseDirectory,
+                  backgroundFetchAvailable:
+                      _dependencies.backgroundFetchAvailable &&
+                      _dependencies.synchronize != null,
                   complete: _dependencies.completeSetup,
                 ),
               )

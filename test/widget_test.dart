@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:git_workspace/data/demo/demo_repositories.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/domains/settings/app_settings.dart';
 import 'package:git_workspace/app/workspace_app.dart';
@@ -33,13 +36,21 @@ void main() {
 
     expect(find.text('Desktop setup'), findsOneWidget);
     expect(find.text('Accounts & Credentials'), findsNothing);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('Not detected'), findsOneWidget);
     await tester.tap(find.text('Install'));
     await tester.pumpAndSettle();
 
     expect(tools.installs, [SetupTool.manager]);
     expect(find.textContaining('GCM 2.7'), findsOneWidget);
-    await tester.tap(find.text('Continue to workspace'));
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Repository folders'), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Review setup'), findsOneWidget);
+    await tester.tap(find.text('Finish setup'));
     await tester.pumpAndSettle();
 
     expect(find.text('No Git accounts added.'), findsOneWidget);
@@ -64,6 +75,56 @@ void main() {
     expect(tools.checks, 3);
   });
 
+  testWidgets(
+    'onboarding reviews folder and background preferences before writing them',
+    (tester) async {
+      final storage = MemoryWorkspaceStorage();
+      final folders = ['/clone folder', '/monitored'].iterator;
+      await tester.pumpWidget(
+        WorkspaceApp(
+          storage: storage,
+          setupTools: _SetupTools(),
+          synchronize: DemoRepositories(),
+          chooseDirectory: () async =>
+              folders.moveNext() ? folders.current : null,
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> press(String label) async {
+        final control = find.text(label);
+        await tester.ensureVisible(control);
+        await tester.tap(control);
+        await tester.pumpAndSettle();
+      }
+
+      await press('Continue');
+      await press('Continue');
+      await press('Choose folder');
+      await press('Add folder');
+      await press('Scan monitored folders on startup');
+      await press('Continue');
+      await press('Enable background fetch');
+      await press('Continue');
+      expect(find.text('Review setup'), findsOneWidget);
+      expect(find.text('/monitored'), findsOneWidget);
+      expect(find.text('/clone folder'), findsOneWidget);
+      expect(await storage.read(), isNull);
+      await press('Back');
+      expect(
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        isTrue,
+      );
+      await press('Continue');
+      await press('Finish setup');
+      final saved = jsonDecode((await storage.read())!) as Map<String, dynamic>;
+      expect(saved['roots'], ['/monitored']);
+      expect(saved['cloneDestination'], '/clone folder');
+      expect(saved['backgroundFetch'], isTrue);
+      expect(saved['scanOnStartup'], isFalse);
+      expect(saved['onboardingVersion'], 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
   testWidgets('setup fits a narrow dark window and shows installer failures', (
     tester,
   ) async {
@@ -87,6 +148,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
     final configure = find.text('Configure');
     expect(
       find.ancestor(of: configure, matching: find.byType(Card)),
@@ -118,7 +181,7 @@ void main() {
     expect(failure, findsOneWidget);
     expect(find.byIcon(Icons.error_outline), findsOneWidget);
     expect(find.text('Recheck').hitTestable(), findsOneWidget);
-    expect(find.text('Continue to workspace').hitTestable(), findsOneWidget);
+    expect(find.text('Continue').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

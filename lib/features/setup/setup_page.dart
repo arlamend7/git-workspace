@@ -14,6 +14,7 @@ class SetupPage extends StatefulWidget {
     required this.store,
     this.checkGitExecutable,
     this.complete,
+    this.back,
     super.key,
   });
 
@@ -21,6 +22,7 @@ class SetupPage extends StatefulWidget {
   final WorkspaceStore store;
   final CheckGitExecutable? checkGitExecutable;
   final Future<void> Function()? complete;
+  final VoidCallback? back;
 
   @override
   State<SetupPage> createState() => _SetupPageState();
@@ -266,6 +268,11 @@ class _SetupPageState extends State<SetupPage> {
                       overflowSpacing: layout.sm,
                       overflowAlignment: OverflowBarAlignment.end,
                       children: [
+                        if (widget.back != null)
+                          OutlinedButton(
+                            onPressed: _busy ? null : widget.back,
+                            child: const Text('Back'),
+                          ),
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
                             backgroundColor: colors.surfaceContainerLowest,
@@ -287,6 +294,8 @@ class _SetupPageState extends State<SetupPage> {
                                   child: Text(
                                     _status?[SetupTool.git] == null
                                         ? 'Continue without Git'
+                                        : widget.back != null
+                                        ? 'Continue'
                                         : 'Continue to workspace',
                                   ),
                                 ),
