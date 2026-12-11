@@ -40,6 +40,31 @@ class Repositories extends ChangeNotifier {
           ...paths,
           for (final checkout in repositories) checkout.path,
         }.toList();
+        final savedLinks =
+            (data['hostedCheckoutLinks'] as Map<String, dynamic>?) ?? {};
+        for (final checkout in repositories) {
+          final links = <String, Object?>{};
+          final previous = savedLinks[checkout.path];
+          for (final remote in checkout.remotes) {
+            final identity = identifyRemote(remote.url);
+            if (identity == null) continue;
+            final serialized = [identity.host, identity.port, identity.path];
+            if (_catalogIndex.containsKey(identity) ||
+                (previous is Map &&
+                    previous[remote.name] is List &&
+                    listEquals(previous[remote.name] as List, serialized))) {
+              links[remote.name] = serialized;
+            }
+          }
+          if (links.isEmpty) {
+            savedLinks.remove(checkout.path);
+          } else {
+            savedLinks[checkout.path] = links;
+          }
+        }
+        if (savedLinks.isNotEmpty || data.containsKey('hostedCheckoutLinks')) {
+          data['hostedCheckoutLinks'] = savedLinks;
+        }
         if (accountId != null &&
             (data['accounts'] as List<dynamic>? ?? []).any(
               (item) => item['id'] == accountId,
@@ -81,7 +106,47 @@ class Repositories extends ChangeNotifier {
   }
 
   List<Checkout> checkouts = [];
-  List<CatalogRepository> catalog = [];
+  List<CatalogRepository> _catalog = const [];
+  Map<RemoteIdentity, CatalogRepository> _catalogIndex = const {};
+
+  List<CatalogRepository> get catalog => _catalog;
+
+  set catalog(List<CatalogRepository> value) {
+    _catalog = List.unmodifiable(value);
+    _catalogIndex = {
+      for (final repo in _catalog)
+        if (identifyRemote(repo.url) case final identity?) identity: repo,
+    };
+  }
+
+  /// Exact matches in the current catalog, supplemented by confirmed links for
+  /// registered checkouts whose remote identity has not changed.
+  Map<String, String> hostedLinks(Checkout checkout) {
+    final saved = store.get<Map<String, dynamic>>('hostedCheckoutLinks');
+    final previous = saved?[checkout.path];
+    final links = <String, String>{};
+    for (final remote in checkout.remotes) {
+      final identity = identifyRemote(remote.url);
+      if (identity == null) continue;
+      final match = _catalogIndex[identity];
+      if (match != null) {
+        links[remote.name] = match.name;
+      } else if (previous is Map &&
+          previous[remote.name] is List &&
+          listEquals(previous[remote.name] as List, [
+            identity.host,
+            identity.port,
+            identity.path,
+          ])) {
+        final authority = identity.port == null
+            ? identity.host
+            : '${identity.host}:${identity.port}';
+        links[remote.name] = '$authority/${identity.path}';
+      }
+    }
+    return links;
+  }
+
   List<CatalogRepository> get clonable {
     final downloaded = {
       for (final checkout in checkouts)
@@ -178,7 +243,7 @@ class Repositories extends ChangeNotifier {
     final access = hostedAccess;
     final accountRepository = accounts;
     if (access == null || accountRepository == null) return [];
-    final repositories = <String, CatalogRepository>{};
+    final repositories = <RemoteIdentity, CatalogRepository>{};
     final verified = <String>{};
     final warnings = <String>[];
     for (final account in accountRepository.all) {
@@ -192,13 +257,14 @@ class Repositories extends ChangeNotifier {
         final result = await access.listRepositories(account);
         verified.add(account.id);
         for (final repo in result.repositories) {
-          final key = account.usesGitHubHttps
-              ? repo.url.toLowerCase()
-              : repo.url;
+          final key = identifyRemote(repo.url);
+          if (key == null) continue;
           final existing = repositories[key];
           repositories[key] = CatalogRepository(
-            repo.name,
-            repo.url,
+            existing?.name ?? repo.name,
+            existing?.url.startsWith('https://') == true
+                ? existing!.url
+                : repo.url,
             {...?existing?.accountIds, ...repo.accountIds}.toList(),
           );
         }

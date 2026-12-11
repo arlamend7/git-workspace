@@ -5,6 +5,8 @@ import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
 import 'package:git_workspace/domains/accounts/contracts/hosted_account_access.dart';
 import 'package:git_workspace/domains/accounts/models/git_account.dart';
 import 'package:git_workspace/domains/repositories/models/catalog_repository.dart';
+import 'package:git_workspace/domains/repositories/models/checkout.dart';
+import 'package:git_workspace/domains/repositories/models/git_remote.dart';
 import 'package:git_workspace/domains/repositories/services/repositories.dart';
 import 'package:git_workspace/domains/storage/services/workspace_store.dart';
 
@@ -39,9 +41,13 @@ class _HostedAccess implements HostedAccountAccess {
     }
     return (
       repositories: [
-        CatalogRepository('org/shared', 'https://github.com/org/shared.git', [
-          account.id,
-        ]),
+        CatalogRepository(
+          'org/shared',
+          account.id == 'work'
+              ? 'git@github.com:Org/Shared.git'
+              : 'https://github.com/org/shared.git',
+          [account.id],
+        ),
       ],
       restricted: account.id == 'work',
     );
@@ -77,11 +83,77 @@ void main() {
       expect(hosted.checked, ['personal', 'expired', 'work']);
       expect(repositories.verifiedAccounts, {'personal', 'work'});
       expect(repositories.catalog.single.accountIds, ['personal', 'work']);
+      expect(repositories.catalog.single.url, startsWith('https://'));
       expect(repositories.warnings, [
         'expired: Sign in again.',
         contains('work: Some organization repositories require GitHub SSO'),
         contains('other: Hosted listing is unavailable'),
       ]);
+    },
+  );
+
+  test(
+    'links equivalent remotes without merging forks or selecting credentials',
+    () async {
+      final storage = MemoryWorkspaceStorage();
+      final store = WorkspaceStore(storage);
+      final accounts = WorkspaceAccountRepository(store);
+      final service = Repositories(
+        store,
+        const MemoryDiscovery(),
+        accounts: accounts,
+      );
+      addTearDown(store.dispose);
+      addTearDown(service.dispose);
+      service.catalog = const [
+        CatalogRepository('fork/project', 'https://github.com/fork/project', [
+          'one',
+        ]),
+        CatalogRepository(
+          'source/project',
+          'https://github.com/source/project',
+          ['two'],
+        ),
+      ];
+      const checkout = Checkout(
+        path: '/projects/project',
+        name: 'project',
+        branch: null,
+        changedFiles: 0,
+        remotes: [
+          GitRemote('origin', 'git@github.com:Fork/Project.git'),
+          GitRemote('upstream', 'https://github.com/source/project.git'),
+          GitRemote('other', 'https://example.invalid/fork/project.git'),
+        ],
+      );
+      expect(service.hostedLinks(checkout), {
+        'origin': 'fork/project',
+        'upstream': 'source/project',
+      });
+      expect(service.clonable, hasLength(2));
+      await service.register(checkout);
+      expect(service.clonable, isEmpty);
+      expect(store.get<List<dynamic>>('remoteAccounts'), isNull);
+
+      final reloaded = WorkspaceStore(storage);
+      final offline = Repositories(reloaded, const MemoryDiscovery());
+      addTearDown(reloaded.dispose);
+      addTearDown(offline.dispose);
+      await reloaded.load();
+      expect(offline.hostedLinks(checkout), {
+        'origin': 'github.com/fork/project',
+        'upstream': 'github.com/source/project',
+      });
+      const updated = Checkout(
+        path: '/projects/project',
+        name: 'project',
+        branch: null,
+        changedFiles: 0,
+        remotes: [
+          GitRemote('origin', 'https://github.com/someone-else/project.git'),
+        ],
+      );
+      expect(offline.hostedLinks(updated), isEmpty);
     },
   );
 }
