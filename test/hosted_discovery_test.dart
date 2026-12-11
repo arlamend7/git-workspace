@@ -8,6 +8,7 @@ import 'package:git_workspace/domains/repositories/models/catalog_repository.dar
 import 'package:git_workspace/domains/repositories/models/checkout.dart';
 import 'package:git_workspace/domains/repositories/models/git_remote.dart';
 import 'package:git_workspace/domains/repositories/services/repositories.dart';
+import 'package:git_workspace/domains/repositories/services/repository_credential_filter.dart';
 import 'package:git_workspace/domains/storage/services/workspace_store.dart';
 
 GitAccount _account(String username, {String provider = 'GitHub'}) =>
@@ -154,6 +155,55 @@ void main() {
         ],
       );
       expect(offline.hostedLinks(updated), isEmpty);
+    },
+  );
+
+  test(
+    'credential filters distinguish effective local access and catalog access',
+    () async {
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      addTearDown(store.dispose);
+      final accounts = WorkspaceAccountRepository(store);
+      await accounts.save(_account('work'), asDefault: true);
+      await accounts.save(_account('personal'));
+      final filter = RepositoryCredentialFilter(accounts);
+      const checkout = Checkout(
+        path: '/project',
+        name: 'project',
+        branch: null,
+        changedFiles: 0,
+        remotes: [
+          GitRemote('origin', 'https://github.com/org/project.git'),
+          GitRemote('upstream', 'git@github.com:source/project.git'),
+        ],
+      );
+      const origin = (
+        path: '/project',
+        name: 'origin',
+        url: 'https://github.com/org/project.git',
+      );
+      final work = RepositoryCredentialFilter.forAccount('work');
+      final personal = RepositoryCredentialFilter.forCredential(
+        'personal',
+        'personal',
+      );
+      final system = RepositoryCredentialFilter.forRelationship(
+        CredentialRelationship.system,
+      );
+      expect(filter.forCheckout(checkout), containsAll([work, system]));
+      expect(filter.forCheckout(checkout), isNot(contains(personal)));
+      await accounts.assignAccount(origin, 'personal');
+      expect(filter.forCheckout(checkout), containsAll([personal, system]));
+      expect(filter.forCheckout(checkout), isNot(contains(work)));
+      const online = CatalogRepository(
+        'org/project',
+        'https://github.com/org/project.git',
+        ['work'],
+      );
+      expect(filter.forCatalog(online), contains(work));
+      expect(filter.forCatalog(online), isNot(contains(personal)));
+      await accounts.remove('work');
+      expect(filter.forCatalog(online), isEmpty);
     },
   );
 }
