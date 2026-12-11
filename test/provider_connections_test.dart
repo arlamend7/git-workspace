@@ -297,7 +297,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(git.calls.every((call) => call.$1 == url), isTrue);
     expect((await storage.read())!, contains(url));
-    expect(find.text('Reachable'), findsOneWidget);
+    expect(find.text('Git reachable'), findsOneWidget);
   });
 
   testWidgets(

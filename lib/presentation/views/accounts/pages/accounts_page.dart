@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../domains/accounts/contracts/account_repository.dart';
 import '../../../../domains/accounts/contracts/hosted_account_access.dart';
 import '../../../../domains/accounts/models/git_account.dart';
+import '../../../../domains/accounts/models/git_credential.dart';
 import '../../../../domains/repositories/services/repositories.dart';
 import '../../../../shared/themes/workspace_theme.dart';
 import '../../../../shared/widgets/workspace_page.dart';
@@ -63,7 +64,12 @@ class AccountsPage extends StatelessWidget {
                     padding: layout.emptyPadding,
                     child: const Text('No Git accounts added.'),
                   ),
-                for (final account in items) _accountCard(context, account),
+                for (final account in items)
+                  _accountCard(
+                    context,
+                    account,
+                    account.contextualLabel(items),
+                  ),
               ],
             ),
           ),
@@ -73,7 +79,7 @@ class AccountsPage extends StatelessWidget {
     },
   );
 
-  Widget _accountCard(BuildContext context, GitAccount account) {
+  Widget _accountCard(BuildContext context, GitAccount account, String label) {
     final layout = WorkspaceLayout.of(context);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -82,8 +88,31 @@ class AccountsPage extends StatelessWidget {
         repositories?.verifiedAccounts.contains(account.id) == true;
     final isDefault = accounts.defaultForHost(account.host)?.id == account.id;
     final statusColor = connected ? colors.secondary : colors.onSurfaceVariant;
+    final status = connected
+        ? (account.usesGitHubHttps ? 'API verified' : 'Git reachable')
+        : supported
+        ? 'Unverified'
+        : 'Saved';
+    final subtitle = [
+      account.provider,
+      if (account.username.isNotEmpty && account.username != label)
+        account.username,
+      account.host,
+    ].join(' · ');
+    final credentials = {
+      for (final credential in account.credentials)
+        (credential.method.label, credential.transport),
+    };
+    final canTest = supported && onTestConnection != null;
+    final canReauthenticate =
+        supported &&
+        onReauthenticate != null &&
+        (account.usesAccessToken
+            ? hostedAccess is ManagedTokenAccess
+            : hostedAccess?.canStartSignIn(account) == true);
     final providerIcon = switch (account.provider) {
       'Azure DevOps' ||
+      'Azure DevOps Server' ||
       'Bitbucket' ||
       'Bitbucket Data Center' => Icons.cloud_outlined,
       'GitHub Enterprise' ||
@@ -108,10 +137,7 @@ class AccountsPage extends StatelessWidget {
                     spacing: layout.sm,
                     runSpacing: layout.xs,
                     children: [
-                      Text(
-                        account.contextualLabel(accounts.all),
-                        style: theme.textTheme.titleMedium,
-                      ),
+                      Text(label, style: theme.textTheme.titleMedium),
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         spacing: layout.xs,
@@ -119,13 +145,7 @@ class AccountsPage extends StatelessWidget {
                           if (connected)
                             Icon(Icons.circle, size: 7, color: statusColor),
                           Text(
-                            connected
-                                ? (account.requiresRepository
-                                      ? 'Reachable'
-                                      : 'Connected')
-                                : supported
-                                ? 'Unverified'
-                                : 'Saved',
+                            status,
                             style: theme.textTheme.labelMedium?.copyWith(
                               color: statusColor,
                             ),
@@ -135,11 +155,20 @@ class AccountsPage extends StatelessWidget {
                     ],
                   ),
                   Text(
-                    '${account.username} · ${account.host}',
+                    subtitle,
                     style: workspaceMono.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
                   ),
+                  if (credentials.isNotEmpty)
+                    Wrap(
+                      spacing: layout.xs,
+                      runSpacing: layout.xs,
+                      children: [
+                        for (final (method, transport) in credentials)
+                          _credentialBadge(theme, layout, method, transport),
+                      ],
+                    ),
                 ],
               ),
             ),
@@ -179,12 +208,44 @@ class AccountsPage extends StatelessWidget {
                 child: const Text('Select'),
               ),
             if (onEdit != null ||
-                onReauthenticate != null ||
-                onTestConnection != null ||
+                canReauthenticate ||
+                canTest ||
                 onRemove != null)
-              _accountMenu(context, account, supported),
+              _accountMenu(
+                context,
+                account,
+                label,
+                canReauthenticate: canReauthenticate,
+                canTest: canTest,
+              ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _credentialBadge(
+    ThemeData theme,
+    WorkspaceLayout layout,
+    String method,
+    GitTransport? transport,
+  ) {
+    final purpose = switch (transport) {
+      GitTransport.https => 'Git HTTPS',
+      GitTransport.ssh => 'Git SSH',
+      null => 'API',
+    };
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(layout.sm),
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: layout.sm,
+          vertical: layout.xs,
+        ),
+        child: Text('$method · $purpose', style: theme.textTheme.labelSmall),
       ),
     );
   }
@@ -192,15 +253,12 @@ class AccountsPage extends StatelessWidget {
   Widget _accountMenu(
     BuildContext context,
     GitAccount account,
-    bool supported,
-  ) {
+    String label, {
+    required bool canReauthenticate,
+    required bool canTest,
+  }) {
     final layout = WorkspaceLayout.of(context);
     final colors = Theme.of(context).colorScheme;
-    final canReauthenticate =
-        supported &&
-        (account.usesAccessToken
-            ? hostedAccess is ManagedTokenAccess
-            : hostedAccess?.canStartSignIn(account) == true);
     return MenuAnchor(
       alignmentOffset: Offset(0, layout.xs),
       style: MenuStyle(
@@ -218,25 +276,20 @@ class AccountsPage extends StatelessWidget {
             onPressed: () => onEdit!(account),
             child: const Text('Edit account'),
           ),
-        if (onReauthenticate != null)
+        if (canReauthenticate)
           MenuItemButton(
             leadingIcon: const Icon(Icons.refresh),
-            onPressed: canReauthenticate
-                ? () => onReauthenticate!(account)
-                : null,
+            onPressed: () => onReauthenticate!(account),
             child: const Text('Reauthenticate'),
           ),
-        if (onTestConnection != null)
+        if (canTest)
           MenuItemButton(
             leadingIcon: const Icon(Icons.verified_user_outlined),
-            onPressed: supported ? () => onTestConnection!(account) : null,
+            onPressed: () => onTestConnection!(account),
             child: const Text('Test connection'),
           ),
         if (onRemove != null) ...[
-          if (onEdit != null ||
-              onReauthenticate != null ||
-              onTestConnection != null)
-            const Divider(),
+          if (onEdit != null || canReauthenticate || canTest) const Divider(),
           MenuItemButton(
             leadingIcon: const Icon(Icons.delete_outline),
             style: MenuItemButton.styleFrom(foregroundColor: colors.error),
@@ -246,7 +299,7 @@ class AccountsPage extends StatelessWidget {
         ],
       ],
       builder: (context, controller, child) => IconButton.outlined(
-        tooltip: 'Actions for ${account.contextualLabel(accounts.all)}',
+        tooltip: 'Actions for $label',
         isSelected: controller.isOpen,
         icon: const Icon(Icons.more_horiz),
         style: IconButton.styleFrom(

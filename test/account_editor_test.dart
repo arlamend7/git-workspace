@@ -210,7 +210,7 @@ void main() {
       WorkspaceApp(storage: storage, hostedAccountAccess: access),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Connected'), findsNWidgets(2));
+    expect(find.text('API verified'), findsNWidgets(2));
     final personalCard = find.byKey(const ValueKey('personal'));
     final defaultBadge = find.descendant(
       of: personalCard,

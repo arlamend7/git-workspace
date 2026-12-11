@@ -3,6 +3,7 @@ import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
 import 'package:git_workspace/data/accounts/workspace_account_repository.dart';
 import 'package:git_workspace/presentation/views/accounts/pages/accounts_page.dart';
 import 'package:git_workspace/domains/accounts/models/git_account.dart';
+import 'package:git_workspace/domains/accounts/models/git_credential.dart';
 import 'package:git_workspace/domains/storage/services/workspace_store.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -34,6 +35,61 @@ void main() {
       expect(find.text('Work GitHub'), findsOneWidget);
       expect(find.textContaining('developer · github.com'), findsOneWidget);
       expect(find.textContaining('Associated credentials'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'account cards show each configured credential without offering unavailable actions',
+    (tester) async {
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      addTearDown(store.dispose);
+      final accounts = WorkspaceAccountRepository(store);
+      await accounts.save(
+        const GitAccount(
+          id: 'work',
+          provider: 'GitHub',
+          host: 'github.com',
+          label: 'Work GitHub',
+          username: 'developer',
+          method: 'Existing SSH identity',
+          credentialMetadata: [
+            GitCredential(
+              id: 'ssh',
+              method: GitAuthenticationMethod.sshKey,
+              transport: GitTransport.ssh,
+            ),
+            GitCredential(
+              id: 'api',
+              method: GitAuthenticationMethod.credentialManager,
+            ),
+          ],
+        ),
+      );
+      await tester.binding.setSurfaceSize(const Size(420, 650));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            body: AccountsPage(
+              accounts: accounts,
+              onEdit: (_) {},
+              onTestConnection: (_) {},
+              onReauthenticate: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('SSH Key · Git SSH'), findsOneWidget);
+      expect(find.text('OAuth (GCM) · API'), findsOneWidget);
+      expect(find.text('API verified'), findsNothing);
+      await tester.tap(find.byTooltip('Actions for Work GitHub'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit account'), findsOneWidget);
+      expect(find.text('Test connection'), findsNothing);
+      expect(find.text('Reauthenticate'), findsNothing);
+      expect(tester.takeException(), isNull);
     },
   );
 }
