@@ -220,4 +220,70 @@ void main() {
     skipCommon = false;
     expect(await paths([root.path]), {project, nested, build});
   });
+
+  test('discovers initialized gitlink submodules without scanning ordinary nested folders', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'git-workspace-submodules-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    const git = GitCli();
+    Future<void> run(String directory, List<String> args) => git.require(
+      args,
+      directory: directory,
+      failure: 'fixture Git command failed',
+    );
+
+    final source = await Directory('${root.path}/fixture source').create();
+    final parent = await Directory('${root.path}/project').create();
+    await run(source.path, ['init', '-q']);
+    await run(source.path, [
+      '-c',
+      'user.name=Tester',
+      '-c',
+      'user.email=test@example.invalid',
+      'commit',
+      '--no-gpg-sign',
+      '--allow-empty',
+      '-m',
+      'fixture',
+    ]);
+    await run(parent.path, ['init', '-q']);
+    await run(parent.path, [
+      '-c',
+      'protocol.file.allow=always',
+      'submodule',
+      'add',
+      '--',
+      source.path,
+      'modules/real',
+    ]);
+    final ordinary = await Directory('${parent.path}/modules/ordinary')
+        .create();
+    await run(ordinary.path, ['init', '-q']);
+    await run(parent.path, [
+      'config',
+      '-f',
+      '.gitmodules',
+      'submodule.untracked.path',
+      'modules/ordinary',
+    ]);
+    await run(parent.path, [
+      'config',
+      '-f',
+      '.gitmodules',
+      'submodule.outside.path',
+      '../fixture source',
+    ]);
+
+    const discovery = LocalDiscovery(git);
+    Future<Set<String>> scan(List<String> excludes) async =>
+        (await discovery.discover(
+          [parent.path],
+          recursive: true,
+          excludes: excludes,
+        )).checkouts.map((repo) => repo.name).toSet();
+
+    expect(await scan([]), {'project', 'real'});
+    expect(await scan(['modules']), {'project'});
+  });
 }

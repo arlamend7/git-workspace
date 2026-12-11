@@ -83,6 +83,65 @@ class LocalDiscovery implements RepositoryDiscovery {
         : '$parent$separator$child';
   }
 
+  Future<Iterable<String>> _trackedSubmodulePaths(String root) async {
+    final metadata = _childPath(root, '.gitmodules');
+    if (await FileSystemEntity.type(metadata, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return const [];
+    }
+
+    final config = await git.run([
+      'config',
+      '--no-includes',
+      '--null',
+      '--file',
+      metadata,
+      '--get-regexp',
+      r'^submodule\..*\.path$',
+    ], directory: root);
+    if (config.exitCode != 0) return const [];
+
+    final candidates = <String>{};
+    for (final entry in (config.stdout as String).split('\u0000')) {
+      final separator = entry.indexOf('\n');
+      if (separator < 0) continue;
+      final value = entry.substring(separator + 1);
+      final segments = value.split('/');
+      if (value.contains('\\') ||
+          value.contains(':') ||
+          segments.any(
+            (part) =>
+                part.isEmpty ||
+                part == '.' ||
+                part == '..' ||
+                _pathKey(part) == '.git',
+          )) {
+        continue;
+      }
+      candidates.add(value);
+    }
+    if (candidates.isEmpty) return const [];
+
+    final index = await git.run([
+      '--literal-pathspecs',
+      'ls-files',
+      '--stage',
+      '-z',
+      '--',
+      ...candidates,
+    ], directory: root);
+    if (index.exitCode != 0) return const [];
+    final tracked = <String>{};
+    for (final entry in (index.stdout as String).split('\u0000')) {
+      if (!entry.startsWith('160000 ')) continue;
+      final fields = entry.indexOf('\t');
+      if (fields < 0 || !entry.substring(0, fields).endsWith(' 0')) continue;
+      final path = entry.substring(fields + 1);
+      if (candidates.contains(path)) tracked.add(path);
+    }
+    return tracked;
+  }
+
   Future<void> _walk(
     List<String> roots, {
     required List<String> excludes,
@@ -109,9 +168,19 @@ class LocalDiscovery implements RepositoryDiscovery {
             _pathKey('DerivedData'),
           };
     final deep = recursive && deepScan?.call() == true;
-    final pending = Queue<({Directory directory, String? root, int depth})>.of(
-      roots.map((root) => (directory: Directory(root), root: null, depth: 0)),
-    );
+    final pending =
+        Queue<
+          ({Directory directory, String? root, int depth, bool candidateOnly})
+        >.of(
+          roots.map(
+            (root) => (
+              directory: Directory(root),
+              root: null,
+              depth: 0,
+              candidateOnly: false,
+            ),
+          ),
+        );
     final visited = <String>{};
     final listed = <String>{};
     final progress = Stopwatch()..start();
@@ -128,8 +197,7 @@ class LocalDiscovery implements RepositoryDiscovery {
     }
 
     while (pending.isNotEmpty && !cancelled()) {
-      final (directory: directory, root: root, depth: depth) = pending
-          .removeFirst();
+      final (:directory, :root, :depth, :candidateOnly) = pending.removeFirst();
       try {
         if (isExcluded(directory, explicitRoot: root == null)) continue;
         final path = await directory.resolveSymbolicLinks();
@@ -165,12 +233,44 @@ class LocalDiscovery implements RepositoryDiscovery {
             }
             if (valid && !deep) {
               listed.add(key);
+              if (recursive && !cancelled()) {
+                for (final submodule in await _trackedSubmodulePaths(path)) {
+                  var child = path;
+                  var eligible = true;
+                  for (final segment in submodule.split('/')) {
+                    child = _childPath(child, segment);
+                    if (isExcluded(Directory(child), explicitRoot: false) ||
+                        await FileSystemEntity.type(
+                              child,
+                              followLinks: false,
+                            ) !=
+                            FileSystemEntityType.directory) {
+                      eligible = false;
+                      break;
+                    }
+                  }
+                  if (!eligible || cancelled()) continue;
+                  final marker = await FileSystemEntity.type(
+                    _childPath(child, '.git'),
+                    followLinks: false,
+                  );
+                  if (marker == FileSystemEntityType.directory ||
+                      marker == FileSystemEntityType.file) {
+                    pending.add((
+                      directory: Directory(child),
+                      root: key,
+                      depth: depth + 1,
+                      candidateOnly: true,
+                    ));
+                  }
+                }
+              }
               continue;
             }
           }
         }
 
-        if ((recursive || depth == 0) && listed.add(key)) {
+        if (!candidateOnly && (recursive || depth == 0) && listed.add(key)) {
           await for (final entry in folder.list(followLinks: false)) {
             if (cancelled()) break;
             if (entry is Directory && !isExcluded(entry, explicitRoot: false)) {
@@ -178,6 +278,7 @@ class LocalDiscovery implements RepositoryDiscovery {
                 directory: entry,
                 root: root ?? key,
                 depth: depth + 1,
+                candidateOnly: false,
               ));
             }
           }
