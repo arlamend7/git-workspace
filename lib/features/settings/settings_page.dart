@@ -4,6 +4,7 @@ import '../../domains/settings/preferences_files.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domains/repositories/contracts/repository_launcher.dart';
+import '../../domains/repositories/services/repositories.dart';
 import '../../domains/settings/app_settings.dart';
 import '../../domains/settings/settings_service.dart';
 import '../../domains/settings/release_checks.dart';
@@ -14,6 +15,7 @@ import '../../shared/widgets/workspace_dropdown.dart';
 import '../../shared/widgets/workspace_page.dart';
 import 'about_section.dart';
 import 'folders_section.dart';
+import 'fetch_repository_scope.dart';
 import 'git_executable_setting.dart';
 import 'login_startup_setting.dart';
 import 'portable_preferences_actions.dart';
@@ -22,6 +24,7 @@ import 'repository_integration_setting.dart';
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
     required this.store,
+    this.repositories,
     this.chooseDirectory,
     this.releaseChecks,
     this.checkGitExecutable,
@@ -41,6 +44,7 @@ class SettingsPage extends StatefulWidget {
   });
 
   final WorkspaceStore store;
+  final Repositories? repositories;
   final bool backgroundFetchAvailable;
   final bool dirtyPullConfirmationAvailable;
   final ChooseDirectory? chooseDirectory;
@@ -163,7 +167,7 @@ class _SettingsPageState extends State<SettingsPage> {
           value: _settings.read(AppSettings.backgroundFetch),
           onChanged: (value) => _save(AppSettings.backgroundFetch, value),
         ),
-        if (_settings.read(AppSettings.backgroundFetch))
+        if (_settings.read(AppSettings.backgroundFetch)) ...[
           Padding(
             padding: EdgeInsets.all(WorkspaceLayout.of(context).md),
             child: WorkspaceDropdown<FetchInterval>(
@@ -182,6 +186,20 @@ class _SettingsPageState extends State<SettingsPage> {
               },
             ),
           ),
+          SwitchListTile(
+            title: const Text('Fetch on startup'),
+            subtitle: const Text(
+              'Fetches after local repositories are loaded.',
+            ),
+            value: _settings.read(AppSettings.fetchOnStartup),
+            onChanged: (value) => _save(AppSettings.fetchOnStartup, value),
+          ),
+          if (widget.repositories case final repositories?)
+            FetchRepositoryScope(
+              repositories: repositories,
+              settings: _settings,
+            ),
+        ],
       ],
       const ListTile(
         title: Text('Pull strategy'),

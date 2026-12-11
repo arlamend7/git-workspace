@@ -118,6 +118,7 @@ class WorkspaceNavigation {
       WorkspaceTab.repositories: _buildRepositories,
       WorkspaceTab.settings: (context) => SettingsPage(
         store: dependencies.store,
+        repositories: dependencies.repositories,
         defaultStartupPage: dependencies.defaultStartupPage,
         chooseDirectory: dependencies.chooseDirectory,
         onFoldersChanged: dependencies.repositories.refreshLocal,

@@ -279,8 +279,11 @@ class Repositories extends ChangeNotifier {
     });
   }
 
-  Future<void> refreshLocal() =>
-      _refreshLocalSlice(_discoverLocal, replaceWarnings: true);
+  Future<void> refreshLocal({bool scanMonitoredFolders = true}) =>
+      _refreshLocalSlice(
+        () => _discoverLocal(scanMonitoredFolders: scanMonitoredFolders),
+        replaceWarnings: true,
+      );
 
   Future<void> refreshAddedRoot(String root) => _refreshLocalSlice(() {
     if (!roots.contains(root)) return Future.value(const []);

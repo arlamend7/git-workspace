@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/data/repositories/memory_discovery.dart';
 import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
@@ -13,14 +15,16 @@ import 'package:git_workspace/domains/settings/settings_service.dart';
 
 class _Operations implements SynchronizeOperations {
   var attempts = 0;
+  final paths = <String>[];
 
   @override
   Future<List<RemoteOutcome>> fetch(
     Checkout checkout, {
     Set<String>? only,
-  }) async => [
-    RemoteOutcome('origin', error: attempts++ == 0 ? 'Offline' : null),
-  ];
+  }) async {
+    paths.add(checkout.path);
+    return [RemoteOutcome('origin', error: attempts++ == 0 ? 'Offline' : null)];
+  }
 
   @override
   Future<void> pull(Checkout checkout) => throw UnimplementedError();
@@ -100,4 +104,56 @@ void main() {
     await tester.pump(const Duration(minutes: 5));
     expect(operations.attempts, 3);
   });
+
+  testWidgets(
+    'startup fetch waits for local results and uses the selected scope',
+    (tester) async {
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      final settings = SettingsService(store);
+      await settings.edit((draft) {
+        draft.write(AppSettings.backgroundFetch, true);
+        draft.write(AppSettings.fetchOnStartup, true);
+        draft.write(AppSettings.fetchSelectedOnly, true);
+        draft.write(AppSettings.fetchRepositoryPaths, [
+          '/selected',
+          '/removed',
+        ]);
+      });
+      final repositories = Repositories(
+        store,
+        MemoryDiscovery([
+          for (final path in ['/selected', '/unselected'])
+            Checkout(
+              path: path,
+              name: path,
+              branch: 'main',
+              changedFiles: 0,
+              remotes: const [
+                GitRemote('origin', 'https://example.invalid/project.git'),
+              ],
+            ),
+        ]),
+      );
+      final local = Completer<void>();
+      final operations = _Operations()..attempts = 1;
+      final service = BackgroundFetch(store, repositories, operations)
+        ..start(localReady: local.future);
+      addTearDown(() {
+        service.dispose();
+        repositories.dispose();
+        store.dispose();
+      });
+
+      await tester.pump(const Duration(minutes: 20));
+      expect(operations.paths, isEmpty);
+      await repositories.refreshLocal();
+      local.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(operations.paths, ['/selected']);
+      await settings.write(AppSettings.fetchRepositoryPaths, <String>[]);
+      await tester.pump(const Duration(minutes: 15));
+      expect(operations.paths, ['/selected']);
+    },
+  );
 }

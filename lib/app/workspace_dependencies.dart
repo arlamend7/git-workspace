@@ -121,15 +121,15 @@ final class WorkspaceDependencies {
     if (SettingsService(store).read(AppSettings.autoCheckUpdates)) {
       unawaited(releaseChecks?.check());
     }
-    unawaited(
-      repositories.refresh(
-        scanMonitoredFolders: SettingsService(store)
-            .read(AppSettings.scanOnStartup),
-      ),
+    final local = repositories.refreshLocal(
+      scanMonitoredFolders: SettingsService(store)
+          .read(AppSettings.scanOnStartup),
     );
+    unawaited(local);
+    unawaited(repositories.refreshHosted());
     if (synchronize case final operations? when backgroundFetchAvailable) {
       _backgroundFetch = BackgroundFetch(store, repositories, operations)
-        ..start();
+        ..start(localReady: local);
     }
   }
 

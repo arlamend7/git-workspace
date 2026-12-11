@@ -127,6 +127,22 @@ abstract final class AppSettings {
     _identity,
   );
 
+  static const fetchOnStartup = Setting<bool>(
+    'fetchOnStartup',
+    _disabledByDefault,
+    _identity,
+  );
+  static const fetchSelectedOnly = Setting<bool>(
+    'fetchSelectedOnly',
+    _disabledByDefault,
+    _identity,
+  );
+  static const fetchRepositoryPaths = Setting<List<String>>(
+    'fetchRepositoryPaths',
+    _strings,
+    _encodeStrings,
+  );
+
   static const backgroundFetch = Setting<bool>(
     'backgroundFetch',
     _disabledByDefault,
