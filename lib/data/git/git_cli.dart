@@ -51,6 +51,8 @@ class GitCli {
     return configured;
   }
 
+  String get resolvedExecutable => _binary;
+
   Future<String?> installedVersion() async {
     try {
       final result = await _runCredentialCommand(['--version']);

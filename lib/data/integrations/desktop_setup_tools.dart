@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../../features/setup/setup_tools.dart';
 import '../git/git_cli.dart';
+import '../ssh/ssh_environment.dart';
 import 'desktop_workspace_release.dart';
 import 'setup_release_installer.dart';
 
@@ -13,12 +14,24 @@ final class DesktopSetupTools implements SetupTools {
 
   @override
   Future<SetupStatus> check() async {
+    final sshCheck = SshEnvironmentProbe(git).inspect();
     final gitVersion = await git.installedVersion();
     final managerVersion = gitVersion == null
         ? null
         : await git.credentialManagerVersion();
+    final ssh = await sshCheck;
+    final agentStatus = switch (ssh.agent) {
+      SshAgentStatus.available => 'SSH agent available',
+      SshAgentStatus.empty => 'SSH agent has no loaded keys',
+      SshAgentStatus.unavailable => 'SSH agent unavailable',
+    };
     return {
       SetupTool.git: gitVersion,
+      SetupTool.ssh: ssh.usesCustomGitCommand
+          ? 'Git uses a custom SSH command'
+          : ssh.version == null
+          ? null
+          : '${ssh.version} · $agentStatus',
       SetupTool.manager: managerVersion,
       if (Platform.isLinux)
         SetupTool.credentialStore: managerVersion == null
@@ -45,6 +58,7 @@ final class DesktopSetupTools implements SetupTools {
       Abi.linuxArm64,
       Abi.linuxX64,
     }.contains(Abi.current()),
+    SetupTool.ssh => false,
     SetupTool.credentialStore => Platform.isLinux,
   };
 
@@ -225,6 +239,11 @@ final class DesktopSetupTools implements SetupTools {
         SetupTool.manager => Uri.https(
           'github.com',
           '/git-ecosystem/git-credential-manager/releases/latest',
+        ),
+        SetupTool.ssh => Uri.parse(
+          Platform.isWindows
+              ? 'https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse'
+              : 'https://www.openssh.com/',
         ),
         SetupTool.credentialStore => Uri.https(
           'github.com',
