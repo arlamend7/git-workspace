@@ -1,3 +1,5 @@
+import '../../domains/settings/preferences_files.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../domains/repositories/contracts/repository_launcher.dart';
@@ -11,6 +13,7 @@ import '../../shared/widgets/workspace_page.dart';
 import 'about_section.dart';
 import 'folders_section.dart';
 import 'git_executable_setting.dart';
+import 'portable_preferences_actions.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
@@ -24,6 +27,7 @@ class SettingsPage extends StatefulWidget {
     this.onMonitoredRootAdded,
     this.onRefreshCatalog,
     this.launchRepository,
+    this.preferencesFiles,
     this.backgroundFetchAvailable = false,
     super.key,
   });
@@ -39,6 +43,7 @@ class SettingsPage extends StatefulWidget {
   final Future<void> Function(String root)? onMonitoredRootAdded;
   final Future<void> Function()? onRefreshCatalog;
   final RepositoryLauncher? launchRepository;
+  final PreferencesFiles? preferencesFiles;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -273,6 +278,12 @@ class _SettingsPageState extends State<SettingsPage> {
             const ListTile(
               title: Text('Workspace storage'),
               subtitle: Text('In memory for this session'),
+            ),
+          if (widget.preferencesFiles case final files?)
+            PortablePreferencesActions(
+              files: files,
+              settings: _settings,
+              onDiscoveryChanged: widget.onFoldersChanged,
             ),
         ]),
         _section('About & Updates', Icons.info_outline, [

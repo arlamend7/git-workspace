@@ -1,3 +1,5 @@
+import '../domains/settings/preferences_files.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/repositories/memory_discovery.dart';
@@ -29,6 +31,7 @@ class WorkspaceApp extends StatefulWidget {
     this.validateCheckout,
     this.scanCheckoutFolders,
     this.launchRepository,
+    this.preferencesFiles,
     this.synchronize,
     this.branches,
     this.discovery = const MemoryDiscovery(),
@@ -49,6 +52,7 @@ class WorkspaceApp extends StatefulWidget {
   final ValidateCheckout? validateCheckout;
   final ScanCheckoutFolders? scanCheckoutFolders;
   final RepositoryLauncher? launchRepository;
+  final PreferencesFiles? preferencesFiles;
   final SynchronizeOperations? synchronize;
   final BranchOperations? branches;
   final RepositoryDiscovery discovery;

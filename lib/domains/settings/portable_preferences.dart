@@ -82,11 +82,19 @@ final class PortablePreferences {
     }
   }
 
-  Future<void> apply(SettingsService settings) => settings.edit((draft) {
-    for (final entry in _values.entries) {
-      entry.key.apply(draft, entry.value);
-    }
-  });
+  Future<bool> apply(SettingsService settings) async {
+    var discoveryChanged = false;
+    await settings.edit((draft) {
+      for (final entry in _values.entries) {
+        if (entry.key.affectsDiscovery &&
+            entry.key.changed(draft, entry.value)) {
+          discoveryChanged = true;
+        }
+        entry.key.apply(draft, entry.value);
+      }
+    });
+    return discoveryChanged;
+  }
 }
 
 final class _PortableField<T> {
@@ -96,6 +104,14 @@ final class _PortableField<T> {
   final String label;
 
   String get key => _setting.key;
+  bool get affectsDiscovery =>
+      _setting == AppSettings.recursive ||
+      _setting == AppSettings.deepDiscovery ||
+      _setting == AppSettings.skipCommonFolders;
+
+  bool changed(SettingsDraft draft, Object? value) =>
+      draft.read(_setting) != value;
+
   Object? export(SettingsService settings) =>
       _setting.encode(settings.read(_setting));
 

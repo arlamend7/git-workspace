@@ -1,3 +1,4 @@
+import '../data/storage/desktop_preferences_files.dart';
 import '../domains/settings/app_settings.dart';
 import '../domains/settings/settings_service.dart';
 
@@ -46,6 +47,7 @@ WorkspaceApp buildDesktopApp() {
     validateCheckout: discovery.validateCheckout,
     scanCheckoutFolders: discovery.scanCheckoutFolders,
     launchRepository: launchRepository,
+    preferencesFiles: const DesktopPreferencesFiles(),
     synchronize: LocalSynchronize(
       git,
       credentialArguments: credentials.forRemote,

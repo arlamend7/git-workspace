@@ -71,8 +71,9 @@ void main() {
       );
       Future<void> tap(String title) async {
         final target = find.text(title);
-        if (target.evaluate().isEmpty)
+        if (target.evaluate().isEmpty) {
           await tester.scrollUntilVisible(target, 100);
+        }
         await tester.ensureVisible(target);
         await tester.tap(target);
         await tester.pumpAndSettle();

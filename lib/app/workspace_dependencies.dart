@@ -1,3 +1,5 @@
+import '../domains/settings/preferences_files.dart';
+
 import 'dart:async';
 
 import '../domains/accounts/contracts/hosted_account_access.dart';
@@ -36,6 +38,7 @@ final class WorkspaceDependencies {
     this.validateCheckout,
     this.scanCheckoutFolders,
     this.launchRepository,
+    this.preferencesFiles,
     this.synchronize,
     this.branches,
     this.backgroundFetchAvailable = true,
@@ -67,6 +70,7 @@ final class WorkspaceDependencies {
   final ValidateCheckout? validateCheckout;
   final ScanCheckoutFolders? scanCheckoutFolders;
   final RepositoryLauncher? launchRepository;
+  final PreferencesFiles? preferencesFiles;
   final SynchronizeOperations? synchronize;
   final BranchOperations? branches;
   final bool backgroundFetchAvailable;
