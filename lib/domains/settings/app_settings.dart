@@ -1,5 +1,7 @@
 enum AppAppearance { system, light, dark }
 
+enum CloneTransport { automatic, https, ssh }
+
 enum InterfaceDensity { comfortable, compact }
 
 enum StartupPage { repositories, accounts, lastOpened }
@@ -125,6 +127,16 @@ abstract final class AppSettings {
   );
   static const terminalApp = Setting<String?>('terminalApp', _path, _path);
   static const editorApp = Setting<String?>('editorApp', _path, _path);
+  static const cloneTransport = Setting<CloneTransport>(
+    'cloneTransport',
+    _cloneTransport,
+    _cloneTransportName,
+  );
+  static CloneTransport _cloneTransport(Object? value) =>
+      CloneTransport.values.where((mode) => mode.name == value).firstOrNull ??
+      CloneTransport.automatic;
+  static String _cloneTransportName(CloneTransport value) => value.name;
+
   static const allowSystemCredentials = Setting<bool>(
     'allowSystemCredentials',
     _enabledByDefault,

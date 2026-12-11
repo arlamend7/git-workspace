@@ -399,6 +399,23 @@ class _SettingsPageState extends State<SettingsPage> {
               chooseDirectory: widget.chooseDirectory,
             ),
           if (widget.systemCredentialPreferenceAvailable)
+            Padding(
+              padding: EdgeInsets.all(WorkspaceLayout.of(context).md),
+              child: WorkspaceDropdown<CloneTransport>(
+                key: ValueKey(_settings.read(AppSettings.cloneTransport)),
+                label: 'Preferred clone transport',
+                value: _settings.read(AppSettings.cloneTransport),
+                options: const {
+                  CloneTransport.automatic: 'Automatic',
+                  CloneTransport.https: 'HTTPS',
+                  CloneTransport.ssh: 'SSH',
+                },
+                onChanged: (value) {
+                  if (value != null) _save(AppSettings.cloneTransport, value);
+                },
+              ),
+            ),
+          if (widget.systemCredentialPreferenceAvailable)
             SwitchListTile(
               title: const Text(
                 'Allow system credentials for unassigned remotes',

@@ -6,6 +6,7 @@ import '../../../../domains/repositories/contracts/clone_repository.dart';
 import '../../../../domains/repositories/models/clone_request.dart';
 import '../../../../domains/repositories/models/git_remote.dart';
 import '../../../../domains/repositories/services/repositories.dart';
+import '../../../../domains/settings/app_settings.dart';
 import '../../../../features/settings/folders_section.dart';
 import '../../../../shared/themes/workspace_theme.dart';
 import '../../../../shared/widgets/workspace_dropdown.dart';
@@ -18,6 +19,7 @@ class CloneDialog extends StatefulWidget {
     this.initialUrl,
     this.accounts,
     this.repositories,
+    this.preferredTransport = CloneTransport.automatic,
     super.key,
   });
 
@@ -27,6 +29,7 @@ class CloneDialog extends StatefulWidget {
   final String? initialUrl;
   final AccountRepository? accounts;
   final Repositories? repositories;
+  final CloneTransport preferredTransport;
 
   @override
   State<CloneDialog> createState() => _CloneDialogState();
@@ -51,6 +54,19 @@ class _CloneDialogState extends State<CloneDialog> {
     _url.dispose();
     _folder.dispose();
     super.dispose();
+  }
+
+  String? _compatibleUrl(GitAccount account, String catalogUrl) {
+    if (account.matchesGitRemote(catalogUrl)) return catalogUrl;
+    final configured = account.repositoryUrl;
+    final identity = identifyRemote(catalogUrl);
+    if (configured != null &&
+        identity != null &&
+        identifyRemote(configured) == identity &&
+        account.matchesGitRemote(configured)) {
+      return configured;
+    }
+    return null;
   }
 
   Future<void> _clone(String url, String? accountId) async {
@@ -97,19 +113,38 @@ class _CloneDialogState extends State<CloneDialog> {
                 identifyRemote(repo.url) == identifyRemote(_url.text.trim()),
           )
           .firstOrNull;
-      final url = manual ? _url.text.trim() : selected?.url ?? '';
-      final defaultAccount = accounts?.defaultForRemoteUrl(url);
-      final defaultId = defaultAccount?.id;
+      final catalogUrl = manual ? _url.text.trim() : selected?.url ?? '';
+      final defaultAccount = accounts?.defaultForRemoteUrl(catalogUrl);
+      final usable = {
+        if (!manual && selected != null && accounts != null)
+          for (final id in selected.accountIds)
+            if (accounts.find(id) case final account?)
+              if (_compatibleUrl(account, catalogUrl) case final url?)
+                id: (account: account, url: url),
+      };
+      final ordered = [?usable[defaultAccount?.id], ...usable.values];
+      final preferred = ordered
+          .where(
+            (match) => switch (widget.preferredTransport) {
+              CloneTransport.automatic => false,
+              CloneTransport.https => !match.account.usesSsh,
+              CloneTransport.ssh => match.account.usesSsh,
+            },
+          )
+          .firstOrNull;
+      final automatic =
+          preferred ??
+          ordered.where((match) => match.url == catalogUrl).firstOrNull ??
+          ordered.firstOrNull;
+      final accountId = _accountId ?? automatic?.account.id;
+      final url = manual ? catalogUrl : (usable[accountId]?.url ?? catalogUrl);
+      final advertisedAccount = automatic?.account ?? defaultAccount;
+      final unavailable =
+          !manual &&
+          selected != null &&
+          _accountId != null &&
+          !usable.containsKey(_accountId);
       final name = CloneRequest.checkoutName(url);
-      final candidates =
-          selected?.accountIds.where(compatible.containsKey).toList() ?? [];
-      final accountId =
-          _accountId ??
-          (!manual && candidates.isNotEmpty
-              ? candidates.contains(defaultId)
-                    ? defaultId
-                    : candidates.first
-              : null);
       final layout = WorkspaceLayout.of(context);
       return PopScope(
         canPop: !_busy,
@@ -155,7 +190,7 @@ class _CloneDialogState extends State<CloneDialog> {
                     WorkspaceDropdown<String>(
                       key: ValueKey((
                         _accountId,
-                        defaultId,
+                        advertisedAccount?.id,
                         compatible.keys.join(','),
                       )),
                       value: compatible.containsKey(_accountId)
@@ -163,9 +198,9 @@ class _CloneDialogState extends State<CloneDialog> {
                           : '',
                       label: 'Credential',
                       options: {
-                        '': defaultAccount == null
+                        '': advertisedAccount == null
                             ? 'Automatic / system Git'
-                            : 'Automatic · default ${defaultAccount.label}',
+                            : 'Automatic · default ${advertisedAccount.label}',
                         ...compatible,
                       },
                       onChanged: _busy
@@ -246,6 +281,10 @@ class _CloneDialogState extends State<CloneDialog> {
                           ? 'Loading hosted repositories…'
                           : 'No clonable repositories were loaded. Check the saved credential in Accounts and refresh Repositories.',
                     ),
+                  if (unavailable)
+                    const Text(
+                      'Choose a credential that matches this repository.',
+                    ),
                   if (_folder.text.trim().isNotEmpty && name != null)
                     Text('New folder: $name in ${_folder.text.trim()}'),
                   if (_busy)
@@ -264,7 +303,7 @@ class _CloneDialogState extends State<CloneDialog> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: _busy || (!manual && selected == null)
+              onPressed: _busy || unavailable || (!manual && selected == null)
                   ? null
                   : () => _clone(url, accountId),
               child: const Text('Clone'),

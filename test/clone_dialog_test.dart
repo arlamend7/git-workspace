@@ -5,6 +5,8 @@ import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
 import 'package:git_workspace/domains/accounts/models/git_account.dart';
 import 'package:git_workspace/domains/storage/services/workspace_store.dart';
 import 'package:git_workspace/domains/repositories/models/checkout.dart';
+import 'package:git_workspace/domains/repositories/models/clone_request.dart';
+import 'package:git_workspace/domains/settings/app_settings.dart';
 import 'package:git_workspace/presentation/views/repositories/modals/clone_dialog.dart';
 import 'package:git_workspace/data/repositories/memory_discovery.dart';
 import 'package:git_workspace/domains/repositories/models/catalog_repository.dart';
@@ -178,4 +180,84 @@ void main() {
       expect(selectedId, 'team');
     },
   );
+
+  for (final (label, hasSsh, explicitHttps, expectedId) in [
+    ('uses the preferred SSH transport', true, false, 'key'),
+    (
+      'uses a compatible HTTPS option when SSH is unavailable',
+      false,
+      false,
+      'token',
+    ),
+    ('preserves an explicit HTTPS credential choice', true, true, 'token'),
+  ]) {
+    testWidgets('catalog clone $label', (tester) async {
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      final accounts = WorkspaceAccountRepository(store);
+      final repositories = Repositories(store, const MemoryDiscovery());
+      addTearDown(repositories.dispose);
+      addTearDown(store.dispose);
+      const https = 'https://github.com/team/repo.git';
+      const ssh = 'git@github.com:team/repo.git';
+      await accounts.save(
+        const GitAccount(
+          id: 'token',
+          provider: 'GitHub',
+          host: 'github.com',
+          label: 'HTTPS account',
+          username: 'example',
+          method: 'System Git',
+        ),
+      );
+      if (hasSsh) {
+        await accounts.save(
+          const GitAccount(
+            id: 'key',
+            provider: 'GitHub',
+            host: 'github.com',
+            label: 'SSH account',
+            username: '',
+            method: 'Existing SSH identity',
+            repositoryUrl: ssh,
+          ),
+        );
+      }
+      repositories.catalog = [
+        CatalogRepository('team/repo', https, ['token', if (hasSsh) 'key']),
+      ];
+      CloneRequest? request;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CloneDialog(
+            accounts: accounts,
+            repositories: repositories,
+            initialUrl: https,
+            initialDestination: '/projects',
+            preferredTransport: CloneTransport.ssh,
+            clone: (value) async {
+              request = value;
+              return const Checkout(
+                path: '/projects/repo',
+                name: 'repo',
+                branch: 'main',
+                changedFiles: 0,
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (explicitHttps) {
+        await tester.tap(find.byType(DropdownButton<String>).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('HTTPS account').last);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.widgetWithText(FilledButton, 'Clone'));
+      await tester.pumpAndSettle();
+      expect(request?.url, expectedId == 'key' ? ssh : https);
+      expect(request?.accountId, expectedId);
+      expect(repositories.catalog.single.url, https);
+    });
+  }
 }

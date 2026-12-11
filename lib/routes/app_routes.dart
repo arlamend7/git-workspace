@@ -434,6 +434,8 @@ class WorkspaceNavigation {
   Widget _buildClone(CloneRepository clone, [String? url, String? folder]) =>
       CloneDialog(
         initialUrl: url,
+        preferredTransport: SettingsService(dependencies.store)
+            .read(AppSettings.cloneTransport),
         repositories: dependencies.repositories,
         accounts: dependencies.hostedAccountAccess == null
             ? null
