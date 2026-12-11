@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../../domains/accounts/models/ssh_identity.dart';
 import '../../domains/repositories/models/git_failure.dart';
 import '../git/git_cli.dart';
 
@@ -65,6 +66,90 @@ final class SshEnvironmentProbe {
                 .toSet()
           : const <String>{},
       usesCustomGitCommand: overriddenCommand,
+    );
+  }
+
+  Future<List<SshIdentity>> discoverIdentities() async {
+    final state = await inspect();
+    final ssh = state.executable;
+    if (ssh == null || state.version == null) {
+      throw const GitFailure('OpenSSH is unavailable. Check Desktop setup.');
+    }
+    final bin = File(ssh).parent.path;
+    final keygen = await _locate('ssh-keygen', preferredDirectory: bin);
+    final agent = await _locate('ssh-add', preferredDirectory: bin);
+    final identities = <SshIdentity>[];
+    if (state.directory case final path? when keygen != null) {
+      try {
+        await for (final publicFile in Directory(
+          path,
+        ).list(followLinks: false)) {
+          if (publicFile is! File || !publicFile.path.endsWith('.pub')) {
+            continue;
+          }
+          final keyPath = publicFile.path.substring(
+            0,
+            publicFile.path.length - 4,
+          );
+          final kind = await FileSystemEntity.type(keyPath, followLinks: false);
+          if (kind != FileSystemEntityType.file ||
+              !await _isPrivateKey(File(keyPath))) {
+            continue;
+          }
+          final result = await _run(keygen, [
+            '-lf',
+            publicFile.path,
+            '-E',
+            'sha256',
+          ]);
+          if (result?.exitCode != 0) continue;
+          final identity = _parseIdentity(
+            (result!.stdout as String).trim(),
+            keyPath: keyPath,
+          );
+          if (identity != null) identities.add(identity);
+        }
+      } on FileSystemException {
+        // A user may rely entirely on agent identities or have no ~/.ssh.
+      }
+    }
+    if (agent != null && state.agent == SshAgentStatus.available) {
+      final result = await _run(agent, ['-l', '-E', 'sha256']);
+      if (result?.exitCode == 0) {
+        for (final line in (result!.stdout as String).split('\n')) {
+          final identity = _parseIdentity(line.trim());
+          if (identity != null) identities.add(identity);
+        }
+      }
+    }
+    return identities;
+  }
+
+  Future<bool> _isPrivateKey(File file) async {
+    RandomAccessFile? reader;
+    try {
+      reader = await file.open();
+      final prefix = String.fromCharCodes(await reader.read(64));
+      return RegExp(
+        r'^-----BEGIN (?:OPENSSH |RSA |DSA |EC |ENCRYPTED )?PRIVATE KEY-----',
+      ).hasMatch(prefix);
+    } on FileSystemException {
+      return false;
+    } finally {
+      await reader?.close();
+    }
+  }
+
+  static SshIdentity? _parseIdentity(String line, {String? keyPath}) {
+    final match = RegExp(
+      r'^\d+ (SHA256:[A-Za-z0-9+/=]+) (.*?) \(([A-Za-z0-9-]+)\)$',
+    ).firstMatch(line);
+    if (match == null) return null;
+    return SshIdentity(
+      fingerprint: match.group(1)!,
+      comment: match.group(2)!,
+      algorithm: match.group(3)!,
+      keyPath: keyPath,
     );
   }
 

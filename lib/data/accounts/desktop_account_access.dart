@@ -4,11 +4,13 @@ import 'dart:io';
 import '../../domains/accounts/contracts/hosted_account_access.dart';
 import '../../domains/accounts/models/authenticated_identity.dart';
 import '../../domains/accounts/models/git_account.dart';
+import '../../domains/accounts/models/ssh_identity.dart';
 import '../../domains/repositories/models/catalog_repository.dart';
 import '../../domains/repositories/models/clone_request.dart';
 import '../../domains/repositories/models/git_failure.dart';
 import '../git/git_cli.dart';
 import '../git/github_credential_arguments.dart';
+import '../ssh/ssh_environment.dart';
 import 'github/github_account_access.dart';
 
 final class DesktopAccountAccess
@@ -16,11 +18,21 @@ final class DesktopAccountAccess
         HostedAccountAccess,
         ManagedTokenAccess,
         AccountIdentityAccess,
+        SshIdentityAccess,
         RepositoryAccountConnection {
   DesktopAccountAccess(this.git) : _github = GitHubAccountAccess(git);
 
   final GitCli git;
   final GitHubAccountAccess _github;
+
+  @override
+  Future<List<SshIdentity>> discoverSshIdentities() async {
+    try {
+      return await SshEnvironmentProbe(git).discoverIdentities();
+    } on GitFailure catch (error) {
+      throw HostedAccountFailure(error.message);
+    }
+  }
 
   @override
   bool supports(GitAccount account) =>

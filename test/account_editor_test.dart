@@ -6,6 +6,7 @@ import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
 import 'package:git_workspace/domains/accounts/contracts/hosted_account_access.dart';
 import 'package:git_workspace/domains/accounts/models/authenticated_identity.dart';
 import 'package:git_workspace/domains/accounts/models/git_account.dart';
+import 'package:git_workspace/domains/accounts/models/ssh_identity.dart';
 import 'package:git_workspace/domains/repositories/models/catalog_repository.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -57,12 +58,46 @@ class _IdentityAccess extends _ManagedAccess implements AccountIdentityAccess {
   }
 }
 
+class _SshAccess extends _ManagedAccess implements SshIdentityAccess {
+  @override
+  Future<List<SshIdentity>> discoverSshIdentities() async => const [
+    SshIdentity(
+      fingerprint: 'SHA256:test',
+      algorithm: 'ED25519',
+      comment: 'work',
+      keyPath: '/home/person/.ssh/id_ed25519',
+    ),
+  ];
+}
+
 class _UnavailableStorage extends MemoryWorkspaceStorage {
   @override
   Future<void> write(String data) async => throw Exception('Write failed');
 }
 
 void main() {
+  testWidgets('SSH key lookup only displays public identity information', (
+    tester,
+  ) async {
+    await tester.pumpWidget(WorkspaceApp(hostedAccountAccess: _SshAccess()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('Find SSH keys'), findsNothing);
+    await tester.tap(find.text('SSH Key'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Find SSH keys'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('ED25519 · SHA256:test · Key file · work'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('/home/person'), findsNothing);
+    await tester.tap(find.text('Access Token'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('SHA256:test'), findsNothing);
+  });
+
   testWidgets('a new token is discarded if the profile cannot be saved', (
     tester,
   ) async {

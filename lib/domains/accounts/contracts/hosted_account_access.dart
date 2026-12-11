@@ -1,6 +1,7 @@
 import '../../repositories/models/catalog_repository.dart';
 import '../models/authenticated_identity.dart';
 import '../models/git_account.dart';
+import '../models/ssh_identity.dart';
 
 abstract interface class HostedAccountAccess {
   bool supports(GitAccount account);
@@ -36,6 +37,10 @@ abstract interface class AccountIdentityAccess {
     GitAccount account,
     String token,
   );
+}
+
+abstract interface class SshIdentityAccess {
+  Future<List<SshIdentity>> discoverSshIdentities();
 }
 
 abstract interface class ManagedTokenAccess {

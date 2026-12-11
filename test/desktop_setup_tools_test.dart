@@ -77,6 +77,52 @@ esac
     },
     skip: Platform.isWindows,
   );
+  test('SSH discovery displays public metadata and skips invalid or orphaned key files', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'workspace public keys ',
+    );
+    addTearDown(() => temporary.delete(recursive: true));
+    final ssh = await Directory('${temporary.path}/.ssh').create();
+    for (final algorithm in ['ed25519', 'rsa']) {
+      final path = '${ssh.path}/example-$algorithm';
+      final key = await Process.run('ssh-keygen', [
+        '-q',
+        '-t',
+        algorithm,
+        '-N',
+        '',
+        '-f',
+        path,
+        '-C',
+        'fixture-$algorithm',
+      ]);
+      expect(key.exitCode, 0);
+    }
+    final public = await File('${ssh.path}/example-ed25519.pub').readAsString();
+    await File('${ssh.path}/missing-private.pub').writeAsString(public);
+    await File('${ssh.path}/invalid.pub').writeAsString(public);
+    await File('${ssh.path}/invalid').writeAsString('invalid private key');
+    final environment = {
+      'HOME': temporary.path,
+      'SSH_AUTH_SOCK': '${temporary.path}/unavailable-agent',
+    };
+    final selected = await SshEnvironmentProbe(
+      const _WithoutGitConfig(),
+      environment: environment,
+    ).discoverIdentities();
+    expect(
+      selected.map((key) => key.algorithm),
+      unorderedEquals(['ED25519', 'RSA']),
+    );
+    expect(
+      selected.map((key) => key.comment),
+      unorderedEquals(['fixture-ed25519', 'fixture-rsa']),
+    );
+    expect(
+      selected.every((key) => key.fingerprint.startsWith('SHA256:')),
+      isTrue,
+    );
+  }, skip: Platform.isWindows);
 }
 
 class _WithoutGitConfig extends GitCli {

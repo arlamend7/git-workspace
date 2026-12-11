@@ -5,6 +5,7 @@ import '../../../../domains/accounts/models/authenticated_identity.dart';
 import '../../../../domains/accounts/models/git_account.dart';
 import '../../../../domains/accounts/models/git_credential.dart';
 import '../../../../domains/accounts/models/git_provider.dart';
+import '../../../../domains/accounts/models/ssh_identity.dart';
 import '../../../../shared/themes/workspace_theme.dart';
 import '../../../../shared/widgets/workspace_dropdown.dart';
 import 'account_editor.dart';
@@ -39,6 +40,7 @@ class AccountEditorState extends State<AccountEditor> {
   bool get _busy => _saving || _signingIn;
   bool _signedIn = false;
   AuthenticatedIdentity? _verifiedIdentity;
+  Future<List<SshIdentity>>? _sshIdentities;
 
   AccountIdentityAccess? get _identityAccess => switch (widget.hostedAccess) {
     final AccountIdentityAccess access => access,
@@ -274,6 +276,66 @@ class AccountEditorState extends State<AccountEditor> {
     }
   }
 
+  Widget _sshIdentityList(SshIdentityAccess access, GitProvider? provider) {
+    final layout = WorkspaceLayout.of(context);
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: layout.xs,
+      children: [
+        OutlinedButton.icon(
+          onPressed: _busy || _sshIdentities != null
+              ? null
+              : () => setState(() {
+                  _sshIdentities = access.discoverSshIdentities();
+                }),
+          icon: const Icon(Icons.key_outlined),
+          label: const Text('Find SSH keys'),
+        ),
+        if (_sshIdentities case final discovery?)
+          FutureBuilder<List<SshIdentity>>(
+            future: discovery,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const LinearProgressIndicator();
+              }
+              if (snapshot.hasError) {
+                final error = snapshot.error;
+                return Text(
+                  error is HostedAccountFailure
+                      ? error.message
+                      : 'Could not inspect SSH identities.',
+                  style: TextStyle(color: theme.colorScheme.error),
+                );
+              }
+              final rsaOnly =
+                  provider == GitProvider.azure ||
+                  provider == GitProvider.azureServer;
+              final identities = snapshot.data!.where(
+                (identity) => !rsaOnly || identity.algorithm == 'RSA',
+              );
+              if (identities.isEmpty) {
+                return const Text('No compatible SSH keys found.');
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: layout.xs,
+                children: [
+                  for (final identity in identities)
+                    Text(
+                      '${identity.algorithm} · ${identity.fingerprint} · '
+                      '${identity.keyPath == null ? 'SSH agent' : 'Key file'}'
+                      '${identity.comment.isEmpty ? '' : ' · ${identity.comment}'}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                ],
+              );
+            },
+          ),
+      ],
+    );
+  }
+
   static const _fallbackMethods = [
     GitAuthenticationMethod.systemGit,
     GitAuthenticationMethod.sshKey,
@@ -307,6 +369,7 @@ class AccountEditorState extends State<AccountEditor> {
                 _asDefault = null;
                 _signedIn = false;
                 final preset = GitProvider.find(value);
+                _sshIdentities = null;
                 _instance.clear();
                 _username.clear();
                 _repository.clear();
@@ -430,11 +493,15 @@ class AccountEditorState extends State<AccountEditor> {
                             _method = selection.single;
                             _token.clear();
                             _repository.clear();
+                            _sshIdentities = null;
                             _asDefault = null;
                             _signedIn = false;
                           });
                         },
                 ),
+                if (widget.hostedAccess case final SshIdentityAccess access
+                    when draft.usesSsh)
+                  _sshIdentityList(access, draft.preset),
                 if (_showUsername)
                   labeled(
                     draft.usesGitHubHttps ? 'Username' : 'Username (optional)',
