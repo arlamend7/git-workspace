@@ -1,5 +1,7 @@
 enum AppAppearance { system, light, dark }
 
+enum InterfaceDensity { comfortable, compact }
+
 enum StartupPage { repositories, accounts, lastOpened }
 
 enum RememberedPage { repositories, accounts, settings }
@@ -40,6 +42,16 @@ abstract final class AppSettings {
     _appearance,
     _appearanceName,
   );
+  static const interfaceDensity = Setting<InterfaceDensity>(
+    'interfaceDensity',
+    _interfaceDensity,
+    _interfaceDensityName,
+  );
+  static InterfaceDensity _interfaceDensity(Object? value) =>
+      InterfaceDensity.values.where((mode) => mode.name == value).firstOrNull ??
+      InterfaceDensity.comfortable;
+  static String _interfaceDensityName(InterfaceDensity value) => value.name;
+
   static const monitoredFolders = Setting<List<String>>(
     'roots',
     _strings,

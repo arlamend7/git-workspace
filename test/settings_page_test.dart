@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('settings has eight expandable sections', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -50,6 +52,8 @@ void main() {
   testWidgets(
     'startup preference saves separately from manual refresh actions',
     (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final store = WorkspaceStore(MemoryWorkspaceStorage());
       addTearDown(store.dispose);
       var scans = 0;

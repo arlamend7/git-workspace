@@ -149,25 +149,26 @@ class _SettingsPageState extends State<SettingsPage> {
     ),
   );
 
-  Widget _appearance(BuildContext context) => Padding(
+  Widget _appearanceChoice<T>(
+    BuildContext context, {
+    required Setting<T> setting,
+    required Map<T, String> options,
+    required String label,
+  }) => Padding(
     padding: EdgeInsets.all(WorkspaceLayout.of(context).md),
     child: Row(
       children: [
-        const Expanded(child: Text('Appearance')),
+        Expanded(child: Text(label)),
         const SizedBox(width: 12),
         Flexible(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 240),
-            child: WorkspaceDropdown<AppAppearance>(
-              key: ValueKey(_settings.read(AppSettings.appearance)),
-              value: _settings.read(AppSettings.appearance),
-              options: const {
-                AppAppearance.system: 'System',
-                AppAppearance.light: 'Light',
-                AppAppearance.dark: 'Dark',
-              },
+            child: WorkspaceDropdown<T>(
+              key: ValueKey(_settings.read(setting)),
+              value: _settings.read(setting),
+              options: options,
               onChanged: (value) {
-                if (value != null) _save(AppSettings.appearance, value);
+                if (value != null) _save(setting, value);
               },
             ),
           ),
@@ -307,7 +308,25 @@ class _SettingsPageState extends State<SettingsPage> {
           description: 'Configure Git Workspace for this device.',
         ),
         _section('General & Appearance', Icons.tune, [
-          _appearance(context),
+          _appearanceChoice(
+            context,
+            setting: AppSettings.appearance,
+            label: 'Appearance',
+            options: const {
+              AppAppearance.system: 'System',
+              AppAppearance.light: 'Light',
+              AppAppearance.dark: 'Dark',
+            },
+          ),
+          _appearanceChoice(
+            context,
+            setting: AppSettings.interfaceDensity,
+            label: 'Interface density',
+            options: const {
+              InterfaceDensity.comfortable: 'Comfortable',
+              InterfaceDensity.compact: 'Compact',
+            },
+          ),
         ], expanded: true),
         _section('Startup & Background', Icons.power_settings_new, [
           if (widget.loginStartup case final service?)

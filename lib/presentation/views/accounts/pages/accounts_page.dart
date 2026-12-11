@@ -122,7 +122,10 @@ class AccountsPage extends StatelessWidget {
     return Card(
       key: ValueKey(account.id),
       child: Padding(
-        padding: EdgeInsets.all(layout.md),
+        padding: EdgeInsets.symmetric(
+          horizontal: layout.md,
+          vertical: layout.listRowPadding,
+        ),
         child: Row(
           spacing: layout.sm,
           children: [

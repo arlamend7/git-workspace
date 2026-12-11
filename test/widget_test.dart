@@ -65,12 +65,28 @@ void main() {
     expect(find.text('Desktop setup'), findsNothing);
     await tester.tap(find.widgetWithText(Tab, 'Settings'));
     await tester.pumpAndSettle();
+    final settingsScroll = find
+        .descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
     final gitSettings = find.text('Git & Authentication');
-    await tester.ensureVisible(gitSettings);
+    await tester.scrollUntilVisible(
+      gitSettings.hitTestable(),
+      80,
+      scrollable: settingsScroll,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(gitSettings);
     await tester.pumpAndSettle();
     final openSetup = find.text('Open setup');
-    await tester.ensureVisible(openSetup);
+    await tester.scrollUntilVisible(
+      openSetup.hitTestable(),
+      80,
+      scrollable: settingsScroll,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(openSetup);
     await tester.pumpAndSettle();
     expect(find.textContaining('GCM 2.7'), findsOneWidget);

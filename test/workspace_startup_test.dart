@@ -2,6 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/app/workspace_app.dart';
+import 'package:git_workspace/data/accounts/workspace_account_repository.dart';
+import 'package:git_workspace/data/repositories/memory_discovery.dart';
+import 'package:git_workspace/domains/accounts/models/git_account.dart';
+import 'package:git_workspace/domains/storage/services/workspace_store.dart';
 import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
 import 'package:git_workspace/domains/repositories/contracts/repository_discovery.dart';
 import 'package:git_workspace/domains/repositories/models/checkout.dart';
@@ -82,6 +86,58 @@ void main() {
     await tester.pumpAndSettle();
     expect(selected(), 2);
   });
+
+  testWidgets(
+    'compact density applies immediately to repository and account cards',
+    (tester) async {
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      await WorkspaceAccountRepository(store).save(
+        const GitAccount(
+          id: 'density-fixture',
+          provider: 'GitHub',
+          host: 'github.com',
+          username: 'example',
+          label: 'Example',
+          method: 'System Git',
+        ),
+      );
+      await tester.pumpWidget(
+        WorkspaceApp(
+          store: store,
+          discovery: const MemoryDiscovery([
+            Checkout(
+              path: '/example',
+              name: 'Example repository',
+              branch: 'main',
+              changedFiles: 0,
+            ),
+          ]),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> tab(String label) async {
+        await tester.tap(find.widgetWithText(Tab, label));
+        await tester.pumpAndSettle();
+      }
+
+      final account = find.byKey(const ValueKey('density-fixture'));
+      final accountHeight = tester.getSize(account).height;
+      await tab('Repositories');
+      final repository = find.byKey(const ValueKey('/example'));
+      final repositoryHeight = tester.getSize(repository).height;
+      await tab('Settings');
+      await tester.tap(find.text('Comfortable'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Compact').last);
+      await tester.pumpAndSettle();
+      expect(store.get<String>('interfaceDensity'), 'compact');
+      await tab('Accounts');
+      expect(tester.getSize(account).height, lessThan(accountHeight));
+      await tab('Repositories');
+      expect(tester.getSize(repository).height, lessThan(repositoryHeight));
+    },
+  );
 
   testWidgets(
     'update checks honor their preference and do not block the workspace',

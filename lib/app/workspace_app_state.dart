@@ -139,11 +139,15 @@ class WorkspaceAppState extends State<WorkspaceApp> {
         if (mounted) _dependencies.startWorkspace();
       });
     }
+    final compact =
+        SettingsService(_dependencies.store)
+            .read(AppSettings.interfaceDensity) ==
+        InterfaceDensity.compact;
     return MaterialApp.router(
       title: _title,
       debugShowCheckedModeBanner: false,
-      theme: workspaceTheme(Brightness.light),
-      darkTheme: workspaceTheme(Brightness.dark),
+      theme: workspaceTheme(Brightness.light, compactLists: compact),
+      darkTheme: workspaceTheme(Brightness.dark, compactLists: compact),
       themeMode: _themeMode,
       builder: widget.demo
           ? (context, child) => Column(

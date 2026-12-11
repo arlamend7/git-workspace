@@ -317,7 +317,10 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: EdgeInsets.all(layout.md),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: layout.md,
+                        vertical: layout.listRowPadding,
+                      ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         spacing: layout.sm,
@@ -480,6 +483,10 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
             for (final repo in catalog)
               Card(
                 child: ListTile(
+                  visualDensity: layout.compactLists
+                      ? VisualDensity.compact
+                      : null,
+                  contentPadding: EdgeInsets.symmetric(horizontal: layout.md),
                   leading: const WorkspaceItemIcon(Icons.cloud_outlined),
                   title: Text(repo.name, overflow: TextOverflow.ellipsis),
                   subtitle: Text(

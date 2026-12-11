@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
-ThemeData workspaceTheme(Brightness brightness) {
+ThemeData workspaceTheme(Brightness brightness, {bool compactLists = false}) {
   final dark = brightness == Brightness.dark;
   final colors =
       ColorScheme.fromSeed(
@@ -51,7 +51,7 @@ ThemeData workspaceTheme(Brightness brightness) {
             : const Color(0xffc4c5d7),
         error: dark ? const Color(0xffffb4ab) : const Color(0xffba1a1a),
       );
-  const layout = WorkspaceLayout();
+  final layout = WorkspaceLayout(compactLists: compactLists);
   final platform = defaultTargetPlatform;
   final segmentedTabs = platform == TargetPlatform.macOS;
   final base = ThemeData(colorScheme: colors, fontFamily: 'Geist');
@@ -96,7 +96,7 @@ ThemeData workspaceTheme(Brightness brightness) {
   );
   final buttonSize = Size(0, layout.controlHeight);
   return base.copyWith(
-    extensions: const [layout],
+    extensions: [layout],
     textTheme: text,
     scaffoldBackgroundColor: colors.surface,
     appBarTheme: AppBarThemeData(
@@ -248,7 +248,9 @@ ThemeData workspaceTheme(Brightness brightness) {
 
 /// Layout dimensions for desktop surfaces without a corresponding Material theme.
 class WorkspaceLayout extends ThemeExtension<WorkspaceLayout> {
-  const WorkspaceLayout();
+  const WorkspaceLayout({this.compactLists = false});
+
+  final bool compactLists;
 
   static WorkspaceLayout of(BuildContext context) =>
       Theme.of(context).extension<WorkspaceLayout>() ?? const WorkspaceLayout();
@@ -265,6 +267,7 @@ class WorkspaceLayout extends ThemeExtension<WorkspaceLayout> {
   double get controlHeight => 36;
   double get inputHeight => 48;
   double get inputPadding => 12;
+  double get listRowPadding => compactLists ? sm : md;
   double get toolbarHeight => 44;
   double get segmentedTabHeight => 36;
   double get segmentedBarWidth => 384;
@@ -281,7 +284,8 @@ class WorkspaceLayout extends ThemeExtension<WorkspaceLayout> {
   WorkspaceLayout copyWith() => this;
 
   @override
-  WorkspaceLayout lerp(WorkspaceLayout? other, double t) => this;
+  WorkspaceLayout lerp(WorkspaceLayout? other, double t) =>
+      t < .5 ? this : other ?? this;
 }
 
 TextStyle workspaceType(

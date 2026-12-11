@@ -10,6 +10,10 @@ final class PortablePreferences {
   static const maxBytes = 16 * 1024;
   static const _fields = <_PortableField<Object?>>[
     _PortableField<AppAppearance>(AppSettings.appearance, 'Appearance'),
+    _PortableField<InterfaceDensity>(
+      AppSettings.interfaceDensity,
+      'Interface density',
+    ),
     _PortableField<bool>(
       AppSettings.scanOnStartup,
       'Scan monitored folders on startup',
@@ -82,6 +86,7 @@ final class PortablePreferences {
         label: entry.key.label,
         value: switch (entry.value) {
           final AppAppearance appearance => appearance.name,
+          final InterfaceDensity density => density.name,
           final FetchInterval interval => '${interval.minutes} minutes',
           true => 'On',
           false => 'Off',
