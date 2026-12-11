@@ -19,9 +19,19 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
+  GtkApplication* gtk_application = GTK_APPLICATION(application);
+  GList* windows = gtk_application_get_windows(gtk_application);
+  if (windows != nullptr) {
+    GtkWindow* existing = GTK_WINDOW(windows->data);
+    // The first-frame callback will show a window that is still starting.
+    if (gtk_widget_get_visible(GTK_WIDGET(existing))) {
+      gtk_window_present(existing);
+    }
+    return;
+  }
 
   GtkWindow* window =
-      GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
+      GTK_WINDOW(gtk_application_window_new(gtk_application));
   gtk_window_set_default_size(window, 1280, 720);
 
   // If you want to use a header bar, uncomment the following lines.
@@ -135,6 +145,6 @@ MyApplication* my_application_new() {
   g_set_application_name("Git Workspace");
 
   return MY_APPLICATION(g_object_new(my_application_get_type(),
-                                     "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_NON_UNIQUE, nullptr));
+                                     "application-id", APPLICATION_ID,
+                                     nullptr));
 }
