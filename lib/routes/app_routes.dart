@@ -446,7 +446,9 @@ class WorkspaceNavigation {
         if (!retry) return;
       } while (context.mounted);
     } finally {
-      await dependencies.repositories.refreshAfterGitOperation();
+      await dependencies.repositories.refreshAfterGitOperation(
+        paths: [checkout.path],
+      );
     }
   }
 
@@ -458,7 +460,9 @@ class WorkspaceNavigation {
         builder: (_) => BranchesPage(
           checkout: checkout,
           operations: operations,
-          onChanged: dependencies.repositories.refreshAfterGitOperation,
+          onChanged: () => dependencies.repositories.refreshAfterGitOperation(
+            paths: [checkout.path],
+          ),
           onOpenTerminal: _openRepositoryTerminal(context, checkout),
         ),
       ),

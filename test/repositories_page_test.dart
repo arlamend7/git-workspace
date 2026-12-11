@@ -112,6 +112,45 @@ void main() {
       expect(repositories.checkouts.map((repo) => repo.name), ['one', 'two']);
     },
   );
+
+  test('refreshes only the checkout changed by a Git operation', () async {
+    final store = WorkspaceStore(MemoryWorkspaceStorage());
+    final discovery = _DeferredDiscovery();
+    final validated = <String>[];
+    const existing = Checkout(
+      path: '/updated',
+      name: 'updated',
+      branch: 'before',
+      changedFiles: 0,
+    );
+    const independent = Checkout(
+      path: '/unchanged',
+      name: 'other',
+      branch: 'main',
+      changedFiles: 0,
+    );
+    const updated = Checkout(
+      path: '/updated',
+      name: 'updated',
+      branch: 'after',
+      changedFiles: 0,
+    );
+    final repositories = Repositories(
+      store,
+      discovery,
+      validateCheckout: (path) async {
+        validated.add(path);
+        return updated;
+      },
+    );
+    addTearDown(repositories.dispose);
+    addTearDown(store.dispose);
+    repositories.checkouts = [existing, independent];
+    await repositories.refreshAfterGitOperation(paths: [existing.path]);
+    expect(validated, [existing.path]);
+    expect(discovery.requests, isEmpty);
+    expect(repositories.checkouts, unorderedEquals([updated, independent]));
+  });
   testWidgets('refresh loads checkouts and search and filter narrow them', (
     tester,
   ) async {

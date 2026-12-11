@@ -231,21 +231,53 @@ class Repositories extends ChangeNotifier {
     return refresh;
   }
 
-  Future<void> refreshAfterGitOperation() async {
-    await _activeRefresh;
-    await refresh();
+  Future<void> refreshAfterGitOperation({Iterable<String>? paths}) async {
+    final validate = validateCheckout;
+    if (paths == null || validate == null) {
+      await _activeRefresh;
+      await refresh();
+      return;
+    }
+    final changed = paths.toSet();
+    await _refreshLocalSlice(() async {
+      final found = <String, Checkout>{};
+      final warnings = <String>[];
+      for (final path in changed) {
+        try {
+          final checkout = await validate(path);
+          found[checkout.path] = checkout;
+        } catch (_) {
+          warnings.add('Could not read repository at $path.');
+        }
+      }
+      checkouts = [
+        for (final checkout in checkouts)
+          if (!changed.contains(checkout.path) &&
+              !found.containsKey(checkout.path))
+            checkout,
+        ...found.values,
+      ]..sort((a, b) => a.path.compareTo(b.path));
+      return warnings;
+    });
   }
 
-  Future<void> refreshAddedRoot(String root) async {
+  Future<void> refreshAddedRoot(String root) => _refreshLocalSlice(() {
+    if (!roots.contains(root)) return Future.value(const []);
+    return _hasLocalSnapshot
+        ? _discoverLocal(addedRoot: root)
+        : _discoverLocal();
+  });
+
+  Future<void> _refreshLocalSlice(
+    Future<List<String>> Function() discover,
+  ) async {
     while (true) {
       final active = _activeRefresh ?? _activeLocalScan;
       if (active == null) break;
       await active;
     }
-    if (_disposed || !roots.contains(root)) return;
-    final local = _activeLocalScan = _hasLocalSnapshot
-        ? _discoverLocal(addedRoot: root)
-        : _discoverLocal();
+    if (_disposed) return;
+    final local = _activeLocalScan = discover();
     notifyListeners();
     try {
       _localWarnings = {..._localWarnings, ...await local}.toList();

@@ -39,12 +39,12 @@ class BackgroundFetch {
     if (!_enabled) return;
     _running = true;
     var failed = false;
-    var attempted = false;
+    final attempted = <String>[];
     try {
       for (final checkout in List.of(repositories.checkouts)) {
         if (!_enabled) break;
         if (!checkout.remotes.any((remote) => remote.url.isNotEmpty)) continue;
-        attempted = true;
+        attempted.add(checkout.path);
         try {
           final outcomes = await operations.fetch(checkout);
           failed = outcomes.any((outcome) => outcome.error != null) || failed;
@@ -52,7 +52,9 @@ class BackgroundFetch {
           failed = true;
         }
       }
-      if (attempted && _enabled) await repositories.refreshAfterGitOperation();
+      if (attempted.isNotEmpty && _enabled) {
+        await repositories.refreshAfterGitOperation(paths: attempted);
+      }
     } catch (_) {
       failed = true;
     } finally {
