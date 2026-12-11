@@ -1,3 +1,6 @@
+import '../../settings/app_settings.dart';
+import '../../settings/settings_service.dart';
+
 import 'dart:async';
 
 import '../../storage/services/workspace_store.dart';
@@ -14,7 +17,8 @@ class BackgroundFetch {
   bool _running = false;
   bool _disposed = false;
 
-  bool get _enabled => !_disposed && store.get<bool>('backgroundFetch') == true;
+  bool get _enabled =>
+      !_disposed && SettingsService(store).read(AppSettings.backgroundFetch);
 
   void start() {
     store.addListener(_update);

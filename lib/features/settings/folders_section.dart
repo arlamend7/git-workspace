@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../domains/storage/services/workspace_store.dart';
+import '../../domains/settings/app_settings.dart';
+import '../../domains/settings/settings_service.dart';
 
 typedef ChooseDirectory = Future<String?> Function();
 
@@ -23,13 +25,16 @@ class FoldersSection extends StatefulWidget {
 }
 
 class _FoldersSectionState extends State<FoldersSection> {
+  SettingsService get _settings => SettingsService(widget.store);
+
   Future<void> _update(
-    void Function(Map<String, dynamic>) edit, {
+    void Function(SettingsDraft) edit, {
     Future<void> Function()? afterSave,
+    bool refresh = true,
   }) async {
     try {
-      await widget.store.change(edit);
-      await (afterSave ?? widget.onChanged)();
+      await _settings.edit(edit);
+      if (refresh) await (afterSave ?? widget.onChanged)();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -73,8 +78,7 @@ class _FoldersSectionState extends State<FoldersSection> {
 
   @override
   Widget build(BuildContext context) {
-    final data = widget.store;
-    final roots = (data.get<List<dynamic>>('roots') ?? []).cast<String>();
+    final roots = _settings.read(AppSettings.monitoredFolders);
     return Column(
       children: [
         ListTile(
@@ -89,8 +93,8 @@ class _FoldersSectionState extends State<FoldersSection> {
               if (path == null || path.isEmpty || roots.contains(path)) return;
               await _update(
                 (state) {
-                  final current = (state['roots'] as List<dynamic>?) ?? [];
-                  state['roots'] = {...current, path}.toList();
+                  final current = state.read(AppSettings.monitoredFolders);
+                  state.write(AppSettings.monitoredFolders, [...current, path]);
                 },
                 afterSave: widget.onRootAdded == null
                     ? null
@@ -106,14 +110,21 @@ class _FoldersSectionState extends State<FoldersSection> {
               tooltip: 'Remove $path',
               icon: const Icon(Icons.remove_circle_outline),
               onPressed: () => _update(
-                (state) => (state['roots'] as List<dynamic>).remove(path),
+                (state) => state.write(
+                  AppSettings.monitoredFolders,
+                  state
+                      .read(AppSettings.monitoredFolders)
+                      .where((root) => root != path)
+                      .toList(),
+                ),
               ),
             ),
           ),
         SwitchListTile(
           title: const Text('Scan folders recursively'),
-          value: data.get<bool>('recursive') ?? true,
-          onChanged: (value) => _update((state) => state['recursive'] = value),
+          value: _settings.read(AppSettings.recursive),
+          onChanged: (value) =>
+              _update((state) => state.write(AppSettings.recursive, value)),
         ),
         if (widget.chooseDirectory != null) ...[
           SwitchListTile(
@@ -121,38 +132,42 @@ class _FoldersSectionState extends State<FoldersSection> {
             subtitle: const Text(
               'Find independent nested repositories. This can take longer.',
             ),
-            value: data.get<bool>('deepDiscovery') ?? false,
-            onChanged: (value) =>
-                _update((state) => state['deepDiscovery'] = value),
+            value: _settings.read(AppSettings.deepDiscovery),
+            onChanged: (value) => _update(
+              (state) => state.write(AppSettings.deepDiscovery, value),
+            ),
           ),
           SwitchListTile(
             title: const Text('Skip common build and dependency folders'),
-            value: data.get<bool>('skipCommonDiscoveryDirectories') ?? true,
+            value: _settings.read(AppSettings.skipCommonFolders),
             onChanged: (value) => _update(
-              (state) => state['skipCommonDiscoveryDirectories'] = value,
+              (state) => state.write(AppSettings.skipCommonFolders, value),
             ),
           ),
         ],
         ListTile(
           title: const Text('Excluded directories'),
           subtitle: Text(
-            (data.get<List<dynamic>>('excludes') ?? []).join(', '),
+            _settings.read(AppSettings.excludedFolders).join(', '),
           ),
           trailing: TextButton(
             onPressed: () async {
               final input = await _pick(
                 'Excluded folders (comma-separated)',
                 usePicker: false,
-                initial: (data.get<List<dynamic>>('excludes') ?? []).join(', '),
+                initial: _settings.read(AppSettings.excludedFolders).join(', '),
               );
               if (input == null) return;
               await _update(
-                (state) => state['excludes'] = input
-                    .split(',')
-                    .map((part) => part.trim())
-                    .where((part) => part.isNotEmpty)
-                    .toSet()
-                    .toList(),
+                (state) => state.write(
+                  AppSettings.excludedFolders,
+                  input
+                      .split(',')
+                      .map((part) => part.trim())
+                      .where((part) => part.isNotEmpty)
+                      .toSet()
+                      .toList(),
+                ),
               );
             },
             child: const Text('Edit exclusions'),
@@ -161,14 +176,17 @@ class _FoldersSectionState extends State<FoldersSection> {
         ListTile(
           title: const Text('Default clone destination'),
           subtitle: Text(
-            data.get<String>('cloneDestination') ??
+            _settings.read(AppSettings.cloneDestination) ??
                 'Choose destination when cloning',
           ),
           trailing: TextButton(
             onPressed: () async {
               final path = await _pick('Default clone destination');
               if (path != null) {
-                await _update((state) => state['cloneDestination'] = path);
+                await _update(
+                  (state) => state.write(AppSettings.cloneDestination, path),
+                  refresh: false,
+                );
               }
             },
             child: const Text('Choose folder'),

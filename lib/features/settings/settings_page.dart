@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../domains/storage/services/workspace_store.dart';
+import '../../domains/settings/app_settings.dart';
+import '../../domains/settings/settings_service.dart';
 import '../../shared/themes/workspace_theme.dart';
 import '../../shared/widgets/workspace_dropdown.dart';
 import '../../shared/widgets/workspace_page.dart';
@@ -36,6 +38,7 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
+  SettingsService get _settings => SettingsService(widget.store);
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.store,
@@ -70,21 +73,22 @@ class _SettingsPageState extends State<SettingsPage> {
                         Flexible(
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 240),
-                            child: WorkspaceDropdown<ThemeMode>(
-                              key: ValueKey(widget.store.get<String>('theme')),
-                              value: ThemeMode.values.byName(
-                                widget.store.get<String>('theme') ?? 'system',
+                            child: WorkspaceDropdown<AppAppearance>(
+                              key: ValueKey(
+                                _settings.read(AppSettings.appearance),
                               ),
+                              value: _settings.read(AppSettings.appearance),
                               options: const {
-                                ThemeMode.system: 'System',
-                                ThemeMode.light: 'Light',
-                                ThemeMode.dark: 'Dark',
+                                AppAppearance.system: 'System',
+                                AppAppearance.light: 'Light',
+                                AppAppearance.dark: 'Dark',
                               },
                               onChanged: (mode) async {
                                 if (mode == null) return;
                                 try {
-                                  await widget.store.change(
-                                    (data) => data['theme'] = mode.name,
+                                  await _settings.write(
+                                    AppSettings.appearance,
+                                    mode,
                                   );
                                 } catch (_) {
                                   if (context.mounted) {
@@ -119,12 +123,13 @@ class _SettingsPageState extends State<SettingsPage> {
                           ? 'Fetch repository updates while Git Workspace is running.'
                           : 'Available in the desktop app.',
                     ),
-                    value: widget.store.get<bool>('backgroundFetch') ?? false,
+                    value: _settings.read(AppSettings.backgroundFetch),
                     onChanged: widget.backgroundFetchAvailable
                         ? (enabled) async {
                             try {
-                              await widget.store.change(
-                                (data) => data['backgroundFetch'] = enabled,
+                              await _settings.write(
+                                AppSettings.backgroundFetch,
+                                enabled,
                               );
                             } catch (_) {
                               if (context.mounted) {

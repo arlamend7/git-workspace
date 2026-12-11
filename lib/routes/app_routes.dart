@@ -1,3 +1,6 @@
+import '../domains/settings/app_settings.dart';
+import '../domains/settings/settings_service.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -250,8 +253,8 @@ class WorkspaceNavigation {
             validate: validate,
             register: dependencies.repositories.registerAll,
             monitoredFolders: [?folder],
-            excludes: (dependencies.store.get<List<dynamic>>('excludes') ?? [])
-                .cast<String>(),
+            excludes: SettingsService(dependencies.store)
+                .read(AppSettings.excludedFolders),
             knownFolders: {
               for (final checkout in dependencies.repositories.checkouts)
                 checkout.path,
@@ -390,7 +393,9 @@ class WorkspaceNavigation {
         },
         chooseDirectory: dependencies.chooseDirectory,
         initialDestination:
-            folder ?? dependencies.store.get<String>('cloneDestination'),
+            folder ??
+            SettingsService(dependencies.store)
+                .read(AppSettings.cloneDestination),
       );
 
   Future<void> _runGitOperation(

@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domains/repositories/models/git_failure.dart';
 import '../../domains/storage/services/workspace_store.dart';
+import '../../domains/settings/app_settings.dart';
+import '../../domains/settings/settings_service.dart';
 
 typedef CheckGitExecutable = Future<String> Function(String path);
 
@@ -15,7 +17,7 @@ Future<void> showGitExecutableDialog(
   builder: (_) => _ExecutableDialog(
     store: store,
     check: check,
-    current: store.get<String>('gitExecutable'),
+    current: SettingsService(store).read(AppSettings.gitExecutable),
   ),
 );
 
@@ -31,7 +33,7 @@ class GitExecutableSetting extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final current = store.get<String>('gitExecutable');
+    final current = SettingsService(store).read(AppSettings.gitExecutable);
     return ListTile(
       title: const Text('Git executable'),
       subtitle: Text(current ?? 'System Git from PATH'),
@@ -82,13 +84,8 @@ class _ExecutableDialogState extends State<_ExecutableDialog> {
       final version = await widget.check(path);
       if (!mounted) return;
       if (save) {
-        await widget.store.change((state) {
-          if (path.isEmpty) {
-            state.remove('gitExecutable');
-          } else {
-            state['gitExecutable'] = path;
-          }
-        });
+        await SettingsService(widget.store)
+            .write(AppSettings.gitExecutable, path);
         if (mounted) Navigator.of(context).pop();
       } else {
         setState(() => _version = version);

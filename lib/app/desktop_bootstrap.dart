@@ -1,3 +1,6 @@
+import '../domains/settings/app_settings.dart';
+import '../domains/settings/settings_service.dart';
+
 import 'package:file_selector/file_selector.dart';
 
 import '../data/accounts/desktop_account_access.dart';
@@ -17,14 +20,14 @@ import 'workspace_app.dart';
 
 WorkspaceApp buildDesktopApp() {
   final store = WorkspaceStore(FileWorkspaceStorage.forDesktop());
+  final settings = SettingsService(store);
   final git = GitCli(
-    resolveExecutable: () => store.get<String>('gitExecutable') ?? 'git',
+    resolveExecutable: () => settings.read(AppSettings.gitExecutable) ?? 'git',
   );
   final discovery = LocalDiscovery(
     git,
-    deepScan: () => store.get<bool>('deepDiscovery') ?? false,
-    skipCommonDirectories: () =>
-        store.get<bool>('skipCommonDiscoveryDirectories') ?? true,
+    deepScan: () => settings.read(AppSettings.deepDiscovery),
+    skipCommonDirectories: () => settings.read(AppSettings.skipCommonFolders),
   );
   final credentials = GitHubCredentialArguments(
     WorkspaceAccountRepository(store),

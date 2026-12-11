@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../features/setup/setup_page.dart';
+import '../domains/settings/app_settings.dart';
+import '../domains/settings/settings_service.dart';
 import '../routes/app_routes.dart';
 import '../routes/workspace_tab.dart';
 import '../shared/themes/workspace_theme.dart';
@@ -113,9 +115,13 @@ class WorkspaceAppState extends State<WorkspaceApp> {
     },
   );
 
-  ThemeMode get _themeMode => ThemeMode.values.byName(
-    _dependencies.store.get<String>('theme') ?? 'system',
-  );
+  ThemeMode get _themeMode =>
+      switch (SettingsService(_dependencies.store)
+          .read(AppSettings.appearance)) {
+        AppAppearance.system => ThemeMode.system,
+        AppAppearance.light => ThemeMode.light,
+        AppAppearance.dark => ThemeMode.dark,
+      };
 
   Widget _buildApp() => MaterialApp.router(
     title: _title,

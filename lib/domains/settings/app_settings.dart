@@ -1,0 +1,77 @@
+enum AppAppearance { system, light, dark }
+
+final class Setting<T> {
+  const Setting(this.key, this.decode, this.encode);
+
+  final String key;
+  final T Function(Object?) decode;
+  final Object? Function(T) encode;
+}
+
+abstract final class AppSettings {
+  static const appearance = Setting<AppAppearance>(
+    'theme',
+    _appearance,
+    _appearanceName,
+  );
+  static const monitoredFolders = Setting<List<String>>(
+    'roots',
+    _strings,
+    _encodeStrings,
+  );
+  static const excludedFolders = Setting<List<String>>(
+    'excludes',
+    _strings,
+    _encodeStrings,
+  );
+  static const recursive = Setting<bool>(
+    'recursive',
+    _enabledByDefault,
+    _identity,
+  );
+  static const deepDiscovery = Setting<bool>(
+    'deepDiscovery',
+    _disabledByDefault,
+    _identity,
+  );
+  static const skipCommonFolders = Setting<bool>(
+    'skipCommonDiscoveryDirectories',
+    _enabledByDefault,
+    _identity,
+  );
+  static const cloneDestination = Setting<String?>(
+    'cloneDestination',
+    _path,
+    _path,
+  );
+  static const gitExecutable = Setting<String?>('gitExecutable', _path, _path);
+  static const desktopSetupCompleted = Setting<bool>(
+    'desktopSetupCompleted',
+    _disabledByDefault,
+    _identity,
+  );
+  static const backgroundFetch = Setting<bool>(
+    'backgroundFetch',
+    _disabledByDefault,
+    _identity,
+  );
+
+  static AppAppearance _appearance(Object? value) =>
+      AppAppearance.values.where((mode) => mode.name == value).firstOrNull ??
+      AppAppearance.system;
+  static String _appearanceName(AppAppearance value) => value.name;
+  static List<String> _strings(Object? value) => List.unmodifiable({
+    if (value is List)
+      for (final item in value.whereType<String>())
+        if (_path(item) != null) item,
+  });
+  static List<String> _encodeStrings(List<String> value) => _strings(value);
+  static String? _path(Object? value) =>
+      value is String && value.trim().isNotEmpty && !value.contains('\u0000')
+      ? value
+      : null;
+  static bool _enabledByDefault(Object? value) => value is bool ? value : true;
+  static bool _disabledByDefault(Object? value) =>
+      value is bool ? value : false;
+  static bool _identity(bool value) => value;
+}

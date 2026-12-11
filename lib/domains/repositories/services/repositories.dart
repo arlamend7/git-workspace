@@ -1,3 +1,6 @@
+import '../../settings/app_settings.dart';
+import '../../settings/settings_service.dart';
+
 import 'package:flutter/foundation.dart';
 
 import '../../accounts/contracts/account_repository.dart';
@@ -24,7 +27,7 @@ class Repositories extends ChangeNotifier {
   Set<String> verifiedAccounts = {};
 
   List<String> get roots =>
-      (store.get<List<dynamic>>('roots') ?? []).cast<String>();
+      SettingsService(store).read(AppSettings.monitoredFolders);
   Future<void> register(Checkout repo, {String? accountId}) =>
       registerAll([repo], accountId: accountId);
 
@@ -346,8 +349,8 @@ class Repositories extends ChangeNotifier {
         addedRoot == null
             ? [...roots, if (validate == null) ...linked]
             : [addedRoot],
-        recursive: store.get<bool>('recursive') ?? true,
-        excludes: (store.get<List<dynamic>>('excludes') ?? []).cast<String>(),
+        recursive: SettingsService(store).read(AppSettings.recursive),
+        excludes: SettingsService(store).read(AppSettings.excludedFolders),
       );
       final found = {
         if (addedRoot != null)

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../domains/storage/services/workspace_store.dart';
+import '../../domains/settings/app_settings.dart';
+import '../../domains/settings/settings_service.dart';
 import '../../shared/themes/workspace_theme.dart';
 import '../../shared/widgets/workspace_page.dart';
 import '../settings/git_executable_setting.dart';
@@ -35,13 +37,13 @@ class _SetupPageState extends State<SetupPage> {
   void initState() {
     super.initState();
     widget.store.addListener(_gitPathChanged);
-    _gitPath = widget.store.get<String>('gitExecutable');
+    _gitPath = SettingsService(widget.store).read(AppSettings.gitExecutable);
     _check();
   }
 
   String? _gitPath;
   void _gitPathChanged() {
-    final path = widget.store.get<String>('gitExecutable');
+    final path = SettingsService(widget.store).read(AppSettings.gitExecutable);
     if (_gitPath == path) return;
     _gitPath = path;
     _check();

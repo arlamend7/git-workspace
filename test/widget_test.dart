@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:git_workspace/domains/settings/app_settings.dart';
 import 'package:git_workspace/app/workspace_app.dart';
 import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
 import 'package:git_workspace/features/setup/setup_tools.dart';
@@ -154,7 +155,7 @@ void main() {
         expect(activeTab(), 2);
         expect(find.text('General'), findsOneWidget);
         final appearance = tester.getSize(
-          find.byType(WorkspaceDropdown<ThemeMode>),
+          find.byType(WorkspaceDropdown<AppAppearance>),
         );
         expect(appearance.height, greaterThanOrEqualTo(48));
         expect(appearance.width, greaterThanOrEqualTo(160));

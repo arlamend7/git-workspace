@@ -13,6 +13,8 @@ import '../domains/repositories/services/background_fetch.dart';
 import '../domains/repositories/services/repositories.dart';
 import '../domains/storage/contracts/workspace_storage.dart';
 import '../domains/storage/services/workspace_store.dart';
+import '../domains/settings/app_settings.dart';
+import '../domains/settings/settings_service.dart';
 import '../features/settings/about_section.dart';
 import '../features/settings/folders_section.dart';
 import '../features/settings/git_executable_setting.dart';
@@ -69,7 +71,8 @@ final class WorkspaceDependencies {
   final bool backgroundFetchAvailable;
 
   bool get needsSetup =>
-      setupTools != null && store.get<bool>('desktopSetupCompleted') != true;
+      setupTools != null &&
+      !SettingsService(store).read(AppSettings.desktopSetupCompleted);
 
   Future<void> initialize() async {
     await store.load();
@@ -77,7 +80,7 @@ final class WorkspaceDependencies {
   }
 
   Future<void> completeSetup() async {
-    await store.change((data) => data['desktopSetupCompleted'] = true);
+    await SettingsService(store).write(AppSettings.desktopSetupCompleted, true);
     _startWorkspace();
   }
 
