@@ -113,4 +113,68 @@ void main() {
     );
     expect(shallow.checkouts, isEmpty);
   });
+
+  test(
+    'prunes validated worktrees and continues beneath invalid markers',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'git-workspace-boundary-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      const git = GitCli();
+      Future<String> init(String relative) async {
+        final folder = await Directory('${root.path}/$relative')
+            .create(recursive: true);
+        await git.require(
+          ['init', '-q'],
+          directory: folder.path,
+          failure: 'init',
+        );
+        return folder.resolveSymbolicLinks();
+      }
+
+      final boundary = await init('project');
+      final nested = await init('project/nested');
+      final descendant = await init('broken/descendant');
+      await File('${root.path}/broken/.git').writeAsString('invalid');
+      const discovery = LocalDiscovery(git);
+      final result = await discovery.discover(
+        [root.path],
+        recursive: true,
+        excludes: [],
+      );
+      expect(
+        result.checkouts.map((checkout) => checkout.path),
+        unorderedEquals([boundary, descendant]),
+      );
+
+      final explicit = await discovery.discover(
+        [root.path, nested],
+        recursive: true,
+        excludes: [],
+      );
+      expect(
+        explicit.checkouts.map((checkout) => checkout.path),
+        unorderedEquals([boundary, descendant, nested]),
+      );
+      final excluded = await discovery.discover(
+        [root.path, nested],
+        recursive: true,
+        excludes: ['nested'],
+      );
+      expect(
+        excluded.checkouts.map((checkout) => checkout.path),
+        unorderedEquals([boundary, descendant]),
+      );
+
+      final folders = await discovery.scanCheckoutFolders(
+        monitoredFolders: [root.path],
+        excludes: [],
+        cancelled: () => false,
+        onProgress: (_) {},
+      );
+      expect(folders.folders, unorderedEquals([boundary, descendant]));
+      expect(folders.skipped, 1);
+    },
+  );
 }

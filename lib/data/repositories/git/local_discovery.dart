@@ -20,55 +20,21 @@ class LocalDiscovery implements RepositoryDiscovery {
     required List<String> excludes,
   }) async {
     if (roots.isEmpty) return const DiscoveryResult([]);
-    await git.require(['--version'], failure: 'Git is unavailable.');
-    final pending = Queue<(Directory, int)>.of(
-      roots.map((root) => (Directory(root), 0)),
-    );
-    final inspected = <String>{};
-    final scanned = <String>{};
     final checkouts = <Checkout>[];
     final warnings = <String>[];
-    while (pending.isNotEmpty) {
-      final (directory, depth) = pending.removeFirst();
-      try {
-        final path = await directory.resolveSymbolicLinks();
-        final key = Platform.isWindows ? path.toLowerCase() : path;
-        final dotGit = await FileSystemEntity.type(
-          '$path${Platform.pathSeparator}.git',
-          followLinks: false,
-        );
-        if (inspected.add(key) &&
-            (dotGit == FileSystemEntityType.directory ||
-                dotGit == FileSystemEntityType.file)) {
-          try {
-            final checkout = await inspect(path);
-            if (checkout == null) {
-              warnings.add('Could not inspect Git checkout at $path.');
-            } else {
-              checkouts.add(checkout);
-            }
-          } on GitFailure {
-            warnings.add('Could not inspect Git checkout at $path.');
-          }
+    await _walk(
+      roots,
+      excludes: excludes,
+      recursive: recursive,
+      onCheckout: (path) async {
+        final checkout = await inspect(path);
+        if (checkout == null) {
+          throw const GitFailure('Could not read the Git working tree.');
         }
-        if ((recursive || depth == 0) && scanned.add(key)) {
-          await for (final entry in Directory(path).list(followLinks: false)) {
-            if (entry is! Directory) continue;
-            final name = entry.uri.pathSegments
-                .where((value) => value.isNotEmpty)
-                .last;
-            if (name == '.git' ||
-                excludes.contains(name) ||
-                excludes.contains(entry.path)) {
-              continue;
-            }
-            pending.add((entry, depth + 1));
-          }
-        }
-      } on FileSystemException {
-        if (depth == 0) warnings.add('Could not scan ${directory.path}.');
-      }
-    }
+        checkouts.add(checkout);
+      },
+      onSkipped: warnings.add,
+    );
     checkouts.sort((a, b) => a.path.compareTo(b.path));
     return DiscoveryResult(checkouts, warnings: warnings);
   }
@@ -79,74 +45,127 @@ class LocalDiscovery implements RepositoryDiscovery {
     required bool Function() cancelled,
     required void Function(int checked) onProgress,
   }) async {
-    await git.require(['--version'], failure: 'Git is unavailable.');
-    final roots = [...monitoredFolders, ...?scanRoots];
-    final pending = Queue<Directory>();
-    for (final path in roots.reversed) {
-      if (cancelled()) break;
-      final root = Directory(path);
-      if (!root.isAbsolute) continue;
-      try {
-        pending.add(Directory(await root.resolveSymbolicLinks()));
-      } on FileSystemException {
-        // A monitored drive may have been disconnected.
-      }
-    }
-
-    String key(String path) => Platform.isWindows ? path.toLowerCase() : path;
-    final excluded = {
-      '.git',
-      ...excludes.map(key),
-      if (Platform.isMacOS) ...['/System', '/dev', '/net', '/home'],
-      if (Platform.isLinux) ...['/proc', '/sys', '/dev', '/run'],
-    };
-    final visited = <String>{};
     final folders = <String>[];
+    var skipped = 0;
+    await _walk(
+      [...monitoredFolders, ...?scanRoots],
+      excludes: [
+        ...excludes,
+        if (Platform.isMacOS) ...['/System', '/dev', '/net', '/home'],
+        if (Platform.isLinux) ...['/proc', '/sys', '/dev', '/run'],
+      ],
+      recursive: true,
+      cancelled: cancelled,
+      onProgress: onProgress,
+      onCheckout: (path) async => folders.add(path),
+      onSkipped: (_) => skipped++,
+    );
+    folders.sort();
+    return (folders: folders, skipped: skipped);
+  }
+
+  static bool _neverCancelled() => false;
+
+  static String _pathKey(String path) =>
+      Platform.isWindows ? path.toLowerCase() : path;
+
+  static String _childPath(String parent, String child) {
+    final separator = Platform.pathSeparator;
+    return parent.endsWith(separator)
+        ? '$parent$child'
+        : '$parent$separator$child';
+  }
+
+  Future<void> _walk(
+    List<String> roots, {
+    required List<String> excludes,
+    required bool recursive,
+    required Future<void> Function(String path) onCheckout,
+    required void Function(String message) onSkipped,
+    bool Function() cancelled = _neverCancelled,
+    void Function(int checked)? onProgress,
+  }) async {
+    if (cancelled()) return;
+    await git.require(['--version'], failure: 'Git is unavailable.');
+    final excluded = {'.git', ...excludes.map(_pathKey)};
+    final pending = Queue<({Directory directory, String? root, int depth})>.of(
+      roots.map((root) => (directory: Directory(root), root: null, depth: 0)),
+    );
+    final visited = <String>{};
+    final listed = <String>{};
     final progress = Stopwatch()..start();
     var checked = 0;
-    var skipped = 0;
-    while (pending.isNotEmpty && !cancelled()) {
-      final directory = pending.removeLast();
-      final path = directory.path;
+
+    bool isExcluded(Directory directory) {
       final name = directory.uri.pathSegments
           .where((segment) => segment.isNotEmpty)
           .lastOrNull;
-      if (excluded.contains(key(path)) ||
-          (name != null && excluded.contains(key(name))) ||
-          !visited.add(key(path))) {
-        continue;
-      }
-      checked++;
-      if (progress.elapsedMilliseconds >= 200) {
-        onProgress(checked);
-        progress.reset();
-      }
+      return excluded.contains(_pathKey(directory.path)) ||
+          (name != null && excluded.contains(_pathKey(name)));
+    }
+
+    while (pending.isNotEmpty && !cancelled()) {
+      final (directory: directory, root: root, depth: depth) = pending
+          .removeFirst();
       try {
-        final separator = Platform.pathSeparator;
-        final marker = path.endsWith(separator)
-            ? '$path.git'
-            : '$path$separator.git';
-        final type = await FileSystemEntity.type(marker, followLinks: false);
-        if (type == FileSystemEntityType.directory ||
-            type == FileSystemEntityType.file) {
-          try {
-            await _validateRoot(path);
-            folders.add(path);
-          } on GitFailure {
-            skipped++;
+        if (isExcluded(directory)) continue;
+        final path = await directory.resolveSymbolicLinks();
+        final key = _pathKey(path);
+        final folder = Directory(path);
+        if (cancelled()) break;
+        if (isExcluded(folder) ||
+            (root != null && !key.startsWith(_childPath(root, '')))) {
+          continue;
+        }
+
+        if (visited.add(key)) {
+          checked++;
+          if (progress.elapsedMilliseconds >= 200) {
+            onProgress?.call(checked);
+            progress.reset();
+          }
+          final marker = await FileSystemEntity.type(
+            _childPath(path, '.git'),
+            followLinks: false,
+          );
+          if (marker == FileSystemEntityType.file ||
+              marker == FileSystemEntityType.directory) {
+            var valid = false;
+            try {
+              if (cancelled()) break;
+              await _validateRoot(path);
+              valid = true;
+              if (cancelled()) break;
+              await onCheckout(path);
+            } on GitFailure {
+              onSkipped('Could not inspect Git checkout at $path.');
+            }
+            if (valid) {
+              listed.add(key);
+              continue;
+            }
           }
         }
-        await for (final entry in directory.list(followLinks: false)) {
-          if (cancelled()) break;
-          if (entry is Directory) pending.add(entry);
+
+        if ((recursive || depth == 0) && listed.add(key)) {
+          await for (final entry in folder.list(followLinks: false)) {
+            if (cancelled()) break;
+            if (entry is Directory && !isExcluded(entry)) {
+              pending.add((
+                directory: entry,
+                root: root ?? key,
+                depth: depth + 1,
+              ));
+            }
+          }
         }
       } on FileSystemException {
-        skipped++;
+        if (onProgress != null || depth == 0) {
+          onSkipped('Could not scan ${directory.path}.');
+        }
       }
     }
-    if (!cancelled()) onProgress(checked);
-    folders.sort();
-    return (folders: folders, skipped: skipped);
+    if (!cancelled()) onProgress?.call(checked);
   }
 
   Future<Checkout> validateCheckout(String selection) async {
@@ -182,9 +201,7 @@ class LocalDiscovery implements RepositoryDiscovery {
     try {
       final top = (result.stdout as String).replaceFirst(RegExp(r'\r?\n$'), '');
       final root = await Directory(top).resolveSymbolicLinks();
-      if (Platform.isWindows
-          ? path.toLowerCase() != root.toLowerCase()
-          : path != root) {
+      if (_pathKey(path) != _pathKey(root)) {
         throw const GitFailure(
           'Select the repository root folder, rather than one of its subfolders.',
         );
