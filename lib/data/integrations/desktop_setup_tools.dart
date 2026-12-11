@@ -1,13 +1,15 @@
 import 'dart:ffi';
 import 'dart:io';
 
+import '../../domains/settings/git_diagnostics.dart';
 import '../../features/setup/setup_tools.dart';
+import 'desktop_git_diagnostics.dart';
 import '../git/git_cli.dart';
 import '../ssh/ssh_environment.dart';
 import 'desktop_workspace_release.dart';
 import 'setup_release_installer.dart';
 
-final class DesktopSetupTools implements SetupTools {
+final class DesktopSetupTools implements SetupTools, GitDiagnostics {
   const DesktopSetupTools(this.git);
 
   final GitCli git;
@@ -39,6 +41,10 @@ final class DesktopSetupTools implements SetupTools {
             : await git.credentialStore(),
     };
   }
+
+  @override
+  Future<List<GitDiagnostic>> inspectGit({String? directory}) =>
+      inspectDesktopGit(git, directory: directory);
 
   String? get _brew {
     for (final path in ['/opt/homebrew/bin/brew', '/usr/local/bin/brew']) {

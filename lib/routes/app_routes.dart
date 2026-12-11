@@ -1,3 +1,4 @@
+import '../domains/settings/git_diagnostics.dart';
 import '../domains/settings/app_settings.dart';
 import '../domains/settings/settings_service.dart';
 
@@ -138,6 +139,10 @@ class WorkspaceNavigation {
         releaseChecks: dependencies.releaseChecks,
         checkGitExecutable: dependencies.checkGitExecutable,
         openSupportLink: dependencies.openSupportLink,
+        gitDiagnostics: switch (dependencies.setupTools) {
+          final GitDiagnostics diagnostics => diagnostics,
+          _ => null,
+        },
         openDesktopSetup: switch (dependencies.setupTools) {
           final tools? => () async {
             final settings = SettingsService(dependencies.store);

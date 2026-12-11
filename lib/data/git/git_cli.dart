@@ -35,7 +35,18 @@ class GitCli {
         if (File(path).existsSync()) return path;
       }
     }
-    if (!Platform.isWindows) return configured;
+    if (!Platform.isWindows) {
+      for (final folder in _path.split(':')) {
+        final candidate = File('$folder/git');
+        if (folder.isNotEmpty &&
+            candidate.isAbsolute &&
+            (candidate.statSync().mode & 0x49) != 0 &&
+            candidate.existsSync()) {
+          return candidate.path;
+        }
+      }
+      return configured;
+    }
 
     // A running Windows app retains its original PATH after installation.
     final env = Platform.environment;
@@ -66,6 +77,39 @@ class GitCli {
     } on TimeoutException {
       return null;
     }
+  }
+
+  Future<List<({String scope, String origin, String value})>> inspectConfig(
+    String key, {
+    String? directory,
+  }) async {
+    final result = await _runCredentialCommand([
+      'config',
+      '--includes',
+      '--null',
+      '--show-scope',
+      '--show-origin',
+      '--get-all',
+      key,
+    ], directory: directory);
+    if (result.exitCode == 1) return const [];
+    if (result.exitCode != 0) {
+      throw const GitFailure('Could not inspect the active Git configuration.');
+    }
+    final fields = (result.stdout as String).split('\u0000');
+    if (fields.length % 3 != 1 || fields.last.isNotEmpty) {
+      throw const GitFailure(
+        'Git returned an unexpected configuration format.',
+      );
+    }
+    return [
+      for (var index = 0; index + 2 < fields.length; index += 3)
+        (
+          scope: fields[index],
+          origin: fields[index + 1],
+          value: fields[index + 2],
+        ),
+    ];
   }
 
   Future<String?> credentialManagerVersion() async {
@@ -325,11 +369,12 @@ class GitCli {
     String? protectedAccount,
     Duration? timeout,
     bool captureStderr = false,
+    String? directory,
   }) async {
     final process = await Process.start(
       _binary,
       args,
-      workingDirectory: Directory.systemTemp.path,
+      workingDirectory: directory ?? Directory.systemTemp.path,
       environment: {
         if (!Platform.isWindows) 'PATH': _path,
         'GIT_TERMINAL_PROMPT': '0',

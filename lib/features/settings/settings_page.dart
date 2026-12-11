@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domains/repositories/contracts/repository_launcher.dart';
 import '../../domains/repositories/services/repositories.dart';
 import '../../domains/settings/app_settings.dart';
+import '../../domains/settings/git_diagnostics.dart';
 import '../../domains/settings/settings_service.dart';
 import '../../domains/settings/release_checks.dart';
 import '../../domains/storage/contracts/workspace_storage.dart';
@@ -17,6 +18,7 @@ import 'about_section.dart';
 import 'folders_section.dart';
 import 'fetch_repository_scope.dart';
 import 'git_executable_setting.dart';
+import 'git_diagnostics_setting.dart';
 import 'login_startup_setting.dart';
 import 'portable_preferences_actions.dart';
 import 'repository_integration_setting.dart';
@@ -28,6 +30,7 @@ class SettingsPage extends StatefulWidget {
     this.chooseDirectory,
     this.releaseChecks,
     this.checkGitExecutable,
+    this.gitDiagnostics,
     this.openSupportLink,
     this.openDesktopSetup,
     this.onFoldersChanged,
@@ -50,6 +53,7 @@ class SettingsPage extends StatefulWidget {
   final ChooseDirectory? chooseDirectory;
   final ReleaseChecks? releaseChecks;
   final CheckGitExecutable? checkGitExecutable;
+  final GitDiagnostics? gitDiagnostics;
   final OpenSupportLink? openSupportLink;
   final VoidCallback? openDesktopSetup;
   final Future<void> Function()? onFoldersChanged;
@@ -340,6 +344,11 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           if (widget.checkGitExecutable case final check?)
             GitExecutableSetting(store: widget.store, check: check),
+          if (widget.gitDiagnostics case final diagnostics?)
+            GitDiagnosticsSetting(
+              diagnostics: diagnostics,
+              chooseDirectory: widget.chooseDirectory,
+            ),
           const ListTile(
             title: Text('Credential management'),
             subtitle: Text(
