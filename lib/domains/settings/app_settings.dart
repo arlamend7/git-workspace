@@ -1,5 +1,18 @@
 enum AppAppearance { system, light, dark }
 
+enum FetchInterval {
+  fiveMinutes(5),
+  fifteenMinutes(15),
+  thirtyMinutes(30),
+  oneHour(60),
+  twoHours(120);
+
+  const FetchInterval(this.minutes);
+
+  final int minutes;
+  Duration get duration => Duration(minutes: minutes);
+}
+
 final class Setting<T> {
   const Setting(this.key, this.decode, this.encode);
 
@@ -64,6 +77,18 @@ abstract final class AppSettings {
     _disabledByDefault,
     _identity,
   );
+  static const fetchInterval = Setting<FetchInterval>(
+    'backgroundFetchMinutes',
+    _fetchInterval,
+    _intervalMinutes,
+  );
+  static FetchInterval _fetchInterval(Object? value) =>
+      FetchInterval.values
+          .where((interval) => interval.minutes == value)
+          .firstOrNull ??
+      FetchInterval.fifteenMinutes;
+  static int _intervalMinutes(FetchInterval value) => value.minutes;
+
   static const backgroundFetch = Setting<bool>(
     'backgroundFetch',
     _disabledByDefault,

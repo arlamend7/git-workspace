@@ -15,6 +15,8 @@ class BackgroundFetch {
   final SynchronizeOperations operations;
   Timer? _timer;
   bool _running = false;
+  bool _retried = false;
+  FetchInterval _interval = FetchInterval.fifteenMinutes;
   bool _disposed = false;
 
   bool get _enabled =>
@@ -26,15 +28,20 @@ class BackgroundFetch {
   }
 
   void _update() {
+    final interval = SettingsService(store).read(AppSettings.fetchInterval);
+    final changed = interval != _interval;
+    _interval = interval;
     if (!_enabled) {
       _timer?.cancel();
       _timer = null;
-    } else if (!_running && _timer == null) {
-      _schedule(const Duration(minutes: 15));
+      _retried = false;
+    } else if (!_running && (_timer == null || changed)) {
+      _schedule(_interval.duration);
     }
   }
 
   void _schedule(Duration delay) {
+    _timer?.cancel();
     if (_enabled) _timer = Timer(delay, () => unawaited(_fetch()));
   }
 
@@ -63,7 +70,9 @@ class BackgroundFetch {
       failed = true;
     } finally {
       _running = false;
-      _schedule(Duration(minutes: failed ? 5 : 15));
+      final retrySoon = failed && !_retried;
+      _retried = failed;
+      _schedule(retrySoon ? const Duration(minutes: 5) : _interval.duration);
     }
   }
 

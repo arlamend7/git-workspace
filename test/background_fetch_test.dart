@@ -8,6 +8,8 @@ import 'package:git_workspace/domains/repositories/models/remote_outcome.dart';
 import 'package:git_workspace/domains/repositories/services/background_fetch.dart';
 import 'package:git_workspace/domains/repositories/services/repositories.dart';
 import 'package:git_workspace/domains/storage/services/workspace_store.dart';
+import 'package:git_workspace/domains/settings/app_settings.dart';
+import 'package:git_workspace/domains/settings/settings_service.dart';
 
 class _Operations implements SynchronizeOperations {
   var attempts = 0;
@@ -60,5 +62,42 @@ void main() {
       repositories.dispose();
       store.dispose();
     }
+  });
+
+  testWidgets('changing fetch cadence reschedules existing timers', (
+    tester,
+  ) async {
+    final store = WorkspaceStore(MemoryWorkspaceStorage());
+    final settings = SettingsService(store);
+    final repositories = Repositories(
+      store,
+      const MemoryDiscovery([
+        Checkout(
+          path: '/project',
+          name: 'project',
+          branch: null,
+          changedFiles: 0,
+          remotes: [GitRemote('origin', 'https://example.invalid/project.git')],
+        ),
+      ]),
+    );
+    await repositories.refresh();
+    final operations = _Operations()..attempts = 1;
+    final service = BackgroundFetch(store, repositories, operations)..start();
+    addTearDown(() {
+      service.dispose();
+      repositories.dispose();
+      store.dispose();
+    });
+    await settings.write(AppSettings.backgroundFetch, true);
+    await tester.pump(const Duration(minutes: 4));
+    await settings.write(AppSettings.fetchInterval, FetchInterval.fiveMinutes);
+    await tester.pump(const Duration(minutes: 4));
+    expect(operations.attempts, 1);
+    await settings.write(AppSettings.appearance, AppAppearance.dark);
+    await tester.pump(const Duration(minutes: 1));
+    expect(operations.attempts, 2);
+    await tester.pump(const Duration(minutes: 5));
+    expect(operations.attempts, 3);
   });
 }

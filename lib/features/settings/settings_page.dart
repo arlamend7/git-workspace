@@ -145,6 +145,44 @@ class _SettingsPageState extends State<SettingsPage> {
                           }
                         : null,
                   ),
+                  if (widget.backgroundFetchAvailable &&
+                      _settings.read(AppSettings.backgroundFetch))
+                    Padding(
+                      padding: EdgeInsets.all(WorkspaceLayout.of(context).md),
+                      child: WorkspaceDropdown<FetchInterval>(
+                        label: 'Fetch interval',
+                        key: ValueKey(
+                          _settings.read(AppSettings.fetchInterval),
+                        ),
+                        value: _settings.read(AppSettings.fetchInterval),
+                        options: const {
+                          FetchInterval.fiveMinutes: 'Every 5 minutes',
+                          FetchInterval.fifteenMinutes: 'Every 15 minutes',
+                          FetchInterval.thirtyMinutes: 'Every 30 minutes',
+                          FetchInterval.oneHour: 'Every hour',
+                          FetchInterval.twoHours: 'Every 2 hours',
+                        },
+                        onChanged: (interval) async {
+                          if (interval == null) return;
+                          try {
+                            await _settings.write(
+                              AppSettings.fetchInterval,
+                              interval,
+                            );
+                          } catch (_) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Could not save the fetch interval.',
+                                  ),
+                                ),
+                              );
+                            }
+                          }
+                        },
+                      ),
+                    ),
                   const ListTile(
                     title: Text('Pull strategy'),
                     trailing: Text('Fast-forward only'),
