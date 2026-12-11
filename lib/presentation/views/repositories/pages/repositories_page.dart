@@ -6,6 +6,7 @@ import '../../../../domains/accounts/contracts/account_repository.dart';
 import '../../../../domains/repositories/models/catalog_repository.dart';
 import '../../../../domains/repositories/models/checkout.dart';
 import '../../../../domains/repositories/services/repositories.dart';
+import '../../../../domains/repositories/services/repository_credential_filter.dart';
 import '../../../../shared/themes/workspace_theme.dart';
 import '../../../../shared/widgets/workspace_page.dart';
 import '../widgets/repository_action_menu.dart';
@@ -44,6 +45,91 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
 
   final _running = <String, RepositoryAction>{};
 
+  final _credentialFilters = <CredentialFilter>{};
+
+  @override
+  void initState() {
+    super.initState();
+    widget.accounts?.addListener(_accountsChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant RepositoriesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.accounts != widget.accounts) {
+      oldWidget.accounts?.removeListener(_accountsChanged);
+      widget.accounts?.addListener(_accountsChanged);
+      _credentialFilters.retainAll(_credentialOptions.keys);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.accounts?.removeListener(_accountsChanged);
+    super.dispose();
+  }
+
+  void _accountsChanged() {
+    if (!mounted) return;
+    setState(() => _credentialFilters.retainAll(_credentialOptions.keys));
+  }
+
+  Map<CredentialFilter, String> get _credentialOptions {
+    final accounts = widget.accounts?.all;
+    if (accounts == null) return const {};
+    return {
+      for (final account in accounts) ...{
+        RepositoryCredentialFilter.forAccount(account.id):
+            '${account.provider} · ${account.contextualLabel(accounts)}',
+        for (final credential in account.credentials)
+          RepositoryCredentialFilter.forCredential(account.id, credential.id):
+              '    ${credential.method.label}',
+      },
+      RepositoryCredentialFilter.forRelationship(CredentialRelationship.system):
+          'System credentials',
+      RepositoryCredentialFilter.forRelationship(
+        CredentialRelationship.unmanaged,
+      ): 'No managed credential',
+      RepositoryCredentialFilter.forRelationship(
+        CredentialRelationship.authenticationRequired,
+      ): 'Authentication required',
+    };
+  }
+
+  Widget _credentialMenu() => MenuAnchor(
+    menuChildren: [
+      MenuItemButton(
+        onPressed: _credentialFilters.isEmpty
+            ? null
+            : () => setState(_credentialFilters.clear),
+        child: const Text('All credentials'),
+      ),
+      for (final option in _credentialOptions.entries)
+        CheckboxMenuButton(
+          value: _credentialFilters.contains(option.key),
+          closeOnActivate: false,
+          onChanged: (selected) => setState(() {
+            if (selected == true) {
+              _credentialFilters.add(option.key);
+            } else {
+              _credentialFilters.remove(option.key);
+            }
+          }),
+          child: Text(option.value),
+        ),
+    ],
+    builder: (context, controller, child) => OutlinedButton.icon(
+      onPressed: () =>
+          controller.isOpen ? controller.close() : controller.open(),
+      icon: const Icon(Icons.filter_list),
+      label: Text(
+        _credentialFilters.isEmpty
+            ? 'Credentials'
+            : 'Credentials (${_credentialFilters.length})',
+      ),
+    ),
+  );
+
   Future<void> _runAction(RepositoryAction action, Checkout repo) async {
     final callback = widget.actions[action];
     if (callback == null) return;
@@ -69,15 +155,31 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
       final colors = theme.colorScheme;
       final repositories = widget.repositories;
       final visible = ModalRoute.isCurrentOf(context) ?? true;
+      final accountRepository = widget.accounts;
+      final relationshipQuery =
+          accountRepository != null && _credentialFilters.isNotEmpty
+          ? RepositoryCredentialFilter(accountRepository)
+          : null;
       final checkouts = repositories.checkouts
           .where(
             (repo) =>
-                repo.name.toLowerCase().contains(_query) ||
-                repo.path.toLowerCase().contains(_query),
+                (repo.name.toLowerCase().contains(_query) ||
+                    repo.path.toLowerCase().contains(_query)) &&
+                (relationshipQuery == null ||
+                    relationshipQuery
+                        .forCheckout(repo)
+                        .any(_credentialFilters.contains)),
           )
           .toList();
       final catalog = repositories.clonable
-          .where((repo) => repo.name.toLowerCase().contains(_query))
+          .where(
+            (repo) =>
+                repo.name.toLowerCase().contains(_query) &&
+                (relationshipQuery == null ||
+                    relationshipQuery
+                        .forCatalog(repo)
+                        .any(_credentialFilters.contains)),
+          )
           .toList();
       return WorkspacePage(
         children: [
@@ -136,6 +238,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                   selected: _filter == filter,
                   onSelected: (_) => setState(() => _filter = filter),
                 ),
+              if (widget.accounts != null) _credentialMenu(),
             ],
           ),
           SizedBox(height: layout.md),
@@ -367,6 +470,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
               padding: layout.emptyPadding,
               child: Text(
                 _query.isEmpty &&
+                        _credentialFilters.isEmpty &&
                         repositories.roots.isEmpty &&
                         _filter != _Filter.clonable
                     ? widget.onAutoDiscover != null

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/data/repositories/memory_discovery.dart';
+import 'package:git_workspace/data/accounts/workspace_account_repository.dart';
+import 'package:git_workspace/domains/accounts/models/git_account.dart';
 import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
 import 'package:git_workspace/domains/repositories/contracts/repository_discovery.dart';
 import 'package:git_workspace/domains/repositories/models/checkout.dart';
@@ -196,6 +198,84 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(branches);
       expect(selected.last, (RepositoryAction.branches, beta));
+    },
+  );
+
+  testWidgets(
+    'credential selections combine with text and status without rescanning',
+    (tester) async {
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      final accounts = WorkspaceAccountRepository(store);
+      final discovery = _DeferredDiscovery();
+      final repositories = Repositories(store, discovery, accounts: accounts);
+      addTearDown(repositories.dispose);
+      addTearDown(store.dispose);
+      await accounts.save(
+        const GitAccount(
+          id: 'work',
+          provider: 'GitHub',
+          host: 'github.com',
+          label: 'Work',
+          username: 'work',
+          method: 'System Git',
+        ),
+        asDefault: true,
+      );
+      repositories.checkouts = const [
+        Checkout(
+          path: '/projects/local',
+          name: 'Local repo',
+          branch: 'main',
+          changedFiles: 0,
+          remotes: [GitRemote('origin', 'https://github.com/org/local.git')],
+        ),
+        Checkout(
+          path: '/projects/offline',
+          name: 'Offline repo',
+          branch: 'main',
+          changedFiles: 0,
+        ),
+      ];
+      repositories.catalog = const [
+        CatalogRepository('org/online', 'https://github.com/org/online.git', [
+          'work',
+        ]),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: workspaceTheme(Brightness.dark),
+          home: Scaffold(
+            body: RepositoriesPage(
+              repositories: repositories,
+              accounts: accounts,
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Credentials'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('GitHub · Work'));
+      await tester.pumpAndSettle();
+      expect(find.text('Credentials (1)'), findsOneWidget);
+      expect(find.text('Offline repo'), findsNothing);
+      expect(find.text('Local repo'), findsOneWidget);
+      expect(find.text('org/online'), findsOneWidget);
+      await tester.tap(find.text('No managed credential'));
+      await tester.pumpAndSettle();
+      expect(find.text('Offline repo'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Downloaded (2)'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'offline');
+      await tester.pumpAndSettle();
+      expect(find.text('Offline repo'), findsOneWidget);
+      expect(find.text('Local repo'), findsNothing);
+      expect(find.text('org/online'), findsNothing);
+      await accounts.remove('work');
+      await tester.pumpAndSettle();
+      expect(find.text('Credentials (1)'), findsOneWidget);
+      expect(discovery.requests, isEmpty);
     },
   );
 }
