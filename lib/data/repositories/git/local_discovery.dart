@@ -515,6 +515,12 @@ class LocalDiscovery implements RepositoryDiscovery {
         gitCommonDirectory: null,
       );
     }
+    // Git for Windows emits forward slashes even for absolute metadata paths.
+    if (Platform.isWindows) {
+      for (var i = 0; i < 2; i++) {
+        lines[i] = lines[i].replaceAll('/', Platform.pathSeparator);
+      }
+    }
     final kind = lines.length == 3
         ? CheckoutKind.submodule
         : _pathKey(lines[0]) == _pathKey(lines[1])
