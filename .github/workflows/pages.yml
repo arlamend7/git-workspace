@@ -26,7 +26,11 @@ concurrency:
 
 jobs:
   request-main-deploy:
-    if: github.event_name == 'release'
+    if: >-
+      github.repository_id == '1490572845' &&
+      github.event_name == 'release' &&
+      github.actor_id == '38164740' &&
+      github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -37,17 +41,25 @@ jobs:
         run: gh workflow run pages.yml --ref main --repo "$GITHUB_REPOSITORY"
 
   stage:
-    if: github.event_name != 'release' && github.ref == 'refs/heads/main'
+    # A release requests a fresh build from main via the Actions bot.
+    if: >-
+      github.repository_id == '1490572845' &&
+      github.repository_owner_id == '38164740' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name != 'release' &&
+      ((github.actor_id == github.repository_owner_id && github.triggering_actor == github.repository_owner) ||
+       (github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]' &&
+        github.triggering_actor == 'github-actions[bot]'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
       contents: read
       pages: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Stage the landing page with the latest stable release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -73,12 +85,15 @@ jobs:
           flutter build web --release --no-pub --target lib/main_demo.dart --base-href "/${GITHUB_REPOSITORY#*/}/demo/"
           test -s build/web/index.html
           cp -R build/web "$RUNNER_TEMP/git-workspace-site/demo"
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: ${{ runner.temp }}/git-workspace-site
 
   deploy:
     needs: stage
+    if: >-
+      github.triggering_actor == github.repository_owner ||
+      (github.actor == 'github-actions[bot]' && github.triggering_actor == 'github-actions[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -89,4 +104,4 @@ jobs:
       url: ${{ steps.pages.outputs.page_url }}
     steps:
       - id: pages
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
