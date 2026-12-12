@@ -71,6 +71,7 @@ Future<ApiResult> requestJson(
     if (status == 403) {
       throw const HostedAccountFailure(
         'Access denied. Check permissions and organization SSO approval.',
+        statusCode: 403,
       );
     }
     if (status >= 300 && status < 400) {
@@ -81,6 +82,7 @@ Future<ApiResult> requestJson(
     if (status < 200 || status >= 300) {
       throw HostedAccountFailure(
         'Provider request failed (HTTP $status). Check server address and access.',
+        statusCode: status,
       );
     }
     final data = await response
@@ -274,12 +276,46 @@ class ProviderApi {
     throw invalidResponse;
   }
 
+  // An optional membership can be hidden by scope or policy. Authentication,
+  // throttling and server failures must still reach the account's error state.
+  Stream<Map> _membershipPages(String path, {int length = 100}) async* {
+    try {
+      await for (final item in pages(path, length: length)) {
+        yield item;
+      }
+    } on HostedAccountFailure catch (error) {
+      if (error.statusCode != 403 && error.statusCode != 404) rethrow;
+      restricted = true;
+    }
+  }
+
   Stream<Map> repositories() async* {
-    if (provider == GitProvider.bitbucket) {
-      await for (final m in pages('/user/workspaces?pagelen=100')) {
-        final slug = field((m['workspace'] ?? m)['slug']);
-        if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(slug)) throw invalidResponse;
-        yield* pages('/repositories/$slug?pagelen=100&role=member');
+    final cloud = provider == GitProvider.bitbucket;
+    if (cloud ||
+        provider == GitProvider.gitea ||
+        provider == GitProvider.forgejo ||
+        provider == GitProvider.codeberg) {
+      if (!cloud) yield* pages('/user/repos?limit=30', length: 30);
+      final memberships = cloud
+          ? pages('/user/workspaces?pagelen=100')
+          : _membershipPages('/user/orgs?limit=30', length: 30);
+      final seen = <String>{};
+      await for (final row in memberships) {
+        final workspace = row['workspace'] ?? row;
+        final name = cloud
+            ? (workspace is Map ? workspace['slug'] : null)
+            : row['username'] ?? row['name'];
+        if (name is! String ||
+            !RegExp(r'^[a-zA-Z0-9_.-]+$').hasMatch(name) ||
+            name == '.' ||
+            name == '..') {
+          restricted = true;
+          continue;
+        }
+        if (!seen.add(name.toLowerCase())) continue;
+        yield* cloud
+            ? _membershipPages('/repositories/$name?pagelen=100&role=member')
+            : _membershipPages('/orgs/$name/repos?limit=30', length: 30);
       }
       return;
     }
@@ -291,9 +327,9 @@ class ProviderApi {
         '/git/repositories?api-version=${provider == GitProvider.azure ? "7.1" : "6.0"}',
       GitProvider.bitbucketDataCenter =>
         '/repos?permission=REPO_READ&limit=100',
-      _ => '/user/repos?limit=30',
+      _ => throw invalidResponse,
     };
-    yield* pages(path, length: path.endsWith('limit=30') ? 30 : 100);
+    yield* pages(path);
   }
 
   Future<Catalog> catalog() async {

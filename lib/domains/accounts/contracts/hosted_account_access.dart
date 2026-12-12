@@ -69,9 +69,10 @@ abstract interface class ManagedTokenAccess {
 }
 
 class HostedAccountFailure implements Exception {
-  const HostedAccountFailure(this.message, {this.retryAfter});
+  const HostedAccountFailure(this.message, {this.retryAfter, this.statusCode});
   final String message;
   final DateTime? retryAfter;
+  final int? statusCode;
 }
 
 abstract interface class BrowserCapabilities {

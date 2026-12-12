@@ -258,6 +258,7 @@ class FixtureApi {
         {'x-next-page': page2 ? '' : '2'},
       );
     }
+    if (u.path.endsWith('/user/orgs')) return ok([]);
     expect(u.path, endsWith('/user/repos'));
     return ok([
       {'clone_url': clone, 'ssh_url': 'git@${account.host}:team/demo.git'},
