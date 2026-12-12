@@ -300,25 +300,31 @@ class ProviderApi {
     final entries = <RemoteIdentity, CatalogRepository>{};
     await for (final item in repositories()) {
       if (item['isDisabled'] == true) continue;
-      final clones = item['links']?['clone'];
+      final links = item['links'];
+      final clones = links is Map ? links['clone'] : null;
       String? clone(String name) {
         if (clones is! List) return null;
-        return clones
-                .whereType<Map>()
-                .where((v) => v['name'] == name)
-                .firstOrNull?['href']
-            as String?;
+        for (final link in clones.whereType<Map>()) {
+          if (link['name'] == name && link['href'] is String) {
+            return link['href'] as String;
+          }
+        }
+        return null;
       }
 
-      final https = GitAccount.normalizeRepositoryUrl(
-        field(
+      final address =
           item['clone_url'] ??
-              item['http_url_to_repo'] ??
-              item['remoteUrl'] ??
-              clone('https') ??
-              clone('http'),
-        ),
-      );
+          item['http_url_to_repo'] ??
+          item['remoteUrl'] ??
+          clone('https') ??
+          clone('http');
+      if (address is! String ||
+          address.trim().isEmpty ||
+          RegExp(r'[\x00-\x1f\x7f]').hasMatch(address)) {
+        restricted = true;
+        continue;
+      }
+      final https = GitAccount.normalizeRepositoryUrl(address);
       final ssh =
           item['ssh_url'] ??
           item['ssh_url_to_repo'] ??
@@ -339,8 +345,13 @@ class ProviderApi {
         restricted = true;
         continue;
       }
+      final label = item['full_name'] ?? item['path_with_namespace'];
       entries[remote] = CatalogRepository(
-        field(item['full_name'] ?? item['path_with_namespace'] ?? remote.path),
+        label is String &&
+                label.trim().isNotEmpty &&
+                !RegExp(r'[\x00-\x1f\x7f]').hasMatch(label)
+            ? label
+            : remote.path,
         url,
         [account.id],
       );

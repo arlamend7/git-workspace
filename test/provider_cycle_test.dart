@@ -75,6 +75,29 @@ Future<void> exerciseGit(
 
 void main() {
   test(
+    'one missing clone link does not discard other accessible repositories',
+    () async {
+      final account = profile(GitProvider.github, 'OAuth').withIdentity(
+        const AuthenticatedIdentity.user(id: '42', username: 'alice'),
+      );
+      final api = ProviderApi(
+        account,
+        secret,
+        (uri, headers, form) async => (
+          body: [
+            {'clone_url': 'https://github.com/org/first.git'},
+            {'full_name': 'org/missing'},
+            {'clone_url': 'https://github.com/org/last.git'},
+          ],
+          headers: <String, String>{},
+        ),
+      );
+      final result = await api.catalog();
+      expect(result.restricted, isTrue);
+      expect(result.repositories.map((r) => r.name), ['org/first', 'org/last']);
+    },
+  );
+  test(
     'API identity keeps HTTPS available and selects a pinned SSH key for Git',
     () async {
       final git = FixtureGit();
