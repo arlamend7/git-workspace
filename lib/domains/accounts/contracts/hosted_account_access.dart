@@ -46,6 +46,21 @@ abstract interface class AccountIdentityAccess {
 
 abstract interface class SshIdentityAccess {
   Future<List<SshIdentity>> discoverSshIdentities();
+
+  /// Reads public metadata for a private key file. The matching `.pub` file
+  /// must exist; the private key itself is never read beyond its header.
+  Future<SshIdentity> inspectSshKey(String privateKeyPath);
+
+  /// Creates a new key pair in the user's SSH folder without a passphrase and
+  /// never overwrites an existing file.
+  Future<SshIdentity> generateSshKey({
+    required String fileName,
+    required String comment,
+    bool rsa = false,
+  });
+
+  /// The one-line public key to paste into a provider's SSH key settings.
+  Future<String> readSshPublicKey(String privateKeyPath);
 }
 
 abstract interface class ManagedTokenAccess {
@@ -57,4 +72,12 @@ class HostedAccountFailure implements Exception {
   const HostedAccountFailure(this.message, {this.retryAfter});
   final String message;
   final DateTime? retryAfter;
+}
+
+abstract interface class BrowserCapabilities {
+  bool offersBrowser(GitAccount account);
+  Future<void> openTokenSettings(GitAccount account);
+  bool get canDiscoverOrganizations;
+  Future<List<String>> organizations(String id);
+  void discardPending(String id);
 }

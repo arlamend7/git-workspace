@@ -1,3 +1,5 @@
+import '../data/integrations/desktop_workspace_notifications.dart';
+
 import 'dart:io';
 
 import '../data/startup/macos_login_startup.dart';
@@ -47,6 +49,9 @@ WorkspaceApp buildDesktopApp() {
     nativeDesktopCommands: true,
     hostedAccountAccess: DesktopAccountAccess(git),
     chooseDirectory: getDirectoryPath,
+    chooseCloneDirectory: _chooseCloneDirectory,
+    notifications: const DesktopWorkspaceNotifications(),
+    chooseKeyFile: _chooseKeyFile,
     latestRelease: latestStableWorkspaceRelease,
     checkGitExecutable: GitCli.checkExecutable,
     openSupportLink: openWorkspaceSupportLink,
@@ -76,8 +81,40 @@ WorkspaceApp buildDesktopApp() {
     },
     synchronize: LocalSynchronize(
       git,
+      confirmCleanPull: () =>
+          !settings.read(AppSettings.fastForwardPullWhenClean),
       credentialArguments: credentials.forRemote,
     ),
     branches: LocalBranchOperations(git),
+  );
+}
+
+Future<String?> _chooseKeyFile() async {
+  final home =
+      Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'];
+  final ssh = home == null ? null : '$home${Platform.pathSeparator}.ssh';
+  final file = await openFile(
+    initialDirectory: ssh != null && Directory(ssh).existsSync() ? ssh : null,
+    confirmButtonText: 'Use key',
+  );
+  return file?.path;
+}
+
+Future<String?> _chooseCloneDirectory(String? configured) async {
+  var path = configured;
+  final home =
+      Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'];
+  if (path != null &&
+      (path.startsWith('~/') ||
+          (Platform.isWindows && path.startsWith('~\\'))) &&
+      home != null) {
+    path = '$home${Platform.pathSeparator}${path.substring(2)}';
+  }
+  final folder = path == null ? null : Directory(path);
+  return getDirectoryPath(
+    initialDirectory:
+        folder != null && folder.isAbsolute && await folder.exists()
+        ? folder.path
+        : null,
   );
 }

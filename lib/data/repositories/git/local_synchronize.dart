@@ -8,8 +8,13 @@ import 'local_discovery.dart';
 
 class LocalSynchronize
     implements SynchronizeOperations, ConfirmedPullOperations {
-  const LocalSynchronize(this.git, {this.credentialArguments});
+  const LocalSynchronize(
+    this.git, {
+    this.credentialArguments,
+    this.confirmCleanPull,
+  });
   final GitCli git;
+  final bool Function()? confirmCleanPull;
   final List<String> Function(CredentialRemote remote)? credentialArguments;
 
   @override
@@ -109,8 +114,8 @@ class LocalSynchronize
             .where((candidate) => candidate.name == remoteName)
             .firstOrNull
             ?.url;
-        if (current.changedFiles > 0 &&
-            confirm != null &&
+        if (confirm != null &&
+            (current.changedFiles > 0 || confirmCleanPull?.call() == true) &&
             !await confirm(current)) {
           return;
         }

@@ -133,25 +133,35 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
     final accounts = widget.accounts?.all;
     if (accounts == null) return const {};
     return {
-      for (final account in accounts) ...{
+      for (final account in accounts)
         RepositoryCredentialFilter.forAccount(account.id):
             '${account.provider} · ${account.contextualLabel(accounts)}',
-        for (final credential in account.credentials)
-          RepositoryCredentialFilter.forCredential(account.id, credential.id):
-              '    ${credential.method.label}',
-      },
-      RepositoryCredentialFilter.forRelationship(CredentialRelationship.system):
-          'System credentials',
-      RepositoryCredentialFilter.forRelationship(
-        CredentialRelationship.unmanaged,
-      ): 'No managed credential',
-      RepositoryCredentialFilter.forRelationship(
-        CredentialRelationship.authenticationRequired,
-      ): 'Authentication required',
     };
   }
 
-  Widget _credentialMenu() => MenuAnchor(
+  Widget _credentialMenu(BuildContext context) {
+    final layout = WorkspaceLayout.of(context);
+    return Row(
+      spacing: layout.sm,
+      children: [
+        Text('Credential', style: Theme.of(context).textTheme.labelLarge),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) =>
+                _credentialDropdown(constraints.maxWidth, layout.xs),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _credentialDropdown(double width, double gap) => MenuAnchor(
+    crossAxisUnconstrained: false,
+    alignmentOffset: Offset(0, gap),
+    style: MenuStyle(
+      alignment: AlignmentDirectional.bottomStart,
+      fixedSize: WidgetStatePropertyAll(Size(width, double.infinity)),
+    ),
     menuChildren: [
       MenuItemButton(
         onPressed: _credentialFilters.isEmpty
@@ -170,17 +180,28 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
               _credentialFilters.remove(option.key);
             }
           }),
-          child: Text(option.value),
+          child: Text(option.value, overflow: TextOverflow.ellipsis),
         ),
     ],
-    builder: (context, controller, child) => OutlinedButton.icon(
+    builder: (context, controller, child) => OutlinedButton(
       onPressed: () =>
           controller.isOpen ? controller.close() : controller.open(),
-      icon: const Icon(Icons.filter_list),
-      label: Text(
-        _credentialFilters.isEmpty
-            ? 'Credentials'
-            : 'Credentials (${_credentialFilters.length})',
+      style: OutlinedButton.styleFrom(
+        alignment: AlignmentDirectional.centerStart,
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              _credentialFilters.isEmpty
+                  ? 'All credentials'
+                  : 'Credentials (${_credentialFilters.length})',
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const Icon(Icons.expand_more, size: 18),
+        ],
       ),
     ),
   );
@@ -253,7 +274,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                 OutlinedButton.icon(
                   onPressed: widget.onAutoDiscover,
                   icon: const Icon(Icons.folder_open),
-                  label: const Text('Auto-discover'),
+                  label: const Text('Discover repositories'),
                 )
               else if (widget.onLink != null)
                 OutlinedButton.icon(
@@ -270,14 +291,17 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
             ],
           ),
           TextField(
-            style: theme.textTheme.bodySmall,
             decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search, size: 16),
-              labelText: 'Search repositories',
+              prefixIcon: Icon(Icons.search),
+              hintText: 'Search repositories…',
             ),
             onChanged: (value) =>
                 setState(() => _query = value.trim().toLowerCase()),
           ),
+          if (widget.accounts != null) ...[
+            SizedBox(height: layout.sm),
+            _credentialMenu(context),
+          ],
           SizedBox(height: layout.sm),
           Wrap(
             spacing: layout.sm,
@@ -289,11 +313,11 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                 (_Filter.clonable, 'Clonable (${catalog.length})'),
               ])
                 ChoiceChip(
+                  visualDensity: VisualDensity.compact,
                   label: Text(label),
                   selected: _filter == filter,
                   onSelected: (_) => _changeFilters(() => _filter = filter),
                 ),
-              if (widget.accounts != null) _credentialMenu(),
             ],
           ),
           SizedBox(height: layout.md),
@@ -322,10 +346,19 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                         vertical: layout.listRowPadding,
                       ),
                       child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: layout.sm,
                         children: [
-                          const WorkspaceItemIcon(Icons.folder_outlined),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Icon(
+                              Icons.folder_outlined,
+                              size: 20,
+                              color: _expandedPath == repo.path
+                                  ? colors.primary
+                                  : colors.onSurfaceVariant,
+                            ),
+                          ),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -335,43 +368,17 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                                   repo.name,
                                   style: theme.textTheme.titleSmall,
                                 ),
-                                Row(
-                                  spacing: layout.xs,
-                                  children: [
-                                    const Tooltip(
-                                      message: 'Folder path',
-                                      child: Icon(Icons.folder_open, size: 14),
-                                    ),
-                                    Expanded(
-                                      child: Text(
-                                        repo.path,
-                                        style: workspaceMono,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                Text(repo.path, style: workspaceMono),
                                 Wrap(
                                   spacing: layout.sm,
                                   crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      spacing: layout.xs,
-                                      children: [
-                                        const Tooltip(
-                                          message: 'Current branch',
-                                          child: Icon(
-                                            Icons.alt_route,
-                                            size: 14,
-                                          ),
-                                        ),
-                                        Flexible(
-                                          child: Text(
-                                            repo.branch ?? 'Detached HEAD',
-                                            style: workspaceMono,
-                                          ),
-                                        ),
-                                      ],
+                                    Tooltip(
+                                      message: 'Current branch',
+                                      child: Text(
+                                        repo.branch ?? 'Detached HEAD',
+                                        style: workspaceMono,
+                                      ),
                                     ),
                                     if (repo.changedFiles > 0)
                                       Text(
@@ -497,7 +504,11 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                       ? VisualDensity.compact
                       : null,
                   contentPadding: EdgeInsets.symmetric(horizontal: layout.md),
-                  leading: const WorkspaceItemIcon(Icons.cloud_outlined),
+                  leading: Icon(
+                    Icons.cloud_outlined,
+                    size: 20,
+                    color: colors.onSurfaceVariant,
+                  ),
                   title: Text(repo.name, overflow: TextOverflow.ellipsis),
                   subtitle: Text(
                     [
@@ -541,7 +552,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
               repositories.hostedWarnings.isEmpty &&
               widget.accounts != null)
             const Text(
-              'Connect a credential in Accounts, then refresh Repositories.',
+              'Connect a credential in Accounts, then refresh the repository list.',
             ),
           if ((_filter == _Filter.clonable || checkouts.isEmpty) &&
               (_filter == _Filter.downloaded || catalog.isEmpty))
@@ -553,7 +564,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                         repositories.roots.isEmpty &&
                         _filter != _Filter.clonable
                     ? widget.onAutoDiscover != null
-                          ? 'Use Auto-discover or add monitored folders in Settings.'
+                          ? 'Choose Discover repositories or add monitored folders in Settings.'
                           : widget.onLink != null
                           ? 'Link an existing folder or add monitored folders in Settings.'
                           : 'Add monitored folders in Settings to discover local repositories.'

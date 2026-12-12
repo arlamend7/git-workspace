@@ -1,3 +1,5 @@
+import '../../shared/widgets/folder_picker_row.dart';
+import '../../domains/settings/workspace_notifications.dart';
 import '../../domains/settings/login_startup.dart';
 import '../../domains/settings/preferences_files.dart';
 
@@ -15,6 +17,7 @@ import '../../shared/themes/workspace_theme.dart';
 import '../../shared/widgets/workspace_dropdown.dart';
 import '../../shared/widgets/workspace_page.dart';
 import 'about_section.dart';
+import 'compact_settings_controls.dart';
 import 'folders_section.dart';
 import 'fetch_repository_scope.dart';
 import 'git_executable_setting.dart';
@@ -40,6 +43,9 @@ class SettingsPage extends StatefulWidget {
     this.installedRepositoryApps,
     this.preferencesFiles,
     this.loginStartup,
+    this.notifications,
+    this.onDiscoverRepositories,
+    this.compactMac = false,
     this.defaultStartupPage = StartupPage.repositories,
     this.backgroundFetchAvailable = false,
     this.catalogSchedulingAvailable = false,
@@ -67,6 +73,9 @@ class SettingsPage extends StatefulWidget {
   final InstalledRepositoryApps? installedRepositoryApps;
   final PreferencesFiles? preferencesFiles;
   final LoginStartup? loginStartup;
+  final WorkspaceNotifications? notifications;
+  final VoidCallback? onDiscoverRepositories;
+  final bool compactMac;
   final StartupPage defaultStartupPage;
 
   @override
@@ -76,6 +85,50 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   SettingsService get _settings => SettingsService(widget.store);
   String? _activity;
+  bool _changingNotifications = false;
+  late final _cloneLocation = TextEditingController(
+    text: _settings.read(AppSettings.cloneDestination) ?? '',
+  );
+
+  @override
+  void dispose() {
+    _cloneLocation.dispose();
+    super.dispose();
+  }
+
+  Future<void> _changeNotifications(bool enabled) async {
+    setState(() => _changingNotifications = true);
+    try {
+      if (enabled && !await widget.notifications!.requestPermission()) {
+        _showError('Allow Git Workspace notifications in System Settings.');
+        return;
+      }
+      await _save(AppSettings.notificationsEnabled, enabled);
+    } catch (_) {
+      _showError('Could not change notification permission.');
+    } finally {
+      if (mounted) setState(() => _changingNotifications = false);
+    }
+  }
+
+  Future<void> _saveCloneLocation(String input) async {
+    final path = input.trim();
+    if (path.isNotEmpty && !path.startsWith('/') && !path.startsWith('~/')) {
+      _showError('Enter an absolute folder path or start the path with ~/.');
+      return;
+    }
+    final value = path.isEmpty ? null : path;
+    if (_settings.read(AppSettings.cloneDestination) != value) {
+      await _save(AppSettings.cloneDestination, value);
+    }
+  }
+
+  Future<void> _pickCloneLocation() async {
+    final path = await widget.chooseDirectory!();
+    if (!mounted || path == null) return;
+    _cloneLocation.text = path;
+    await _saveCloneLocation(path);
+  }
 
   Future<void> _save<T>(Setting<T> setting, T value) async {
     try {
@@ -145,7 +198,11 @@ class _SettingsPageState extends State<SettingsPage> {
     child: ExpansionTile(
       key: PageStorageKey(title),
       initiallyExpanded: expanded,
-      leading: Icon(icon, size: 18),
+      leading: Icon(
+        icon,
+        size: 18,
+        color: Theme.of(context).colorScheme.primary,
+      ),
       title: Text(title),
       children: children,
     ),
@@ -183,7 +240,7 @@ class _SettingsPageState extends State<SettingsPage> {
     children: [
       if (widget.backgroundFetchAvailable) ...[
         SwitchListTile(
-          title: const Text('Background fetch'),
+          title: const Text('Enable background Git fetch'),
           subtitle: const Text(
             'Check remotes for changes while Git Workspace runs.',
           ),
@@ -236,7 +293,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       if (widget.catalogSchedulingAvailable) ...[
         SwitchListTile(
-          title: const Text('Automatically refresh hosted catalogs'),
+          title: const Text('Automatically refresh online repositories'),
           value: _settings.read(AppSettings.autoRefreshCatalog),
           onChanged: (value) => _save(AppSettings.autoRefreshCatalog, value),
         ),
@@ -244,7 +301,7 @@ class _SettingsPageState extends State<SettingsPage> {
           Padding(
             padding: EdgeInsets.all(WorkspaceLayout.of(context).md),
             child: WorkspaceDropdown<FetchInterval>(
-              label: 'Catalog refresh interval',
+              label: 'Online repository refresh interval',
               key: ValueKey((
                 'catalog',
                 _settings.read(AppSettings.catalogInterval),
@@ -262,11 +319,11 @@ class _SettingsPageState extends State<SettingsPage> {
       ],
       if (widget.onRefreshCatalog case final refresh?)
         ListTile(
-          title: const Text('Hosted repositories'),
+          title: const Text('Online repositories'),
           subtitle: const Text(
-            'Check connected providers for changes to your catalog.',
+            'Update the list of repositories from connected accounts.',
           ),
-          trailing: _action('Refresh catalog', refresh),
+          trailing: _action('Refresh online repositories', refresh),
         ),
     ],
   );
@@ -291,6 +348,7 @@ class _SettingsPageState extends State<SettingsPage> {
     }
     return RepositoryIntegrationSetting(
       title: title,
+      compact: widget.compactMac,
       launchLabel: launchLabel,
       discover: discover,
       target: target,
@@ -300,226 +358,424 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  Widget _compactSection(String title, IconData icon, List<Widget> children) {
+    final theme = Theme.of(context);
+    final layout = WorkspaceLayout.of(context);
+    return Card(
+      margin: EdgeInsets.only(bottom: layout.xs),
+      child: ListTileTheme.merge(
+        minLeadingWidth: 18,
+        horizontalTitleGap: layout.sm,
+        child: ExpansionTile(
+          key: PageStorageKey(title),
+          initiallyExpanded: true,
+          dense: true,
+          minTileHeight: 36,
+          tilePadding: EdgeInsets.symmetric(horizontal: layout.md),
+          leading: Icon(icon, size: 18, color: theme.colorScheme.primary),
+          title: Text(title, style: theme.textTheme.labelLarge),
+          shape: const Border(),
+          collapsedShape: const Border(),
+          children: [
+            const Divider(height: 1),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                layout.md,
+                layout.sm,
+                layout.md,
+                layout.md,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: layout.sm,
+                children: children,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _compactChoice<T>(
+    String label,
+    Setting<T> setting,
+    Map<T, String> choices,
+  ) {
+    final current = _settings.read(setting);
+    return CompactSettingsRow(
+      label,
+      control: SizedBox(
+        width: CompactSettingsRow.dropdownWidth,
+        child: WorkspaceDropdown<T>(
+          key: ValueKey((label, current)),
+          value: current,
+          options: {
+            ...choices,
+            if (!choices.containsKey(current) && current is FetchInterval)
+              current: 'Every ${current.minutes} minutes',
+          },
+          onChanged: (value) {
+            if (value != null) _save(setting, value);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _cloneLocationControls(BuildContext context) => FolderPickerRow(
+    label: 'Choose default clone folder',
+    onPick: widget.chooseDirectory == null
+        ? null
+        : () => _run('Choose default clone folder', _pickCloneLocation),
+    field: Focus(
+      onFocusChange: (focused) {
+        if (mounted && !focused) _saveCloneLocation(_cloneLocation.text);
+      },
+      child: TextField(
+        controller: _cloneLocation,
+        textAlignVertical: TextAlignVertical.center,
+        decoration: workspaceMinimumInputHeight(
+          context,
+          FolderPickerRow.fieldDecoration.copyWith(
+            hintText: 'Choose a folder when cloning',
+          ),
+        ),
+      ),
+    ),
+  );
+
+  List<Widget> _macSections(BuildContext context) => [
+    const WorkspacePageHeading(
+      title: 'Settings',
+      description: 'Configure the application, Git, and integrations.',
+    ),
+    _compactSection('General', Icons.tune, [
+      if (widget.loginStartup case final service?)
+        LoginStartupSetting(service: service, compact: true),
+      CompactSettingsSwitch(
+        'Enable notifications',
+        value: _settings.read(AppSettings.notificationsEnabled),
+        onChanged: widget.notifications == null || _changingNotifications
+            ? null
+            : _changeNotifications,
+      ),
+      _compactChoice('Appearance', AppSettings.appearance, const {
+        AppAppearance.system: 'System',
+        AppAppearance.light: 'Light',
+        AppAppearance.dark: 'Dark',
+      }),
+      Text(
+        'Default clone location',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+      _cloneLocationControls(context),
+    ]),
+    _compactSection('Synchronization', Icons.sync, [
+      if (widget.backgroundFetchAvailable) ...[
+        CompactSettingsSwitch(
+          'Enable background Git fetch',
+          value: _settings.read(AppSettings.backgroundFetch),
+          onChanged: (value) => _save(AppSettings.backgroundFetch, value),
+        ),
+        if (_settings.read(AppSettings.backgroundFetch))
+          _compactChoice('Fetch interval', AppSettings.fetchInterval, const {
+            FetchInterval.fiveMinutes: 'Every 5 minutes',
+            FetchInterval.fifteenMinutes: 'Every 15 minutes',
+            FetchInterval.thirtyMinutes: 'Every 30 minutes',
+            FetchInterval.oneHour: 'Every hour',
+          }),
+      ],
+      if (widget.catalogSchedulingAvailable) ...[
+        CompactSettingsSwitch(
+          'Automatically refresh online repositories',
+          value: _settings.read(AppSettings.autoRefreshCatalog),
+          onChanged: (value) => _save(AppSettings.autoRefreshCatalog, value),
+        ),
+        if (_settings.read(AppSettings.autoRefreshCatalog))
+          _compactChoice(
+            'Online repository refresh interval',
+            AppSettings.catalogInterval,
+            const {
+              FetchInterval.fifteenMinutes: 'Every 15 minutes',
+              FetchInterval.thirtyMinutes: 'Every 30 minutes',
+              FetchInterval.oneHour: 'Every hour',
+            },
+          ),
+      ],
+      Tooltip(
+        message:
+            'When off, confirm before fast-forwarding a clean working tree.',
+        child: CompactSettingsSwitch(
+          'Fast-forward pull when clean',
+          value: _settings.read(AppSettings.fastForwardPullWhenClean),
+          onChanged: widget.dirtyPullConfirmationAvailable
+              ? (value) => _save(AppSettings.fastForwardPullWhenClean, value)
+              : null,
+        ),
+      ),
+      CompactSettingsRow(
+        'Local folders',
+        control: OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            minimumSize: Size(0, WorkspaceLayout.of(context).controlHeight),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            visualDensity: VisualDensity.standard,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+          ),
+          icon: const Icon(Icons.folder_outlined, size: 16),
+          onPressed: widget.onDiscoverRepositories,
+          label: const Text('Discover repositories'),
+        ),
+      ),
+    ]),
+    _compactSection('Integrations', Icons.extension_outlined, [
+      if (widget.installedRepositoryApps != null) ...[
+        _integration(
+          RepositoryTarget.terminal,
+          AppSettings.terminalApp,
+          'Default terminal',
+          'Open terminal',
+        ),
+        _integration(
+          RepositoryTarget.editor,
+          AppSettings.editorApp,
+          'Default IDE',
+          'Open IDE',
+        ),
+      ] else ...[
+        const CompactSettingsRow(
+          'Default terminal',
+          control: Text('Unavailable'),
+        ),
+        const CompactSettingsRow('Default IDE', control: Text('Unavailable')),
+      ],
+    ]),
+    _compactSection('About', Icons.info_outline, [
+      const AboutSection(compact: true),
+    ]),
+  ];
+
+  List<Widget> _regularSections(BuildContext context) => [
+    const WorkspacePageHeading(
+      title: 'Settings',
+      description: 'Configure Git Workspace for this device.',
+    ),
+    _section('General & Appearance', Icons.tune, [
+      _appearanceChoice(
+        context,
+        setting: AppSettings.appearance,
+        label: 'Appearance',
+        options: const {
+          AppAppearance.system: 'System',
+          AppAppearance.light: 'Light',
+          AppAppearance.dark: 'Dark',
+        },
+      ),
+      _appearanceChoice(
+        context,
+        setting: AppSettings.interfaceDensity,
+        label: 'Interface density',
+        options: const {
+          InterfaceDensity.comfortable: 'Comfortable',
+          InterfaceDensity.compact: 'Compact',
+        },
+      ),
+    ], expanded: true),
+    _section('Startup & Background', Icons.power_settings_new, [
+      if (widget.loginStartup case final service?)
+        LoginStartupSetting(service: service),
+      Padding(
+        padding: EdgeInsets.all(WorkspaceLayout.of(context).md),
+        child: WorkspaceDropdown<StartupPage>(
+          key: ValueKey(_settings.read(AppSettings.startupPage)),
+          label: 'Open on startup',
+          value:
+              _settings.read(AppSettings.startupPage) ??
+              widget.defaultStartupPage,
+          options: const {
+            StartupPage.repositories: 'Repositories',
+            StartupPage.accounts: 'Accounts',
+            StartupPage.lastOpened: 'Last opened page',
+          },
+          onChanged: (value) {
+            if (value != null) _setStartupPage(value);
+          },
+        ),
+      ),
+      SwitchListTile(
+        title: const Text('Remember repository filters'),
+        value: _settings.read(AppSettings.rememberRepositoryFilters),
+        onChanged: _rememberRepositoryFilters,
+      ),
+      SwitchListTile(
+        title: const Text('Scan monitored folders on startup'),
+        subtitle: const Text('Registered checkouts are restored either way.'),
+        value: _settings.read(AppSettings.scanOnStartup),
+        onChanged: (value) => _save(AppSettings.scanOnStartup, value),
+      ),
+    ]),
+    _section('Monitored folders', Icons.folder_open, [
+      FoldersSection(
+        store: widget.store,
+        onChanged: widget.onFoldersChanged ?? () async {},
+        onRootAdded: widget.onMonitoredRootAdded,
+        chooseDirectory: widget.chooseDirectory,
+      ),
+      if (widget.onFoldersChanged case final scan?)
+        ListTile(
+          title: const Text('Check for local repositories'),
+          trailing: _action('Scan monitored folders', scan),
+        ),
+    ]),
+    _section('Synchronization', Icons.sync, [_backgroundFetch(context)]),
+    _section('Git & Authentication', Icons.key_outlined, [
+      if (widget.openDesktopSetup case final open?)
+        ListTile(
+          title: const Text('Desktop setup'),
+          subtitle: const Text(
+            'Check Git, OpenSSH and Git Credential Manager.',
+          ),
+          trailing: OutlinedButton(
+            onPressed: open,
+            child: const Text('Open setup'),
+          ),
+        ),
+      if (widget.checkGitExecutable case final check?)
+        GitExecutableSetting(store: widget.store, check: check),
+      if (widget.gitDiagnostics case final diagnostics?)
+        GitDiagnosticsSetting(
+          diagnostics: diagnostics,
+          chooseDirectory: widget.chooseDirectory,
+        ),
+      if (widget.systemCredentialPreferenceAvailable)
+        Padding(
+          padding: EdgeInsets.all(WorkspaceLayout.of(context).md),
+          child: WorkspaceDropdown<CloneTransport>(
+            key: ValueKey(_settings.read(AppSettings.cloneTransport)),
+            label: 'Preferred clone transport',
+            value: _settings.read(AppSettings.cloneTransport),
+            options: const {
+              CloneTransport.automatic: 'Automatic',
+              CloneTransport.https: 'HTTPS',
+              CloneTransport.ssh: 'SSH',
+            },
+            onChanged: (value) {
+              if (value != null) {
+                _save(AppSettings.cloneTransport, value);
+              }
+            },
+          ),
+        ),
+      if (widget.systemCredentialPreferenceAvailable)
+        SwitchListTile(
+          title: const Text('Allow system credentials for unassigned remotes'),
+          subtitle: const Text(
+            'Applies when no matching workspace credential is available.',
+          ),
+          value: _settings.read(AppSettings.allowSystemCredentials),
+          onChanged: (value) =>
+              _save(AppSettings.allowSystemCredentials, value),
+        ),
+      const ListTile(
+        title: Text('Credential management'),
+        subtitle: Text(
+          'Manage provider accounts and sign-in methods in Accounts.',
+        ),
+      ),
+    ]),
+    _section('Integrations', Icons.extension_outlined, [
+      if (widget.chooseDirectory != null &&
+          widget.launchRepository != null) ...[
+        _integration(
+          RepositoryTarget.terminal,
+          AppSettings.terminalApp,
+          'Default terminal',
+          'Open terminal',
+        ),
+        _integration(
+          RepositoryTarget.editor,
+          AppSettings.editorApp,
+          'Default IDE',
+          'Open IDE',
+        ),
+      ] else
+        const ListTile(
+          title: Text('Terminal and editor launch are available on desktop.'),
+        ),
+    ]),
+    _section('Data & Privacy', Icons.shield_outlined, [
+      if (widget.store.storage case final LocalWorkspaceStorage storage)
+        ListTile(
+          title: const Text('Workspace folder'),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SelectableText(storage.workspaceDirectory),
+              const Text(
+                'Contains preferences, repository links, account profiles and preference backups. '
+                'Managed secrets use operating system credential storage.',
+              ),
+            ],
+          ),
+          trailing: widget.launchRepository == null
+              ? null
+              : _action(
+                  'Open folder',
+                  () => widget.launchRepository!(
+                    storage.workspaceDirectory,
+                    RepositoryTarget.folder,
+                  ),
+                ),
+        )
+      else
+        const ListTile(
+          title: Text('Workspace storage'),
+          subtitle: Text('In memory for this session'),
+        ),
+      if (widget.repositories case final repositories?)
+        ListTile(
+          title: const Text('Repository cache'),
+          subtitle: const Text(
+            'Discard current repository details and load them again when needed.',
+          ),
+          trailing: _action('Clear cache', repositories.clearCache),
+        ),
+      if (widget.preferencesFiles case final files?)
+        PortablePreferencesActions(
+          files: files,
+          backups: switch (widget.store.storage) {
+            final PreferencesBackups backups => backups,
+            _ => null,
+          },
+          settings: _settings,
+          onDiscoveryChanged: widget.onFoldersChanged,
+        ),
+    ]),
+    _section('About & Updates', Icons.info_outline, [
+      if (widget.releaseChecks != null)
+        SwitchListTile(
+          title: const Text('Check for updates on startup'),
+          subtitle: const Text(
+            'Checks stable releases. Installation is manual.',
+          ),
+          value: _settings.read(AppSettings.autoCheckUpdates),
+          onChanged: (value) => _save(AppSettings.autoCheckUpdates, value),
+        ),
+      AboutSection(
+        checks: widget.releaseChecks,
+        openSupportLink: widget.openSupportLink,
+      ),
+    ]),
+  ];
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.store,
     builder: (context, _) => WorkspacePage(
-      children: [
-        const WorkspacePageHeading(
-          title: 'Settings',
-          description: 'Configure Git Workspace for this device.',
-        ),
-        _section('General & Appearance', Icons.tune, [
-          _appearanceChoice(
-            context,
-            setting: AppSettings.appearance,
-            label: 'Appearance',
-            options: const {
-              AppAppearance.system: 'System',
-              AppAppearance.light: 'Light',
-              AppAppearance.dark: 'Dark',
-            },
-          ),
-          _appearanceChoice(
-            context,
-            setting: AppSettings.interfaceDensity,
-            label: 'Interface density',
-            options: const {
-              InterfaceDensity.comfortable: 'Comfortable',
-              InterfaceDensity.compact: 'Compact',
-            },
-          ),
-        ], expanded: true),
-        _section('Startup & Background', Icons.power_settings_new, [
-          if (widget.loginStartup case final service?)
-            LoginStartupSetting(service: service),
-          Padding(
-            padding: EdgeInsets.all(WorkspaceLayout.of(context).md),
-            child: WorkspaceDropdown<StartupPage>(
-              key: ValueKey(_settings.read(AppSettings.startupPage)),
-              label: 'Open on startup',
-              value:
-                  _settings.read(AppSettings.startupPage) ??
-                  widget.defaultStartupPage,
-              options: const {
-                StartupPage.repositories: 'Repositories',
-                StartupPage.accounts: 'Accounts',
-                StartupPage.lastOpened: 'Last opened page',
-              },
-              onChanged: (value) {
-                if (value != null) _setStartupPage(value);
-              },
-            ),
-          ),
-          SwitchListTile(
-            title: const Text('Remember repository filters'),
-            value: _settings.read(AppSettings.rememberRepositoryFilters),
-            onChanged: _rememberRepositoryFilters,
-          ),
-          SwitchListTile(
-            title: const Text('Scan monitored folders on startup'),
-            subtitle: const Text(
-              'Registered checkouts are restored either way.',
-            ),
-            value: _settings.read(AppSettings.scanOnStartup),
-            onChanged: (value) => _save(AppSettings.scanOnStartup, value),
-          ),
-        ]),
-        _section('Repository Discovery', Icons.folder_open, [
-          FoldersSection(
-            store: widget.store,
-            onChanged: widget.onFoldersChanged ?? () async {},
-            onRootAdded: widget.onMonitoredRootAdded,
-            chooseDirectory: widget.chooseDirectory,
-          ),
-          if (widget.onFoldersChanged case final scan?)
-            ListTile(
-              title: const Text('Monitored folders'),
-              trailing: _action('Scan now', scan),
-            ),
-        ]),
-        _section('Synchronization', Icons.sync, [_backgroundFetch(context)]),
-        _section('Git & Authentication', Icons.key_outlined, [
-          if (widget.openDesktopSetup case final open?)
-            ListTile(
-              title: const Text('Desktop setup'),
-              subtitle: const Text(
-                'Check Git, OpenSSH and Git Credential Manager.',
-              ),
-              trailing: OutlinedButton(
-                onPressed: open,
-                child: const Text('Open setup'),
-              ),
-            ),
-          if (widget.checkGitExecutable case final check?)
-            GitExecutableSetting(store: widget.store, check: check),
-          if (widget.gitDiagnostics case final diagnostics?)
-            GitDiagnosticsSetting(
-              diagnostics: diagnostics,
-              chooseDirectory: widget.chooseDirectory,
-            ),
-          if (widget.systemCredentialPreferenceAvailable)
-            Padding(
-              padding: EdgeInsets.all(WorkspaceLayout.of(context).md),
-              child: WorkspaceDropdown<CloneTransport>(
-                key: ValueKey(_settings.read(AppSettings.cloneTransport)),
-                label: 'Preferred clone transport',
-                value: _settings.read(AppSettings.cloneTransport),
-                options: const {
-                  CloneTransport.automatic: 'Automatic',
-                  CloneTransport.https: 'HTTPS',
-                  CloneTransport.ssh: 'SSH',
-                },
-                onChanged: (value) {
-                  if (value != null) _save(AppSettings.cloneTransport, value);
-                },
-              ),
-            ),
-          if (widget.systemCredentialPreferenceAvailable)
-            SwitchListTile(
-              title: const Text(
-                'Allow system credentials for unassigned remotes',
-              ),
-              subtitle: const Text(
-                'Applies when no matching workspace credential is available.',
-              ),
-              value: _settings.read(AppSettings.allowSystemCredentials),
-              onChanged: (value) =>
-                  _save(AppSettings.allowSystemCredentials, value),
-            ),
-          const ListTile(
-            title: Text('Credential management'),
-            subtitle: Text(
-              'Manage provider accounts and sign-in methods in Accounts.',
-            ),
-          ),
-        ]),
-        _section('Integrations', Icons.extension_outlined, [
-          if (widget.chooseDirectory != null &&
-              widget.launchRepository != null) ...[
-            _integration(
-              RepositoryTarget.terminal,
-              AppSettings.terminalApp,
-              'Default terminal',
-              'Open terminal',
-            ),
-            _integration(
-              RepositoryTarget.editor,
-              AppSettings.editorApp,
-              'Default editor',
-              'Open editor',
-            ),
-          ] else
-            const ListTile(
-              title: Text(
-                'Terminal and editor launch are available on desktop.',
-              ),
-            ),
-        ]),
-        _section('Data & Privacy', Icons.shield_outlined, [
-          if (widget.store.storage case final LocalWorkspaceStorage storage)
-            ListTile(
-              title: const Text('Workspace folder'),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SelectableText(storage.workspaceDirectory),
-                  const Text(
-                    'Contains preferences, repository links, account profiles and preference backups. '
-                    'Managed secrets use operating system credential storage.',
-                  ),
-                ],
-              ),
-              trailing: widget.launchRepository == null
-                  ? null
-                  : _action(
-                      'Open folder',
-                      () => widget.launchRepository!(
-                        storage.workspaceDirectory,
-                        RepositoryTarget.folder,
-                      ),
-                    ),
-            )
-          else
-            const ListTile(
-              title: Text('Workspace storage'),
-              subtitle: Text('In memory for this session'),
-            ),
-          if (widget.repositories case final repositories?)
-            ListTile(
-              title: const Text('Repository cache'),
-              subtitle: const Text(
-                'Discard current repository details and load them again when needed.',
-              ),
-              trailing: _action('Clear cache', repositories.clearCache),
-            ),
-          if (widget.preferencesFiles case final files?)
-            PortablePreferencesActions(
-              files: files,
-              backups: switch (widget.store.storage) {
-                final PreferencesBackups backups => backups,
-                _ => null,
-              },
-              settings: _settings,
-              onDiscoveryChanged: widget.onFoldersChanged,
-            ),
-        ]),
-        _section('About & Updates', Icons.info_outline, [
-          if (widget.releaseChecks != null)
-            SwitchListTile(
-              title: const Text('Check for updates on startup'),
-              subtitle: const Text(
-                'Checks stable releases. Installation is manual.',
-              ),
-              value: _settings.read(AppSettings.autoCheckUpdates),
-              onChanged: (value) => _save(AppSettings.autoCheckUpdates, value),
-            ),
-          AboutSection(
-            checks: widget.releaseChecks,
-            openSupportLink: widget.openSupportLink,
-          ),
-        ]),
-      ],
+      children: widget.compactMac
+          ? _macSections(context)
+          : _regularSections(context),
     ),
   );
 }

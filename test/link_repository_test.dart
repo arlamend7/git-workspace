@@ -13,6 +13,8 @@ import 'package:git_workspace/domains/repositories/models/git_failure.dart';
 import 'package:git_workspace/domains/repositories/models/git_remote.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'field_alignment.dart';
+
 class _Hosted implements HostedAccountAccess {
   @override
   bool supports(GitAccount account) => true;
@@ -74,7 +76,7 @@ void main() {
 
     final link = find.widgetWithText(FilledButton, 'Link repository');
     Future<void> choose() async {
-      await tester.tap(find.text('Choose folder'));
+      await tester.tap(find.byTooltip('Choose folder'));
       await tester.pumpAndSettle();
     }
 
@@ -146,7 +148,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final confirm = find.widgetWithText(FilledButton, 'Link repository');
-    await tester.tap(find.text('Choose folder'));
+    await tester.tap(find.byTooltip('Choose folder'));
     await tester.pumpAndSettle();
     expect(
       find.text('This folder has no Git remote matching team/recipe_book.'),
@@ -154,7 +156,7 @@ void main() {
     );
     expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
 
-    await tester.tap(find.text('Choose folder'));
+    await tester.tap(find.byTooltip('Choose folder'));
     await tester.pumpAndSettle();
     expect(find.text('Remote matches team/recipe_book'), findsOneWidget);
     await tester.tap(confirm);
@@ -207,26 +209,64 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(Tab, 'Repositories'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Auto-discover'));
+      await tester.tap(find.text('Discover repositories'));
       await tester.pumpAndSettle();
-      expect(find.text('Repository Discovery'), findsOneWidget);
+      expect(find.text('Discover repositories'), findsNWidgets(3));
       expect(scans, isEmpty);
-      await tester.tap(find.text('Add folder'));
+      await tester.tap(find.byTooltip('Choose folder to scan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Folders to scan (0)'), findsOneWidget);
+      await tester.tap(find.byTooltip('Add folder'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Deep discovery'));
-      await tester.tap(
+      expect(
         find.text('Automatically link matching online repositories'),
+        findsNothing,
       );
-      await tester.tap(find.text('Discover registered Git submodules'));
-      await tester.enterText(find.byType(TextField).last, '^tmp-.*');
-      await tester.tap(find.text('Discover repositories'));
+      expect(find.text('Discover registered Git submodules'), findsNothing);
+      final field = find.byKey(const ValueKey('exclusion-field-frame'));
+      final add = find.byKey(const ValueKey('exclusion-add-frame'));
+      final fieldBounds = tester.getRect(field);
+      expect(fieldBounds.height, 36);
+      expect(tester.getRect(add).top, fieldBounds.top);
+      expect(tester.getRect(add).bottom, fieldBounds.bottom);
+      expect(
+        tester.getCenter(find.byType(TextField).last).dy,
+        fieldBounds.center.dy,
+      );
+      final exclusion = find.byType(TextField).last;
+      final baseline = expectCenteredHint(
+        tester,
+        exclusion,
+        'Path, glob, or regex',
+      );
+      await tester.enterText(exclusion, '^tmp-.*');
+      await tester.pumpAndSettle();
+      final painted = InputDecorator.containerOf(
+        tester.element(editableIn(exclusion)),
+      )!;
+      expect(painted.size.height, tester.getSize(add).height);
+      expect(painted.localToGlobal(Offset.zero).dy, tester.getTopLeft(add).dy);
+      expectCenteredValue(tester, exclusion, baseline);
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(Dialog),
+              matching: find.text('Discover repositories'),
+            )
+            .last,
+      );
       await tester.pump();
       expect(find.text('Scanning Repositories'), findsOneWidget);
       expect(find.text('/projects/nested'), findsOneWidget);
+      expect(find.text('Folder 1 of 1'), findsOneWidget);
+      expect(find.textContaining('Excluding '), findsOneWidget);
+      expect(find.text('Scanning'), findsOneWidget);
+      expect(find.text('2 repositories'), findsOneWidget);
       expect(scans.single.folders, ['/projects']);
       expect(scans.single.exclusions, contains('^tmp-.*'));
       expect(scans.single.deep, isTrue);
-      expect(scans.single.includeSubmodules, isFalse);
+      expect(scans.single.includeSubmodules, isTrue);
 
       final result = (
         checkouts: ['first', 'second', 'known', 'first'].map(checkout).toList(),
@@ -276,7 +316,7 @@ void main() {
         '/projects/known',
         '/projects/first',
       ]);
-      expect(saved['manualHostedLinkPaths'], ['/projects/first']);
+      expect(saved['manualHostedLinkPaths'] ?? const [], isEmpty);
     },
   );
 
@@ -303,9 +343,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(Tab, 'Repositories'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Auto-discover'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Discover repositories'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(Dialog),
+              matching: find.text('Discover repositories'),
+            )
+            .last,
+      );
       await tester.pump();
       expect(checkCancelled(), isFalse);
       await tester.tap(find.text('Cancel scan'));

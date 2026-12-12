@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../domains/repositories/models/git_failure.dart';
+import '../ssh/ssh_executable.dart';
 import '../storage/file_workspace_storage.dart';
 
 class GitCli {
@@ -232,6 +233,67 @@ class GitCli {
       throw const GitFailure(
         'Git could not be started. Check the Git executable in Settings.',
       );
+    }
+  }
+
+  Future<ProcessResult> managedCredential({
+    required String action,
+    required String input,
+    required String id,
+    String provider = 'generic',
+    bool interactive = false,
+  }) => _runCredentialCommand(
+    [
+      ...protectedCredentialOptions(id),
+      '-c',
+      'credential.provider=$provider',
+      '-c',
+      'credential.useHttpPath=${provider == "azure-repos"}',
+      '-c',
+      'credential.azreposCredentialType=oauth',
+      '-c',
+      'credential.gitLabAuthModes=browser',
+      '-c',
+      'credential.bitbucketAuthModes=oauth',
+      'credential-manager',
+      action,
+    ],
+    input: input,
+    browser: interactive,
+    protectedAccount: id,
+  );
+
+  Future<ProcessResult> testSshHost(String host, String? path) async {
+    final ssh = await locateSshTool(
+      'ssh',
+      resolvedExecutable,
+      Platform.environment,
+      override: Platform.environment['GIT_SSH'],
+    );
+    if (ssh == null) throw const GitFailure('OpenSSH was not found.');
+    final process = await Process.start(
+      ssh,
+      [
+        '-T',
+        '-o',
+        'BatchMode=yes',
+        '-o',
+        'StrictHostKeyChecking=yes',
+        '-o',
+        'ConnectTimeout=10',
+        if (path != null) ...['-i', path, '-o', 'IdentitiesOnly=yes'],
+        'git@$host',
+      ],
+      environment: {if (!Platform.isWindows) 'PATH': _path},
+    );
+    try {
+      final stdout = process.stdout.transform(utf8.decoder).join();
+      final stderr = process.stderr.transform(utf8.decoder).join();
+      await process.stdin.close();
+      final code = await process.exitCode.timeout(const Duration(seconds: 15));
+      return ProcessResult(process.pid, code, await stdout, await stderr);
+    } finally {
+      process.kill();
     }
   }
 

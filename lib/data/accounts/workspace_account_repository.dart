@@ -93,6 +93,7 @@ final class WorkspaceAccountRepository implements AccountRepository {
       final existing = _decode(item as Map<String, dynamic>);
       if (existing.id == account.id ||
           existing.provider != account.provider ||
+          existing.baseUri != account.baseUri ||
           existing.host.toLowerCase() != account.host.toLowerCase()) {
         return false;
       }

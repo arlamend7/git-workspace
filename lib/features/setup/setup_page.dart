@@ -15,6 +15,7 @@ class SetupPage extends StatefulWidget {
     this.checkGitExecutable,
     this.complete,
     this.back,
+    this.stepper,
     super.key,
   });
 
@@ -23,6 +24,9 @@ class SetupPage extends StatefulWidget {
   final CheckGitExecutable? checkGitExecutable;
   final Future<void> Function()? complete;
   final VoidCallback? back;
+
+  /// Optional progress indicator shown above the page heading.
+  final Widget? stepper;
 
   @override
   State<SetupPage> createState() => _SetupPageState();
@@ -141,38 +145,13 @@ class _SetupPageState extends State<SetupPage> {
     return PopScope(
       canPop: !_busy || widget.complete != null,
       child: Scaffold(
-        appBar: AppBar(
-          toolbarHeight: 40,
-          backgroundColor: colors.surfaceContainerLow,
-          centerTitle: false,
-          automaticallyImplyLeading: widget.complete == null,
-          title: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: layout.sm,
-            children: [
-              Image.asset(
-                'assets/branding/git-workspace.png',
-                width: 20,
-                height: 20,
-                excludeFromSemantics: true,
-              ),
-              Flexible(
-                child: Text(
-                  'Git Workspace',
-                  style: theme.textTheme.labelLarge,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const _SetupBadge(label: 'Desktop setup'),
-            ],
-          ),
-          shape: Border(bottom: BorderSide(color: colors.outlineVariant)),
-        ),
+        appBar: SetupAppBar(showBack: widget.complete == null),
         body: WorkspacePage(
           children: [
+            ?widget.stepper,
             const WorkspacePageHeading(
               title: 'Set up Git Workspace',
-              description: 'Check the local tools required for repository discovery and GitHub sign-in.',
+              description: 'Check the local tools required to discover repositories and sign in to your providers.',
             ),
             if (_busy)
               Padding(
@@ -244,72 +223,42 @@ class _SetupPageState extends State<SetupPage> {
               ),
           ],
         ),
-        bottomNavigationBar: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerLow,
-            border: Border(top: BorderSide(color: colors.outlineVariant)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Align(
-              heightFactor: 1,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: layout.pageMaxWidth),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: layout.lg,
-                    vertical: layout.sm,
-                  ),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: OverflowBar(
-                      alignment: MainAxisAlignment.spaceBetween,
-                      spacing: layout.sm,
-                      overflowSpacing: layout.sm,
-                      overflowAlignment: OverflowBarAlignment.end,
-                      children: [
-                        if (widget.back != null)
-                          OutlinedButton(
-                            onPressed: _busy ? null : widget.back,
-                            child: const Text('Back'),
-                          ),
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: colors.surfaceContainerLowest,
-                          ),
-                          onPressed: _busy ? null : _check,
-                          icon: const Icon(Icons.refresh, size: 16),
-                          label: const Text('Recheck'),
-                        ),
-                        if (widget.complete != null)
-                          FilledButton(
-                            onPressed: _busy || _status == null
-                                ? null
-                                : _continue,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              spacing: layout.sm,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    _status?[SetupTool.git] == null
-                                        ? 'Continue without Git'
-                                        : widget.back != null
-                                        ? 'Continue'
-                                        : 'Continue to workspace',
-                                  ),
-                                ),
-                                const Icon(Icons.arrow_forward, size: 16),
-                              ],
-                            ),
-                          ),
-                      ],
+        bottomNavigationBar: SetupFooter(
+          children: [
+            if (widget.back != null)
+              OutlinedButton(
+                onPressed: _busy ? null : widget.back,
+                child: const Text('Back'),
+              ),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                backgroundColor: colors.surfaceContainerLowest,
+              ),
+              onPressed: _busy ? null : _check,
+              icon: const Icon(Icons.refresh, size: 16),
+              label: const Text('Recheck'),
+            ),
+            if (widget.complete != null)
+              FilledButton(
+                onPressed: _busy || _status == null ? null : _continue,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: layout.sm,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        _status?[SetupTool.git] == null
+                            ? 'Continue without Git'
+                            : widget.back != null
+                            ? 'Continue'
+                            : 'Continue to workspace',
+                      ),
                     ),
-                  ),
+                    const Icon(Icons.arrow_forward, size: 16),
+                  ],
                 ),
               ),
-            ),
-          ),
+          ],
         ),
       ),
     );
@@ -521,6 +470,146 @@ class _SetupBadge extends StatelessWidget {
             color: positive
                 ? colors.onSecondaryContainer
                 : colors.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shared top bar for every setup screen.
+class SetupAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const SetupAppBar({this.showBack = false, super.key});
+
+  final bool showBack;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(40);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final layout = WorkspaceLayout.of(context);
+    return AppBar(
+      toolbarHeight: 40,
+      backgroundColor: colors.surfaceContainerLow,
+      centerTitle: false,
+      automaticallyImplyLeading: showBack,
+      title: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: layout.sm,
+        children: [
+          Image.asset(
+            'assets/branding/git-workspace.png',
+            width: 20,
+            height: 20,
+            excludeFromSemantics: true,
+          ),
+          Flexible(
+            child: Text(
+              'Git Workspace',
+              style: theme.textTheme.labelLarge,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const _SetupBadge(label: 'Desktop setup'),
+        ],
+      ),
+      shape: Border(bottom: BorderSide(color: colors.outlineVariant)),
+    );
+  }
+}
+
+/// Bottom action bar shared by every setup screen.
+class SetupFooter extends StatelessWidget {
+  const SetupFooter({required this.children, super.key});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final layout = WorkspaceLayout.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        border: Border(top: BorderSide(color: colors.outlineVariant)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Align(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: layout.pageMaxWidth),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: layout.lg,
+                vertical: layout.sm,
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                child: OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  spacing: layout.sm,
+                  overflowSpacing: layout.sm,
+                  overflowAlignment: OverflowBarAlignment.end,
+                  children: children,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "1. Welcome · 2. Tools …" progress chips.
+class SetupStepper extends StatelessWidget {
+  const SetupStepper({required this.labels, required this.current, super.key});
+
+  final List<String> labels;
+  final int current;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final layout = WorkspaceLayout.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: layout.md),
+      child: Semantics(
+        label: 'Step ${current + 1} of ${labels.length}: ${labels[current]}',
+        child: ExcludeSemantics(
+          child: Wrap(
+            spacing: layout.sm,
+            runSpacing: layout.xs,
+            children: [
+              for (final (index, label) in labels.indexed)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: index == current
+                        ? colors.primary
+                        : colors.surfaceContainer,
+                    borderRadius: BorderRadius.circular(100),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 3,
+                    ),
+                    child: Text(
+                      '${index + 1}. $label',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: index == current
+                            ? colors.onPrimary
+                            : colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),

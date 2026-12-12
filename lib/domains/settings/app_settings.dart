@@ -182,6 +182,17 @@ abstract final class AppSettings {
     _identity,
   );
 
+  static const notificationsEnabled = Setting<bool>(
+    'notificationsEnabled',
+    _disabledByDefault,
+    _identity,
+  );
+  static const fastForwardPullWhenClean = Setting<bool>(
+    'fastForwardPullWhenClean',
+    _enabledByDefault,
+    _identity,
+  );
+
   static const confirmDirtyPull = Setting<bool>(
     'confirmDirtyPull',
     _enabledByDefault,

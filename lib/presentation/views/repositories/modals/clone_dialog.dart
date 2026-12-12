@@ -1,3 +1,5 @@
+import '../../../../shared/widgets/folder_picker_row.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domains/accounts/contracts/account_repository.dart';
@@ -39,12 +41,15 @@ class _CloneDialogState extends State<CloneDialog> {
   final _form = GlobalKey<FormState>();
   late final _url = TextEditingController(text: widget.initialUrl);
   late final _folder = TextEditingController(text: widget.initialDestination);
+  // Start with the URL field when there is nothing to pick from, so a first
+  // clone does not require finding the "Enter URL manually" link.
   late bool _manual =
+      (widget.repositories?.clonable.isEmpty ?? true) ||
       widget.initialUrl != null &&
-      !(widget.repositories?.clonable.any(
-            (repo) => repo.url == widget.initialUrl,
-          ) ??
-          false);
+          !(widget.repositories?.clonable.any(
+                (repo) => repo.url == widget.initialUrl,
+              ) ??
+              false);
   bool _busy = false;
   String? _error;
   String? _accountId;
@@ -119,7 +124,8 @@ class _CloneDialogState extends State<CloneDialog> {
         if (!manual && selected != null && accounts != null)
           for (final id in selected.accountIds)
             if (accounts.find(id) case final account?)
-              if (_compatibleUrl(account, catalogUrl) case final url?)
+              if (_compatibleUrl(account, selected.cloneUrls[id] ?? catalogUrl)
+                  case final url?)
                 id: (account: account, url: url),
       };
       final ordered = [?usable[defaultAccount?.id], ...usable.values];
@@ -127,8 +133,8 @@ class _CloneDialogState extends State<CloneDialog> {
           .where(
             (match) => switch (widget.preferredTransport) {
               CloneTransport.automatic => false,
-              CloneTransport.https => !match.account.usesSsh,
-              CloneTransport.ssh => match.account.usesSsh,
+              CloneTransport.https => match.url.startsWith('https://'),
+              CloneTransport.ssh => !match.url.startsWith('https://'),
             },
           )
           .firstOrNull;
@@ -160,31 +166,32 @@ class _CloneDialogState extends State<CloneDialog> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: layout.md,
                 children: [
-                  TextFormField(
-                    controller: _folder,
-                    style: workspaceMono,
-                    enabled: !_busy,
-                    decoration: InputDecoration(
-                      labelText: 'Destination folder',
-                      suffixIcon: widget.chooseDirectory == null
-                          ? null
-                          : IconButton(
-                              tooltip: 'Choose destination folder',
-                              onPressed: _busy
-                                  ? null
-                                  : () async {
-                                      final value =
-                                          await widget.chooseDirectory!();
-                                      if (value != null && mounted) {
-                                        setState(() => _folder.text = value);
-                                      }
-                                    },
-                              icon: const Icon(Icons.folder_open),
-                            ),
+                  const Text('Destination folder'),
+                  FolderPickerRow(
+                    label: 'Choose destination folder',
+                    onPick: _busy || widget.chooseDirectory == null
+                        ? null
+                        : () async {
+                            final value = await widget.chooseDirectory!();
+                            if (value != null && mounted) _folder.text = value;
+                          },
+                    field: TextFormField(
+                      controller: _folder,
+                      enabled: !_busy,
+                      textAlignVertical: TextAlignVertical.center,
+                      decoration: FolderPickerRow.fieldDecoration.copyWith(
+                        hintText: 'Destination folder',
+                        constraints: BoxConstraints(
+                          minHeight: layout.controlHeight,
+                        ),
+                        errorBorder: InputBorder.none,
+                        focusedErrorBorder: InputBorder.none,
+                      ),
+                      validator: (value) =>
+                          value == null || value.trim().isEmpty
+                          ? 'Choose a destination.'
+                          : null,
                     ),
-                    validator: (value) => value == null || value.trim().isEmpty
-                        ? 'Choose a destination.'
-                        : null,
                   ),
                   if (accounts != null)
                     WorkspaceDropdown<String>(
@@ -242,7 +249,6 @@ class _CloneDialogState extends State<CloneDialog> {
                   else
                     TextFormField(
                       controller: _url,
-                      style: workspaceMono,
                       enabled: !_busy,
                       decoration: const InputDecoration(
                         labelText: 'Repository URL',
@@ -261,7 +267,9 @@ class _CloneDialogState extends State<CloneDialog> {
                         return null;
                       },
                     ),
-                  if (repositories != null)
+                  // Nothing to choose from: the toggle would only lead to a
+                  // disabled list.
+                  if (all.isNotEmpty)
                     Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: TextButton(
@@ -279,7 +287,7 @@ class _CloneDialogState extends State<CloneDialog> {
                     Text(
                       repositories?.refreshing == true
                           ? 'Loading hosted repositories…'
-                          : 'No clonable repositories were loaded. Check the saved credential in Accounts and refresh Repositories.',
+                          : 'No clonable repositories were loaded. Check the saved credential in Accounts and refresh the repository list.',
                     ),
                   if (unavailable)
                     const Text(

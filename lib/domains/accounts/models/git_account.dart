@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
 import '../../repositories/models/clone_request.dart';
 import '../../repositories/models/git_remote.dart';
 import 'authenticated_identity.dart';
@@ -37,6 +41,7 @@ class GitAccount {
       return List<GitCredential>.unmodifiable(credentialMetadata);
     }
     final legacyMethod = switch (method) {
+      'OAuth' => GitAuthenticationMethod.credentialManager,
       'System Git' => GitAuthenticationMethod.systemGit,
       'Access Token' => GitAuthenticationMethod.accessToken,
       'Existing SSH identity' => GitAuthenticationMethod.sshKey,
@@ -114,6 +119,45 @@ class GitAccount {
   GitProvider? get preset => GitProvider.find(provider);
   bool get usesSsh => method == 'Existing SSH identity';
 
+  bool get usesBrowser => method == 'OAuth';
+  bool get usesProviderApi =>
+      preset?.accountCatalog == true &&
+      (usesBrowser || usesAccessToken || usesGitHubHttps);
+
+  bool get managedSecret => usesAccessToken || usesBrowser;
+  bool get usesProviderStore =>
+      usesBrowser || (usesAccessToken && preset != GitProvider.github);
+
+  Uri? get baseUri {
+    final p = preset;
+    if (p == null) return null;
+    if (p.requiresInstance || p == GitProvider.azure) {
+      final base = p.instance(instanceUrl ?? '');
+      return base?.host == host ? base : null;
+    }
+    return host == p.defaultHost ? Uri.https(host) : null;
+  }
+
+  // Keep legacy GitHub PAT namespaces. Separate new credentials by issuer,
+  // organization and method even when editing an existing profile in place.
+  String get storageId => usesProviderStore
+      ? '$id-${sha256.convert(utf8.encode('$provider|$baseUri|$method')).toString().substring(0, 20)}'
+      : id;
+
+  String get gitLogin => switch (preset) {
+    GitProvider.bitbucket =>
+      usesBrowser ? 'x-token-auth' : 'x-bitbucket-api-token-auth',
+    GitProvider.azure || GitProvider.azureServer => 'git',
+    GitProvider.bitbucketDataCenter when usesBrowser => 'x-token-auth',
+    GitProvider.gitlab ||
+    GitProvider.gitlabSelfManaged when usesBrowser => 'oauth2',
+    _ => username,
+  };
+
+  GitCredential? get sshKey => credentialMetadata
+      .where((c) => c.transport == GitTransport.ssh && c.reference != null)
+      .firstOrNull;
+
   bool get requiresRepository =>
       preset != null && !usesGitHubHttps && (method == 'System Git' || usesSsh);
 
@@ -150,9 +194,39 @@ class GitAccount {
       !RegExp(r'[\r\n\x00]').hasMatch(username);
 
   bool get hasGitCredential =>
-      usesGitHubHttps && hasValidGitHubUsername || hasRepositoryConnection;
+      usesProviderStore && baseUri != null && identity != null ||
+      usesGitHubHttps && hasValidGitHubUsername ||
+      hasRepositoryConnection ||
+      usesSsh && identity != null && preset?.canProbeHost == true;
 
   bool matchesGitRemote(String url) {
+    if (usesProviderStore ||
+        usesGitHubHttps && sshKey != null ||
+        usesSsh &&
+            repositoryUrl == null &&
+            identity != null &&
+            preset?.canProbeHost == true) {
+      final base = baseUri;
+      final remote = identifyRemote(url);
+      if (identity == null ||
+          base == null ||
+          remote == null ||
+          remote.host != host ||
+          CloneRequest.remoteHost(url) == null) {
+        return false;
+      }
+      final uri = Uri.tryParse(url);
+      if (uri?.scheme == 'https') {
+        return !usesSsh &&
+            uri!.authority == base.authority &&
+            uri.path.startsWith('${base.path}/') &&
+            uri.path.length > base.path.length + 1;
+      }
+      if (!usesSsh && sshKey == null) return false;
+      return remote.port == null &&
+          (base.path.isEmpty ||
+              remote.path.startsWith('${base.path.substring(1)}/'));
+    }
     if (usesGitHubHttps) {
       return hasValidGitHubUsername && isGitHubHttpsRemote(url);
     }
@@ -174,7 +248,7 @@ class GitAccount {
   bool get usesGitHubHttps =>
       provider == 'GitHub' &&
       host.toLowerCase() == 'github.com' &&
-      (method == 'System Git' || usesAccessToken);
+      (method == 'System Git' || usesAccessToken || usesBrowser);
 
   bool get usesAccessToken => method == 'Access Token';
 

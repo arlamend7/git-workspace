@@ -1,3 +1,5 @@
+import '../../shared/widgets/folder_picker_row.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../domains/storage/services/workspace_store.dart';
@@ -5,6 +7,7 @@ import '../../domains/settings/app_settings.dart';
 import '../../domains/settings/settings_service.dart';
 
 typedef ChooseDirectory = Future<String?> Function();
+typedef ChooseFile = Future<String?> Function();
 
 class FoldersSection extends StatefulWidget {
   const FoldersSection({
@@ -86,22 +89,23 @@ class _FoldersSectionState extends State<FoldersSection> {
           subtitle: const Text(
             'Local checkouts are discovered in these folders at startup.',
           ),
-          trailing: TextButton(
-            child: const Text('Add folder'),
-            onPressed: () async {
-              final path = await _pick('Add monitored folder');
-              if (path == null || path.isEmpty || roots.contains(path)) return;
-              await _update(
-                (state) {
-                  final current = state.read(AppSettings.monitoredFolders);
-                  state.write(AppSettings.monitoredFolders, [...current, path]);
-                },
-                afterSave: widget.onRootAdded == null
-                    ? null
-                    : () => widget.onRootAdded!(path),
-              );
-            },
-          ),
+        ),
+        FolderPickerRow(
+          label: 'Add folder',
+          add: true,
+          onPick: () async {
+            final path = await _pick('Add monitored folder');
+            if (path == null || path.isEmpty || roots.contains(path)) return;
+            await _update(
+              (state) {
+                final current = state.read(AppSettings.monitoredFolders);
+                state.write(AppSettings.monitoredFolders, [...current, path]);
+              },
+              afterSave: widget.onRootAdded == null
+                  ? null
+                  : () => widget.onRootAdded!(path),
+            );
+          },
         ),
         for (final path in roots)
           ListTile(
@@ -174,23 +178,29 @@ class _FoldersSectionState extends State<FoldersSection> {
           ),
         ),
         ListTile(
-          title: const Text('Default clone destination'),
-          subtitle: Text(
-            _settings.read(AppSettings.cloneDestination) ??
-                'Choose destination when cloning',
-          ),
-          trailing: TextButton(
-            onPressed: () async {
-              final path = await _pick('Default clone destination');
-              if (path != null) {
-                await _update(
-                  (state) => state.write(AppSettings.cloneDestination, path),
-                  refresh: false,
-                );
-              }
-            },
-            child: const Text('Choose folder'),
-          ),
+          title: const Text('Default clone location'),
+          trailing: _settings.read(AppSettings.cloneDestination) == null
+              ? null
+              : TextButton(
+                  onPressed: () => _update(
+                    (state) => state.write(AppSettings.cloneDestination, null),
+                    refresh: false,
+                  ),
+                  child: const Text('Reset'),
+                ),
+        ),
+        FolderPickerRow(
+          label: 'Choose folder',
+          path: _settings.read(AppSettings.cloneDestination),
+          onPick: () async {
+            final path = await _pick('Default clone location');
+            if (path != null) {
+              await _update(
+                (state) => state.write(AppSettings.cloneDestination, path),
+                refresh: false,
+              );
+            }
+          },
         ),
       ],
     );

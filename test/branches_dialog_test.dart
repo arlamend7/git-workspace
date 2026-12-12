@@ -7,6 +7,8 @@ import 'package:git_workspace/domains/repositories/models/checkout.dart';
 import 'package:git_workspace/domains/repositories/models/git_failure.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'field_alignment.dart';
+
 class _Branches implements BranchOperations {
   String current = 'main';
   List<BranchRef> attempted = [];
@@ -119,14 +121,16 @@ void main() {
       final branches = _Branches();
       await _openBranches(tester, branches);
       expect(find.text('Current'), findsOneWidget);
-      expect(find.text('Remote · origin'), findsOneWidget);
+      expect(find.textContaining('origin ('), findsOneWidget);
 
-      await tester.tap(find.text('origin'));
+      await tester.tap(find.textContaining('origin ('));
       await tester.pumpAndSettle();
       expect(_row('refs/heads/main'), findsNothing);
-      final search = find.widgetWithText(TextField, 'Filter branches');
+      final search = find.widgetWithText(TextField, 'Filter branches…');
+      final baseline = expectCenteredHint(tester, search, 'Filter branches…');
       await tester.enterText(search, 'zzz');
       await tester.pumpAndSettle();
+      expectCenteredValue(tester, search, baseline);
       expect(
         find.text('No branches match the current filter.'),
         findsOneWidget,
@@ -149,7 +153,7 @@ void main() {
       expect(branches.attempted.last.fullName, 'refs/remotes/origin/review');
       await tester.enterText(search, '');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Local branches'));
+      await tester.tap(find.textContaining('Local ('));
       await tester.pumpAndSettle();
       expect(
         find.descendant(
@@ -163,7 +167,7 @@ void main() {
       expect(branches.current, 'topic');
 
       branches.empty = true;
-      await tester.tap(find.text('Refresh branches'));
+      await tester.tap(find.byTooltip('Refresh branches'));
       await tester.pumpAndSettle();
       expect(branches.loads, 4);
       expect(find.text('This repository has no branches yet.'), findsOneWidget);

@@ -49,7 +49,17 @@ void main() {
     expect(find.textContaining('GCM 2.7'), findsOneWidget);
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
+    expect(find.text('Connect accounts'), findsOneWidget);
+    expect(find.text('No accounts connected yet.'), findsOneWidget);
+    expect(find.text('Add account'), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
     expect(find.text('Repository folders'), findsOneWidget);
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Connect accounts'), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(find.text('Review setup'), findsOneWidget);
@@ -118,6 +128,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      await press('Continue');
       await press('Continue');
       await press('Continue');
       await press('Choose folder');
@@ -295,12 +306,16 @@ void main() {
         await tester.tap(find.widgetWithText(Tab, 'Settings'));
         await tester.pumpAndSettle();
         expect(activeTab(), 2);
-        expect(find.text('General & Appearance'), findsOneWidget);
+        final mac = defaultTargetPlatform == TargetPlatform.macOS;
+        expect(
+          find.text(mac ? 'General' : 'General & Appearance'),
+          findsOneWidget,
+        );
         final appearance = tester.getSize(
           find.byType(WorkspaceDropdown<AppAppearance>),
         );
-        expect(appearance.height, greaterThanOrEqualTo(48));
-        expect(appearance.width, greaterThanOrEqualTo(160));
+        expect(appearance.height, greaterThanOrEqualTo(36));
+        expect(appearance.width, greaterThanOrEqualTo(mac ? 144 : 160));
         await tester.tap(find.widgetWithText(Tab, 'Accounts'));
         await tester.pumpAndSettle();
         expect(activeTab(), 0);

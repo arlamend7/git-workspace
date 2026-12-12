@@ -9,11 +9,17 @@ import '../models/checkout.dart';
 import 'repositories.dart';
 
 class BackgroundFetch {
-  BackgroundFetch(this.store, this.repositories, this.operations);
+  BackgroundFetch(
+    this.store,
+    this.repositories,
+    this.operations, {
+    this.onFailure,
+  });
 
   final WorkspaceStore store;
   final Repositories repositories;
   final SynchronizeOperations operations;
+  final Future<void> Function()? onFailure;
   Timer? _timer;
   bool _running = false;
   bool _retried = false;
@@ -108,8 +114,21 @@ class BackgroundFetch {
     } finally {
       _running = false;
       final retrySoon = failed && !_retried;
+      if (retrySoon &&
+          _enabled &&
+          SettingsService(store).read(AppSettings.notificationsEnabled)) {
+        unawaited(_notifyFailure());
+      }
       _retried = failed;
       _schedule(retrySoon ? const Duration(minutes: 5) : _interval.duration);
+    }
+  }
+
+  Future<void> _notifyFailure() async {
+    try {
+      await onFailure?.call();
+    } catch (_) {
+      // Notification delivery is independent of Git scheduling.
     }
   }
 

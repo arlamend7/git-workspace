@@ -1,3 +1,4 @@
+import '../domains/settings/workspace_notifications.dart';
 import '../domains/settings/login_startup.dart';
 import '../domains/settings/preferences_files.dart';
 
@@ -34,6 +35,7 @@ final class WorkspaceDependencies {
     this.hostedAccountAccess,
     this.clone,
     this.chooseDirectory,
+    this.chooseKeyFile,
     LatestWorkspaceRelease? latestRelease,
     this.checkGitExecutable,
     this.setupTools,
@@ -44,6 +46,8 @@ final class WorkspaceDependencies {
     this.installedRepositoryApps,
     this.preferencesFiles,
     this.loginStartup,
+    this.notifications,
+    this.chooseCloneDirectory,
     this.synchronize,
     this.branches,
     this.backgroundFetchAvailable = true,
@@ -71,6 +75,7 @@ final class WorkspaceDependencies {
   final HostedAccountAccess? hostedAccountAccess;
   final CloneRepository? clone;
   final ChooseDirectory? chooseDirectory;
+  final ChooseFile? chooseKeyFile;
   late final ReleaseChecks? releaseChecks;
   final CheckGitExecutable? checkGitExecutable;
   final SetupTools? setupTools;
@@ -81,6 +86,8 @@ final class WorkspaceDependencies {
   final InstalledRepositoryApps? installedRepositoryApps;
   final PreferencesFiles? preferencesFiles;
   final LoginStartup? loginStartup;
+  final WorkspaceNotifications? notifications;
+  final Future<String?> Function(String?)? chooseCloneDirectory;
   final SynchronizeOperations? synchronize;
   final BranchOperations? branches;
   final bool backgroundFetchAvailable;
@@ -136,8 +143,12 @@ final class WorkspaceDependencies {
       unawaited(repositories.refreshHosted());
     }
     if (synchronize case final operations? when backgroundFetchAvailable) {
-      _backgroundFetch = BackgroundFetch(store, repositories, operations)
-        ..start(localReady: local);
+      _backgroundFetch = BackgroundFetch(
+        store,
+        repositories,
+        operations,
+        onFailure: notifications?.notifyFetchFailure,
+      )..start(localReady: local);
     }
   }
 

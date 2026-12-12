@@ -97,7 +97,9 @@ class _AccountConnectionDialogState extends State<AccountConnectionDialog> {
                 )
               else if (connected)
                 Text(
-                  widget.account.requiresRepository
+                  widget.account.usesSsh && widget.account.repositoryUrl == null
+                      ? 'SSH host verified.'
+                      : widget.account.requiresRepository
                       ? 'Repository reachable using system Git.'
                       : 'Connected as ${widget.account.username}@${widget.account.host}.',
                 )

@@ -484,6 +484,10 @@ class Repositories extends ChangeNotifier {
             repo.name,
             repo.url,
             repo.accountIds.where(retained.contains).toList(),
+            cloneUrls: {
+              for (final id in repo.cloneUrls.keys.where(retained.contains))
+                id: repo.cloneUrls[id]!,
+            },
           ),
     };
     final verified = verifiedAccounts.intersection(retained);
@@ -521,11 +525,14 @@ class Repositories extends ChangeNotifier {
                 ? existing!.url
                 : repo.url,
             {...?existing?.accountIds, ...repo.accountIds}.toList(),
+            cloneUrls: {...?existing?.cloneUrls, account.id: repo.url},
           );
         }
         if (result.restricted) {
           warnings.add(
-            '${account.label}: Some organization repositories require GitHub SSO authorization.',
+            account.provider == 'GitHub'
+                ? '${account.label}: Some organization repositories require GitHub SSO authorization.'
+                : '${account.label}: Some repositories were unavailable. Check permissions and clone addresses.',
           );
         }
       } on HostedAccountFailure catch (error) {

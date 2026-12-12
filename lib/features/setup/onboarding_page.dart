@@ -1,5 +1,9 @@
+import '../../shared/widgets/folder_picker_row.dart';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../../domains/accounts/contracts/account_repository.dart';
+import '../../domains/accounts/contracts/hosted_account_access.dart';
 import '../../domains/settings/app_settings.dart';
 import '../../domains/settings/login_startup.dart';
 import '../../domains/settings/settings_service.dart';
@@ -7,12 +11,13 @@ import '../../domains/storage/services/workspace_store.dart';
 import '../../shared/themes/workspace_theme.dart';
 import '../../shared/widgets/workspace_dropdown.dart';
 import '../../shared/widgets/workspace_page.dart';
+import '../../presentation/views/accounts/forms/account_editor.dart';
 import '../settings/folders_section.dart';
 import '../settings/git_executable_setting.dart';
 import 'setup_page.dart';
 import 'setup_tools.dart';
 
-enum _Step { welcome, tools, repositories, background, review }
+enum _Step { welcome, tools, accounts, repositories, background, review }
 
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({
@@ -24,6 +29,10 @@ class OnboardingPage extends StatefulWidget {
     this.loginStartup,
     this.chooseDirectory,
     this.checkGitExecutable,
+    this.accounts,
+    this.hostedAccess,
+    this.chooseKeyFile,
+    this.onAccountSaved,
     super.key,
   });
 
@@ -35,6 +44,12 @@ class OnboardingPage extends StatefulWidget {
   final LoginStartup? loginStartup;
   final ChooseDirectory? chooseDirectory;
   final CheckGitExecutable? checkGitExecutable;
+
+  /// When provided, setup offers an optional step to connect accounts.
+  final AccountRepository? accounts;
+  final HostedAccountAccess? hostedAccess;
+  final ChooseFile? chooseKeyFile;
+  final VoidCallback? onAccountSaved;
 
   @override
   State<OnboardingPage> createState() => _OnboardingPageState();
@@ -71,8 +86,41 @@ class _OnboardingPageState extends State<OnboardingPage> {
   var _saving = false;
   var _picking = false;
 
-  void _next() => setState(() => _step = _Step.values[_step.index + 1]);
-  void _back() => setState(() => _step = _Step.values[_step.index - 1]);
+  bool _isVisible(_Step step) => switch (step) {
+    _Step.accounts => widget.accounts != null,
+    _Step.background => _showBackgroundStep,
+    _ => true,
+  };
+
+  void _move(int direction) {
+    var index = _step.index + direction;
+    while (!_isVisible(_Step.values[index])) {
+      index += direction;
+    }
+    setState(() => _step = _Step.values[index]);
+  }
+
+  void _next() => _move(1);
+  void _back() => _move(-1);
+
+  Future<void> _addAccount(Brightness brightness) {
+    final accounts = widget.accounts!;
+    return Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => Theme(
+          data: workspaceTheme(brightness),
+          child: Scaffold(
+            body: AccountEditor(
+              accounts: accounts,
+              hostedAccess: widget.hostedAccess,
+              chooseKeyFile: widget.chooseKeyFile,
+              onSaved: widget.onAccountSaved,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Future<void> _pick({required bool clone}) async {
     setState(() => _picking = true);
@@ -149,6 +197,26 @@ class _OnboardingPageState extends State<OnboardingPage> {
     }
   }
 
+  static const _labels = {
+    _Step.welcome: 'Welcome',
+    _Step.tools: 'Tools',
+    _Step.accounts: 'Accounts',
+    _Step.repositories: 'Folders',
+    _Step.background: 'Background',
+    _Step.review: 'Review',
+  };
+
+  Widget _stepper() {
+    final steps = [
+      for (final step in _Step.values)
+        if (_isVisible(step)) step,
+    ];
+    return SetupStepper(
+      labels: [for (final step in steps) _labels[step]!],
+      current: steps.indexOf(_step),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final brightness = switch (_appearance) {
@@ -164,6 +232,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
           store: widget.store,
           checkGitExecutable: widget.checkGitExecutable,
           back: _back,
+          stepper: _stepper(),
           complete: () async => _next(),
         ),
       );
@@ -189,25 +258,67 @@ class _OnboardingPageState extends State<OnboardingPage> {
           ),
         ],
       ),
+      _Step.accounts => (
+        'Connect accounts',
+        'Add a Git account to list and clone private repositories. This is optional and local repositories work without one. You can add or change accounts later in Accounts.',
+        <Widget>[
+          ListenableBuilder(
+            listenable: widget.accounts!,
+            builder: (context, _) {
+              final accounts = widget.accounts!.all;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final account in accounts)
+                    Card(
+                      child: ListTile(
+                        leading: const WorkspaceItemIcon(Icons.code),
+                        title: Text(account.label),
+                        subtitle: Text(
+                          [account.provider, account.host].join(' · '),
+                        ),
+                        trailing:
+                            widget.accounts!.defaultForHost(account.host)?.id ==
+                                account.id
+                            ? const Chip(label: Text('Default'))
+                            : null,
+                      ),
+                    ),
+                  if (accounts.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Text('No accounts connected yet.'),
+                    ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _addAccount(brightness),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add account'),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
       _Step.repositories => (
         'Repository folders',
         'Choose where to discover repositories or where to start a clone. You can do this later in Settings.',
         <Widget>[
           if (widget.chooseDirectory != null) ...[
-            ListTile(
-              title: const Text('Default clone destination'),
-              subtitle: Text(_destination ?? 'Choose when cloning'),
-              trailing: TextButton(
-                onPressed: _picking ? null : () => _pick(clone: true),
-                child: const Text('Choose folder'),
-              ),
+            const Text('Default clone location'),
+            FolderPickerRow(
+              label: 'Choose folder',
+              path: _destination,
+              onPick: _picking ? null : () => _pick(clone: true),
             ),
-            ListTile(
-              title: const Text('Monitored folders'),
-              trailing: TextButton(
-                onPressed: _picking ? null : () => _pick(clone: false),
-                child: const Text('Add folder'),
-              ),
+            const Text('Monitored folders'),
+            FolderPickerRow(
+              label: 'Add folder',
+              add: true,
+              onPick: _picking ? null : () => _pick(clone: false),
             ),
             for (final root in _roots)
               ListTile(
@@ -282,8 +393,24 @@ class _OnboardingPageState extends State<OnboardingPage> {
         <Widget>[
           ListTile(
             title: const Text('Appearance'),
-            subtitle: Text(_appearance.name),
+            subtitle: Text(switch (_appearance) {
+              AppAppearance.system => 'System',
+              AppAppearance.light => 'Light',
+              AppAppearance.dark => 'Dark',
+            }),
           ),
+          if (widget.accounts case final accounts?)
+            ListenableBuilder(
+              listenable: accounts,
+              builder: (context, _) => ListTile(
+                title: const Text('Accounts'),
+                subtitle: Text(
+                  accounts.all.isEmpty
+                      ? 'None yet. Add one later in Accounts.'
+                      : accounts.all.map((a) => a.label).join('\n'),
+                ),
+              ),
+            ),
           ListTile(
             title: const Text('Repository folders'),
             subtitle: Text(
@@ -291,7 +418,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
             ),
           ),
           ListTile(
-            title: const Text('Default clone destination'),
+            title: const Text('Default clone location'),
             subtitle: Text(_destination ?? 'Choose when cloning'),
           ),
           ListTile(
@@ -322,57 +449,50 @@ class _OnboardingPageState extends State<OnboardingPage> {
       ),
     };
 
-    void next() {
-      if (_step == _Step.repositories && !_showBackgroundStep) {
-        setState(() => _step = _Step.review);
-      } else {
-        _next();
-      }
-    }
-
-    void back() {
-      if (_step == _Step.review && !_showBackgroundStep) {
-        setState(() => _step = _Step.repositories);
-      } else {
-        _back();
-      }
-    }
+    final next = _next;
+    final back = _back;
 
     return Theme(
       data: workspaceTheme(brightness),
       child: Scaffold(
-        appBar: AppBar(title: const Text('Desktop setup')),
+        appBar: const SetupAppBar(),
         body: WorkspacePage(
           children: [
+            _stepper(),
             WorkspacePageHeading(title: title, description: description),
             ...controls,
           ],
         ),
-        bottomNavigationBar: SafeArea(
-          minimum: const EdgeInsets.all(16),
-          child: OverflowBar(
-            spacing: 8,
-            overflowSpacing: 8,
-            children: [
-              if (_step != _Step.welcome)
-                OutlinedButton(
-                  onPressed: _saving || _picking ? null : back,
-                  child: const Text('Back'),
-                ),
-              FilledButton(
-                onPressed: _saving || _picking
-                    ? null
-                    : _step == _Step.review
-                    ? _finish
-                    : next,
-                child: WorkspaceBusyLabel(
-                  _step == _Step.review ? 'Finish setup' : 'Continue',
-                  'Saving…',
-                  busy: _saving,
-                ),
+        bottomNavigationBar: SetupFooter(
+          children: [
+            if (_step == _Step.welcome)
+              const SizedBox.shrink()
+            else
+              OutlinedButton(
+                onPressed: _saving || _picking ? null : back,
+                child: const Text('Back'),
               ),
-            ],
-          ),
+            FilledButton(
+              onPressed: _saving || _picking
+                  ? null
+                  : _step == _Step.review
+                  ? _finish
+                  : next,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  WorkspaceBusyLabel(
+                    _step == _Step.review ? 'Finish setup' : 'Continue',
+                    'Saving…',
+                    busy: _saving,
+                  ),
+                  if (_step != _Step.review)
+                    const Icon(Icons.arrow_forward, size: 16),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

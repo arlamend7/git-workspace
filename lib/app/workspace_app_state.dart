@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,6 +23,7 @@ class WorkspaceAppState extends State<WorkspaceApp> {
     hostedAccountAccess: widget.hostedAccountAccess,
     clone: widget.clone,
     chooseDirectory: widget.chooseDirectory,
+    chooseKeyFile: widget.chooseKeyFile,
     latestRelease: widget.latestRelease,
     checkGitExecutable: widget.checkGitExecutable,
     setupTools: widget.setupTools,
@@ -31,6 +34,8 @@ class WorkspaceAppState extends State<WorkspaceApp> {
     installedRepositoryApps: widget.installedRepositoryApps,
     preferencesFiles: widget.preferencesFiles,
     loginStartup: widget.loginStartup,
+    notifications: widget.notifications,
+    chooseCloneDirectory: widget.chooseCloneDirectory,
     backgroundFetchAvailable: !widget.demo,
     systemCredentialPreferenceAvailable: widget.nativeDesktopCommands,
     synchronize: widget.synchronize,
@@ -54,6 +59,8 @@ class WorkspaceAppState extends State<WorkspaceApp> {
         switch (command.method) {
           case 'settings':
             _navigation.router.go(WorkspaceTab.settings.path);
+          case 'advancedSettings':
+            _navigation.router.go('/settings/advanced');
           case 'refresh':
             await _dependencies.repositories.refresh();
           default:
@@ -112,7 +119,15 @@ class WorkspaceAppState extends State<WorkspaceApp> {
                   tools: _dependencies.setupTools!,
                   store: _dependencies.store,
                   checkGitExecutable: _dependencies.checkGitExecutable,
+                  accounts: _dependencies.accounts,
+                  hostedAccess: _dependencies.hostedAccountAccess,
+                  onAccountSaved: () {
+                    if (_dependencies.hostedAccountAccess != null) {
+                      unawaited(_dependencies.repositories.refreshHosted());
+                    }
+                  },
                   chooseDirectory: _dependencies.chooseDirectory,
+                  chooseKeyFile: _dependencies.chooseKeyFile,
                   updateChecksAvailable: _dependencies.releaseChecks != null,
                   loginStartup: _dependencies.loginStartup,
                   backgroundFetchAvailable:

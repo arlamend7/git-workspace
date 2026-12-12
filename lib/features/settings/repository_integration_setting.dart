@@ -4,6 +4,7 @@ import '../../domains/repositories/contracts/repository_launcher.dart';
 import '../../domains/repositories/models/git_failure.dart';
 import '../../shared/themes/workspace_theme.dart';
 import '../../shared/widgets/workspace_dropdown.dart';
+import 'compact_settings_controls.dart';
 
 class RepositoryIntegrationSetting extends StatefulWidget {
   const RepositoryIntegrationSetting({
@@ -14,6 +15,7 @@ class RepositoryIntegrationSetting extends StatefulWidget {
     required this.preference,
     required this.onSelect,
     required this.open,
+    this.compact = false,
     super.key,
   });
 
@@ -24,6 +26,7 @@ class RepositoryIntegrationSetting extends StatefulWidget {
   final String? preference;
   final ValueChanged<String?> onSelect;
   final Future<void> Function() open;
+  final bool compact;
 
   @override
   State<RepositoryIntegrationSetting> createState() =>
@@ -65,7 +68,9 @@ class _RepositoryIntegrationSettingState
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.all(WorkspaceLayout.of(context).md),
+    padding: widget.compact
+        ? EdgeInsets.zero
+        : EdgeInsets.all(WorkspaceLayout.of(context).md),
     child: FutureBuilder<List<RepositoryApp>>(
       future: _apps,
       builder: (context, snapshot) {
@@ -74,18 +79,43 @@ class _RepositoryIntegrationSettingState
         final value = widget.preference ?? _automatic;
         final available =
             value == _automatic || apps.any((app) => app.id == value);
+        final choices = {for (final app in apps) app.id: app.label};
+        final unavailable = checking
+            ? 'Checking for apps…'
+            : snapshot.hasError
+            ? 'Could not check apps'
+            : apps.isEmpty
+            ? 'No supported app detected'
+            : 'Previously selected app unavailable';
+        if (widget.compact) {
+          final selected = widget.preference == null
+              ? apps.firstOrNull?.id
+              : available
+              ? widget.preference
+              : null;
+          return CompactSettingsRow(
+            widget.title,
+            control: SizedBox(
+              width: CompactSettingsRow.dropdownWidth,
+              child: WorkspaceDropdown<String>(
+                key: ValueKey(selected),
+                value: selected,
+                hint: unavailable,
+                options: choices,
+                onChanged: checking || apps.isEmpty ? null : widget.onSelect,
+              ),
+            ),
+          );
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             WorkspaceDropdown<String>(
-              key: ValueKey(value),
+              key: ValueKey((value, available)),
               label: widget.title,
-              value: value,
-              options: {
-                _automatic: 'Automatic',
-                for (final app in apps) app.id: app.label,
-                if (!available) value: 'Previously selected app unavailable',
-              },
+              value: available ? value : null,
+              hint: available ? null : unavailable,
+              options: {_automatic: 'Automatic', ...choices},
               onChanged: checking
                   ? null
                   : (id) => widget.onSelect(id == _automatic ? null : id),

@@ -36,9 +36,12 @@ final class DesktopSetupTools implements SetupTools, GitDiagnostics {
           : '${ssh.version} · $agentStatus',
       SetupTool.manager: managerVersion,
       if (Platform.isLinux)
-        SetupTool.credentialStore: managerVersion == null
-            ? null
-            : await git.credentialStore(),
+        SetupTool.credentialStore:
+            managerVersion != null &&
+                await git.credentialStore() != null &&
+                await _hasSecretService()
+            ? 'Secret Service'
+            : null,
     };
   }
 

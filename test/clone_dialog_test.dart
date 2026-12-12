@@ -14,13 +14,23 @@ import 'package:git_workspace/domains/repositories/models/git_remote.dart';
 import 'package:git_workspace/domains/repositories/services/repositories.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'field_alignment.dart';
+
 void main() {
   testWidgets(
     'clone opens the destination picker first, validates input, and registers the checkout',
     (tester) async {
       var folderSelections = 0;
+      final storage = MemoryWorkspaceStorage();
+      await storage.write('{"version":1,"cloneDestination":"~/Projects"}');
       await tester.pumpWidget(
         WorkspaceApp(
+          storage: storage,
+          chooseCloneDirectory: (initial) async {
+            expect(initial, '~/Projects');
+            folderSelections++;
+            return '/demo';
+          },
           chooseDirectory: () async {
             folderSelections++;
             return '/demo';
@@ -39,7 +49,34 @@ void main() {
       await tester.tap(find.text('Clone'));
       await tester.pumpAndSettle();
       expect(folderSelections, 1);
-      await tester.tap(find.text('Enter URL manually'));
+      // With no hosted repositories the URL field is shown straight away.
+      expect(
+        find.widgetWithText(TextFormField, 'Repository URL'),
+        findsOneWidget,
+      );
+      final destination = find.byType(TextFormField).first;
+      await tester.enterText(destination, '');
+      await tester.pumpAndSettle();
+      final destinationBaseline = expectCenteredHint(
+        tester,
+        destination,
+        'Destination folder',
+      );
+      await tester.enterText(destination, '/demo');
+      await tester.pumpAndSettle();
+      expectCenteredValue(tester, destination, destinationBaseline);
+      final url = find.widgetWithText(TextFormField, 'Repository URL');
+      await tester.tap(url);
+      await tester.pumpAndSettle();
+      final urlBaseline = expectCenteredHint(
+        tester,
+        url,
+        'https://github.com/owner/repository.git',
+      );
+      await tester.enterText(url, 'https://example.invalid/team/tool.git');
+      await tester.pumpAndSettle();
+      expectCenteredValue(tester, url, urlBaseline);
+      await tester.enterText(url, '');
       await tester.pumpAndSettle();
       final submit = find.descendant(
         of: find.byType(CloneDialog),

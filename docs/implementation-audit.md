@@ -13,7 +13,7 @@ See the [implementation checklist](implementation-steps.md) for acceptance check
 | 29 | Implemented | Background fetch is opt-in, retries failures, and uses the same worktree lock as manual operations. |
 | 30 | Partial | Settings validates and saves the Git executable used by Git Workspace. Author configuration editing, restore previews, and conflict handling remain. |
 | 31 | Implemented | The repository menu opens the system file manager, a platform terminal, and VS Code. Platform-specific behavior needs native smoke tests. |
-| 32 | Implemented in runners | macOS menu bar and Windows tray provide reopen, refresh, settings, and quit commands. Windows duplicate launches target the running app. Linux tray integration and native lifecycle verification remain. |
+| 32 | Implemented in runners | macOS menu bar and Windows tray provide reopen, refresh, settings, and quit commands. Windows duplicate launches target the running app. Linux uses the GTK tray when embedded and otherwise closes normally. Native lifecycle verification remains. |
 | 33 | Implemented | About shows the installed build, checks the latest stable release, and opens release notes and support. |
 | 34 | Implemented locally | The Pages workflow builds a synthetic browser demo with in-memory clone, sync, and branch operations. Hosted deployment and direct-route refresh need verification. |
 | 35 | Implemented | CI runs analysis, tests, and the isolated web build. |

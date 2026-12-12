@@ -1,11 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../domains/settings/login_startup.dart';
+import 'compact_settings_controls.dart';
 
 class LoginStartupSetting extends StatefulWidget {
-  const LoginStartupSetting({required this.service, super.key});
+  const LoginStartupSetting({
+    required this.service,
+    this.compact = false,
+    super.key,
+  });
 
   final LoginStartup service;
+  final bool compact;
 
   @override
   State<LoginStartupSetting> createState() => _LoginStartupSettingState();
@@ -66,29 +72,39 @@ class _LoginStartupSettingState extends State<LoginStartupSetting> {
       final status = snapshot.data;
       final waiting = snapshot.connectionState != ConnectionState.done;
       final canChange =
+          status != null &&
           !waiting &&
           !_busy &&
           status != LoginStartupStatus.unsupported &&
           status != LoginStartupStatus.unavailable;
       return Column(
         children: [
-          SwitchListTile(
-            title: const Text('Start automatically when I sign in'),
-            subtitle: Text(switch (status) {
-              null => 'Checking the operating system…',
-              LoginStartupStatus.unsupported =>
-                'Unavailable for this installation.',
-              LoginStartupStatus.unavailable =>
-                'Could not check the operating system.',
-              LoginStartupStatus.approvalRequired =>
-                'Approve Git Workspace in the system login settings.',
-              _ => 'Open Git Workspace when you sign in to this device.',
-            }),
-            value:
-                status == LoginStartupStatus.enabled ||
-                status == LoginStartupStatus.approvalRequired,
-            onChanged: canChange ? _change : null,
-          ),
+          if (widget.compact)
+            CompactSettingsSwitch(
+              'Launch at login',
+              value:
+                  status == LoginStartupStatus.enabled ||
+                  status == LoginStartupStatus.approvalRequired,
+              onChanged: canChange ? _change : null,
+            )
+          else
+            SwitchListTile(
+              title: const Text('Start automatically when I sign in'),
+              subtitle: Text(switch (status) {
+                null => 'Checking the operating system…',
+                LoginStartupStatus.unsupported =>
+                  'Unavailable for this installation.',
+                LoginStartupStatus.unavailable =>
+                  'Could not check the operating system.',
+                LoginStartupStatus.approvalRequired =>
+                  'Approve Git Workspace in the system login settings.',
+                _ => 'Open Git Workspace when you sign in to this device.',
+              }),
+              value:
+                  status == LoginStartupStatus.enabled ||
+                  status == LoginStartupStatus.approvalRequired,
+              onChanged: canChange ? _change : null,
+            ),
           if (status == LoginStartupStatus.approvalRequired)
             if (widget.service case final LoginStartupApproval service)
               TextButton(

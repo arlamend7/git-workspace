@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domains/settings/release_checks.dart';
+import '../../shared/themes/workspace_theme.dart';
+import 'compact_settings_controls.dart';
 import 'runtime_platform.dart' if (dart.library.io) 'runtime_platform_io.dart';
 
 export '../../domains/settings/release_checks.dart' show LatestWorkspaceRelease;
@@ -27,9 +29,15 @@ String workspaceReleaseStatus(String current, String? latest) {
 }
 
 class AboutSection extends StatefulWidget {
-  const AboutSection({this.checks, this.openSupportLink, super.key});
+  const AboutSection({
+    this.checks,
+    this.openSupportLink,
+    this.compact = false,
+    super.key,
+  });
 
   final ReleaseChecks? checks;
+  final bool compact;
   final OpenSupportLink? openSupportLink;
 
   @override
@@ -87,89 +95,111 @@ class _AboutSectionState extends State<AboutSection> {
       _open(Uri.https('github.com', '/arlamend7/git-workspace/$path'));
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([widget.checks]),
-    builder: (context, _) {
-      final checks = widget.checks;
-      final checked = checks?.lastChecked;
-      final locale = MaterialLocalizations.of(context);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ListTile(
-            title: const Text('Git Workspace'),
-            subtitle: Text('$_buildLabel\n$runtimePlatform'),
-            trailing: checks == null
-                ? null
-                : OutlinedButton(
-                    onPressed: checks.checking ? null : checks.check,
-                    child: WorkspaceBusyLabel(
-                      'Check for updates',
-                      'Checking…',
-                      busy: checks.checking,
-                    ),
-                  ),
-          ),
-          if (checked != null)
-            ListTile(
-              title: Semantics(
-                liveRegion: true,
-                child: Text(
-                  checks!.failed
-                      ? 'Could not check for updates. Try again.'
-                      : workspaceReleaseStatus(_version, checks.latest),
-                ),
-              ),
-              subtitle: Text(
-                'Last checked ${locale.formatShortDate(checked)} · '
-                '${locale.formatTimeOfDay(TimeOfDay.fromDateTime(checked))}',
+  Widget build(BuildContext context) => widget.compact
+      ? Column(
+          spacing: WorkspaceLayout.of(context).xs,
+          children: [
+            CompactSettingsRow(
+              'Version',
+              control: Text(
+                _buildLabel,
+                style: workspaceMono,
+                textAlign: TextAlign.end,
               ),
             ),
-          const ListTile(
-            subtitle: Text(
-              'Workspace metadata and preferences are stored on this device. '
-              'Provider sign-in, hosted repositories, and update checks use the network.',
+            CompactSettingsRow(
+              'Mode',
+              control: Text(
+                'Local workspace · Online sync',
+                style: Theme.of(context).textTheme.bodySmall,
+                textAlign: TextAlign.end,
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Wrap(
-              spacing: 8,
+          ],
+        )
+      : ListenableBuilder(
+          listenable: Listenable.merge([widget.checks]),
+          builder: (context, _) {
+            final checks = widget.checks;
+            final checked = checks?.lastChecked;
+            final locale = MaterialLocalizations.of(context);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                OutlinedButton.icon(
-                  onPressed: _copyDiagnostics,
-                  icon: const Icon(Icons.copy_outlined),
-                  label: const Text('Copy diagnostics'),
+                ListTile(
+                  title: const Text('Git Workspace'),
+                  subtitle: Text('$_buildLabel\n$runtimePlatform'),
+                  trailing: checks == null
+                      ? null
+                      : OutlinedButton(
+                          onPressed: checks.checking ? null : checks.check,
+                          child: WorkspaceBusyLabel(
+                            'Check for updates',
+                            'Checking…',
+                            busy: checks.checking,
+                          ),
+                        ),
                 ),
-                if (widget.openSupportLink != null) ...[
-                  TextButton(
-                    onPressed: () => _open(
-                      Uri.https('arlamend7.github.io', '/git-workspace/'),
+                if (checked != null)
+                  ListTile(
+                    title: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        checks!.failed
+                            ? 'Could not check for updates. Try again.'
+                            : workspaceReleaseStatus(_version, checks.latest),
+                      ),
                     ),
-                    child: const Text('Project website'),
+                    subtitle: Text(
+                      'Last checked ${locale.formatShortDate(checked)} · '
+                      '${locale.formatTimeOfDay(TimeOfDay.fromDateTime(checked))}',
+                    ),
                   ),
-                  TextButton(
-                    onPressed: () => _openGitHub(''),
-                    child: const Text('Source code'),
+                const ListTile(
+                  subtitle: Text(
+                    'Workspace metadata and preferences are stored on this device. '
+                    'Provider sign-in, hosted repositories, and update checks use the network.',
                   ),
-                  TextButton(
-                    onPressed: () => _openGitHub('tree/main/docs'),
-                    child: const Text('Documentation'),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: _copyDiagnostics,
+                        icon: const Icon(Icons.copy_outlined),
+                        label: const Text('Copy diagnostics'),
+                      ),
+                      if (widget.openSupportLink != null) ...[
+                        TextButton(
+                          onPressed: () => _open(
+                            Uri.https('arlamend7.github.io', '/git-workspace/'),
+                          ),
+                          child: const Text('Project website'),
+                        ),
+                        TextButton(
+                          onPressed: () => _openGitHub(''),
+                          child: const Text('Source code'),
+                        ),
+                        TextButton(
+                          onPressed: () => _openGitHub('tree/main/docs'),
+                          child: const Text('Documentation'),
+                        ),
+                        TextButton(
+                          onPressed: () => _openGitHub('releases'),
+                          child: const Text('Release notes & downloads'),
+                        ),
+                        TextButton(
+                          onPressed: () => _openGitHub('issues'),
+                          child: const Text('Get support'),
+                        ),
+                      ],
+                    ],
                   ),
-                  TextButton(
-                    onPressed: () => _openGitHub('releases'),
-                    child: const Text('Release notes & downloads'),
-                  ),
-                  TextButton(
-                    onPressed: () => _openGitHub('issues'),
-                    child: const Text('Get support'),
-                  ),
-                ],
+                ),
               ],
-            ),
-          ),
-        ],
-      );
-    },
-  );
+            );
+          },
+        );
 }

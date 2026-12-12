@@ -36,6 +36,7 @@ class FlutterWindow : public Win32Window {
   HWND tray_window_ = nullptr;
   UINT taskbar_created_ = 0;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> desktop_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> notifications_channel_;
 
   // The project to run.
   flutter::DartProject project_;

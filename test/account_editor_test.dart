@@ -68,6 +68,35 @@ class _SshAccess extends _ManagedAccess implements SshIdentityAccess {
       keyPath: '/home/person/.ssh/id_ed25519',
     ),
   ];
+
+  final generated = <String>[];
+
+  @override
+  Future<SshIdentity> inspectSshKey(String privateKeyPath) async => SshIdentity(
+    fingerprint: 'SHA256:picked',
+    algorithm: 'ED25519',
+    comment: 'picked',
+    keyPath: privateKeyPath,
+  );
+
+  @override
+  Future<SshIdentity> generateSshKey({
+    required String fileName,
+    required String comment,
+    bool rsa = false,
+  }) async {
+    generated.add('$fileName|$comment|${rsa ? 'rsa' : 'ed25519'}');
+    return SshIdentity(
+      fingerprint: 'SHA256:generated',
+      algorithm: rsa ? 'RSA' : 'ED25519',
+      comment: comment,
+      keyPath: '/home/person/.ssh/$fileName',
+    );
+  }
+
+  @override
+  Future<String> readSshPublicKey(String privateKeyPath) async =>
+      'ssh-ed25519 AAAATESTKEY comment';
 }
 
 class _UnavailableStorage extends MemoryWorkspaceStorage {
@@ -76,6 +105,34 @@ class _UnavailableStorage extends MemoryWorkspaceStorage {
 }
 
 void main() {
+  testWidgets('OAuth verifies the identity before allowing a new credential', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      WorkspaceApp(hostedAccountAccess: _IdentityAccess()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OAuth'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Personal access token'), findsNothing);
+    expect(find.text('Instance URL'), findsNothing);
+    expect(find.text('Repository URL'), findsNothing);
+    final submit = find.widgetWithText(FilledButton, 'Add credential');
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+
+    expect(find.byType(TextFormField), findsNothing);
+    await tester.tap(find.text('Connect with GitHub'));
+    await tester.pumpAndSettle();
+    expect(find.text('Connected as Test-Work'), findsOneWidget);
+    expect(find.text('Reconnect'), findsOneWidget);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('Test-Work'), findsOneWidget);
+  });
+
   testWidgets('SSH key lookup only displays public identity information', (
     tester,
   ) async {
@@ -83,19 +140,58 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
     await tester.pumpAndSettle();
-    expect(find.text('Find SSH keys'), findsNothing);
     await tester.tap(find.text('SSH Key'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Find SSH keys'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('ED25519 · SHA256:test · Key file · work'),
-      findsOneWidget,
-    );
+    expect(find.text('id_ed25519'), findsOneWidget);
     expect(find.textContaining('/home/person'), findsNothing);
+    expect(find.text('Ed25519 · Key file'), findsOneWidget);
     await tester.tap(find.text('Access Token'));
     await tester.pumpAndSettle();
     expect(find.textContaining('SHA256:test'), findsNothing);
+  });
+
+  testWidgets('an SSH key can be chosen, browsed to and generated', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(900, 2600);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final access = _SshAccess();
+    await tester.pumpWidget(
+      WorkspaceApp(
+        hostedAccountAccess: access,
+        chooseKeyFile: () async => '/home/person/.ssh/id_picked',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SSH Key'));
+    await tester.pumpAndSettle();
+    expect(find.text('Using system SSH / agent'), findsOneWidget);
+
+    await tester.tap(find.text('id_ed25519'));
+    await tester.pumpAndSettle();
+    expect(find.text('id_ed25519'), findsWidgets);
+
+    final browse = find.text('Browse private key file…');
+    await tester.ensureVisible(browse);
+    await tester.tap(browse);
+    await tester.pumpAndSettle();
+    expect(find.text('id_picked'), findsOneWidget);
+
+    final generate = find.text('Generate key');
+    await tester.ensureVisible(generate);
+    await tester.tap(generate);
+    await tester.pumpAndSettle();
+    final create = find.text('Create key');
+    await tester.ensureVisible(create);
+    await tester.tap(create);
+    await tester.pumpAndSettle();
+    expect(access.generated.single, startsWith('id_ed25519_git_workspace|'));
+    expect(find.text('ssh-ed25519 AAAATESTKEY comment'), findsOneWidget);
+    expect(find.text('Copy public key'), findsOneWidget);
   });
 
   testWidgets('a new token is discarded if the profile cannot be saved', (
@@ -154,6 +250,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(dialog, findsOneWidget);
       expect(find.text('Edit credential'), findsOneWidget);
+      expect(
+        find.text('Set as default for this host in Git Workspace'),
+        findsNothing,
+      );
+      await tester.tap(find.text('OAuth'));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).at(0), 'Unsaved');
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
@@ -187,12 +289,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Add'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('GitHub').last);
+      await tester.tap(find.text('GitHub (github.com)').last);
       await tester.pumpAndSettle();
-      expect(find.text('Azure DevOps'), findsOneWidget);
-      expect(find.text('Bitbucket'), findsOneWidget);
-      expect(find.text('GitLab'), findsOneWidget);
-      await tester.tap(find.text('GitHub').last);
+      expect(find.text('Azure DevOps (dev.azure.com)'), findsOneWidget);
+      expect(find.text('Bitbucket (bitbucket.org)'), findsOneWidget);
+      expect(find.text('GitLab (gitlab.com)'), findsOneWidget);
+      await tester.tap(find.text('GitHub (github.com)').last);
       await tester.pumpAndSettle();
       const placeholderToken = 'synthetic-token-for-widget-test';
       expect(find.text('Username'), findsNothing);

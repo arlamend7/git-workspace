@@ -1,3 +1,4 @@
+import '../domains/settings/workspace_notifications.dart';
 import '../domains/settings/login_startup.dart';
 import '../domains/settings/preferences_files.dart';
 
@@ -25,6 +26,7 @@ class WorkspaceApp extends StatefulWidget {
     this.hostedAccountAccess,
     this.clone,
     this.chooseDirectory,
+    this.chooseKeyFile,
     this.latestRelease,
     this.checkGitExecutable,
     this.setupTools,
@@ -35,6 +37,8 @@ class WorkspaceApp extends StatefulWidget {
     this.installedRepositoryApps,
     this.preferencesFiles,
     this.loginStartup,
+    this.notifications,
+    this.chooseCloneDirectory,
     this.synchronize,
     this.branches,
     this.discovery = const MemoryDiscovery(),
@@ -48,6 +52,7 @@ class WorkspaceApp extends StatefulWidget {
   final HostedAccountAccess? hostedAccountAccess;
   final CloneRepository? clone;
   final ChooseDirectory? chooseDirectory;
+  final ChooseFile? chooseKeyFile;
   final LatestWorkspaceRelease? latestRelease;
   final CheckGitExecutable? checkGitExecutable;
   final SetupTools? setupTools;
@@ -58,6 +63,8 @@ class WorkspaceApp extends StatefulWidget {
   final InstalledRepositoryApps? installedRepositoryApps;
   final PreferencesFiles? preferencesFiles;
   final LoginStartup? loginStartup;
+  final WorkspaceNotifications? notifications;
+  final Future<String?> Function(String?)? chooseCloneDirectory;
   final SynchronizeOperations? synchronize;
   final BranchOperations? branches;
   final RepositoryDiscovery discovery;

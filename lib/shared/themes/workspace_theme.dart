@@ -109,6 +109,7 @@ ThemeData workspaceTheme(Brightness brightness, {bool compactLists = false}) {
             ? BoxDecoration(
                 color: cardColor,
                 borderRadius: BorderRadius.circular(layout.sm),
+                border: Border.all(color: colors.primary),
               )
             : null,
         indicatorSize: segmentedTabs
@@ -309,7 +310,7 @@ class WorkspaceBusyLabel extends StatelessWidget {
 ThemeData _controlTheme(ThemeData base, WorkspaceControlSize size) {
   final colors = base.colorScheme;
   final layout = base.extension<WorkspaceLayout>() ?? const WorkspaceLayout();
-  final outline = BorderSide(color: colors.outlineVariant);
+  final outline = BorderSide(color: colors.outline);
   final controlRadius = BorderRadius.circular(size.radius);
   final control = RoundedRectangleBorder(borderRadius: controlRadius);
   final inputBorder = OutlineInputBorder(
@@ -361,7 +362,9 @@ ThemeData _controlTheme(ThemeData base, WorkspaceControlSize size) {
       ),
       border: inputBorder,
       enabledBorder: inputBorder,
-      disabledBorder: inputBorder,
+      disabledBorder: inputBorder.copyWith(
+        borderSide: BorderSide(color: colors.outlineVariant),
+      ),
       focusedBorder: inputBorder.copyWith(
         borderSide: BorderSide(color: colors.primary, width: 2),
       ),
@@ -447,7 +450,7 @@ class WorkspaceLayout extends ThemeExtension<WorkspaceLayout> {
   double get inputPadding => controls.horizontalPadding;
   double get listRowPadding => compactLists ? sm : md;
   double get toolbarHeight => 44;
-  double get segmentedTabHeight => 36;
+  double get segmentedTabHeight => 28;
   double get segmentedBarWidth => 384;
 
   RoundedRectangleBorder panelShape(BorderSide side) => RoundedRectangleBorder(
@@ -464,6 +467,21 @@ class WorkspaceLayout extends ThemeExtension<WorkspaceLayout> {
   @override
   WorkspaceLayout lerp(WorkspaceLayout? other, double t) =>
       t < .5 ? this : other ?? this;
+}
+
+/// Gives Material's painted input container the control's minimum height.
+InputDecoration workspaceMinimumInputHeight(
+  BuildContext context,
+  InputDecoration decoration,
+) {
+  final size = WorkspaceControlSize.of(context);
+  return decoration.copyWith(
+    suffixIcon: const SizedBox.shrink(),
+    suffixIconConstraints: BoxConstraints(
+      minHeight: size.height,
+      minWidth: size.horizontalPadding,
+    ),
+  );
 }
 
 TextStyle workspaceType(

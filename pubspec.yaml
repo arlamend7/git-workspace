@@ -7,6 +7,7 @@ environment:
   sdk: ^3.14.2
 
 dependencies:
+  crypto: ^3.0.6
   flutter:
     sdk: flutter
   route_definer: ^4.0.0

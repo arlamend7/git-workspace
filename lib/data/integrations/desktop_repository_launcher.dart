@@ -73,7 +73,19 @@ Future<(String, List<String>)> _appCommand(
           : 'No selected editor is available. Check Settings → Integrations.',
     );
   }
-  if (Platform.isMacOS) return ('/usr/bin/open', ['-a', app.path, path]);
+  if (Platform.isMacOS) {
+    final target = switch (app.id) {
+      'warp' => Uri(
+        scheme: 'warp',
+        host: 'action',
+        path: '/new_window',
+        query: 'path=${Uri.encodeComponent(path)}',
+      ).toString(),
+      'xcode' => await _xcodeTarget(path),
+      _ => path,
+    };
+    return ('/usr/bin/open', ['-a', app.path, target]);
+  }
   return (
     app.path,
     switch (app.id) {
@@ -91,7 +103,13 @@ Future<List<_App>> _findApps(RepositoryTarget target) async {
   final pathFolders = (environment['PATH'] ?? '').split(windows ? ';' : ':');
   final candidates = switch ((Platform.operatingSystem, target)) {
     ('macos', RepositoryTarget.terminal) => [
-      ('terminal', 'Terminal', ['/System/Applications/Utilities/Terminal.app']),
+      (
+        'terminal',
+        'Terminal.app',
+        ['/System/Applications/Utilities/Terminal.app'],
+      ),
+      ('iterm', 'iTerm2', _macApplications('iTerm.app', environment)),
+      ('warp', 'Warp', _macApplications('Warp.app', environment)),
     ],
     ('macos', RepositoryTarget.editor) => [
       (
@@ -99,6 +117,7 @@ Future<List<_App>> _findApps(RepositoryTarget target) async {
         'Visual Studio Code',
         _macApplications('Visual Studio Code.app', environment),
       ),
+      ('xcode', 'Xcode', _macApplications('Xcode.app', environment)),
       ('cursor', 'Cursor', _macApplications('Cursor.app', environment)),
     ],
     ('windows', RepositoryTarget.terminal) => [
@@ -169,6 +188,24 @@ Future<List<_App>> _findApps(RepositoryTarget target) async {
     }
   }
   return results;
+}
+
+Future<String> _xcodeTarget(String path) async {
+  final entries =
+      await Directory(path)
+            .list(followLinks: false)
+            .map((entry) => entry.path)
+            .toList()
+        ..sort();
+  for (final suffix in ['.xcworkspace', '.xcodeproj', '/Package.swift']) {
+    if (entries.where((entry) => entry.endsWith(suffix)).firstOrNull
+        case final project?) {
+      return project;
+    }
+  }
+  throw const GitFailure(
+    'This repository has no Xcode project, workspace, or Swift package at its root.',
+  );
 }
 
 List<String> _macApplications(String name, Map<String, String> environment) => [

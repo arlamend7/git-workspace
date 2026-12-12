@@ -12,12 +12,21 @@ enum RepositoryAction {
   branches('Branches', Icons.alt_route),
   openFolder('Open folder', Icons.folder_open),
   openTerminal('Open terminal', Icons.terminal),
-  openEditor('Open editor', Icons.code);
+  openEditor('Open IDE', Icons.code);
 
   const RepositoryAction(this.label, this.icon);
 
   final String label;
   final IconData icon;
+
+  /// Wording follows the host OS, as in the design (Finder and Terminal on macOS).
+  String labelFor(TargetPlatform platform) => platform == TargetPlatform.macOS
+      ? switch (this) {
+          openFolder => 'Reveal in Finder',
+          openTerminal => 'Open in Terminal',
+          _ => label,
+        }
+      : label;
 
   bool get isLaunch => switch (this) {
     openFolder || openTerminal || openEditor => true,
@@ -79,7 +88,7 @@ class RepositoryActionMenu extends StatelessWidget {
       children: [
         Text(title, style: theme.textTheme.labelMedium),
         SizedBox(height: layout.xs),
-        for (final action in group) _actionButton(action),
+        for (final action in group) _actionButton(context, action),
       ],
     );
     return Padding(
@@ -163,7 +172,8 @@ class RepositoryActionMenu extends StatelessWidget {
     );
   }
 
-  Widget _actionButton(RepositoryAction action) {
+  Widget _actionButton(BuildContext context, RepositoryAction action) {
+    final platform = Theme.of(context).platform;
     final callback = actions[action];
     return WorkspaceControlScope.region(
       region: WorkspaceControlContext.cardContent,
@@ -177,7 +187,7 @@ class RepositoryActionMenu extends StatelessWidget {
             : () => callback(checkout),
         child: WorkspaceButtonLabel(
           icon: Icon(action.icon),
-          label: Text(action.label),
+          label: Text(action.labelFor(platform)),
         ),
       ),
     );

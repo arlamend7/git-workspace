@@ -103,8 +103,6 @@ class _CreateBranchDialogState extends State<CreateBranchDialog> {
               children: [
                 TextFormField(
                   controller: _name,
-                  style: Theme.of(context).textTheme.bodyLarge
-                      ?.copyWith(fontFamily: workspaceMono.fontFamily),
                   autofocus: true,
                   enabled: !_busy,
                   decoration: const InputDecoration(labelText: 'Branch name'),

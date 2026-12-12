@@ -61,24 +61,39 @@ class _WorkspaceShellState extends State<WorkspaceShell>
         bottom: segmented
             ? PreferredSize(
                 preferredSize: Size.fromHeight(
-                  navigation.preferredSize.height + layout.sm * 2 + 4,
+                  // Tab bar (+2 indicator) + control padding and border + band padding + divider.
+                  layout.segmentedTabHeight + layout.sm * 2 + 9,
                 ),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: layout.lg,
-                    vertical: layout.sm,
-                  ),
-                  child: Container(
-                    width: layout.segmentedBarWidth,
-                    padding: const EdgeInsets.all(2),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainer,
-                      borderRadius: BorderRadius.circular(layout.sm),
-                      border: Border.all(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
                         color: theme.colorScheme.outlineVariant,
                       ),
                     ),
-                    child: navigation,
+                  ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: layout.lg,
+                        vertical: layout.sm,
+                      ),
+                      child: Center(
+                        child: Container(
+                          width: layout.segmentedBarWidth,
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainer,
+                            borderRadius: BorderRadius.circular(layout.sm),
+                            border: Border.all(
+                              color: theme.colorScheme.outlineVariant,
+                            ),
+                          ),
+                          child: navigation,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               )

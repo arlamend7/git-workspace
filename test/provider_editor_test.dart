@@ -1,0 +1,94 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:git_workspace/app/workspace_app.dart';
+import 'package:git_workspace/data/accounts/browser_auth.dart';
+import 'package:git_workspace/data/accounts/desktop_account_access.dart';
+import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
+import 'package:git_workspace/domains/accounts/models/git_provider.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'provider_fixtures.dart';
+
+void main() {
+  for (final p in [
+    GitProvider.github,
+    GitProvider.azure,
+    GitProvider.gitlab,
+    GitProvider.bitbucket,
+    GitProvider.gitlabSelfManaged,
+    GitProvider.azureServer,
+    GitProvider.codeberg,
+    GitProvider.gitea,
+    GitProvider.forgejo,
+    GitProvider.bitbucketDataCenter,
+    GitProvider.githubEnterprise,
+  ]) {
+    testWidgets('${p.label} editor connects and populates repository catalog', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1000, 1200);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final oauth = {
+        GitProvider.github,
+        GitProvider.azure,
+        GitProvider.gitlab,
+        GitProvider.bitbucket,
+        GitProvider.githubEnterprise,
+      }.contains(p);
+      final draft = profile(p, oauth ? 'OAuth' : 'Access Token');
+      final api = FixtureApi(draft);
+      final storage = MemoryWorkspaceStorage();
+      final access = DesktopAccountAccess(
+        FixtureGit(),
+        browser: BrowserAuth(clients: {}, configuredManagers: {}),
+        request: api.call,
+      );
+      await tester.pumpWidget(
+        WorkspaceApp(storage: storage, hostedAccountAccess: access),
+      );
+      await tester.pumpAndSettle();
+      Future<void> tap(String title) async {
+        final target = find.text(title).last;
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap('Add');
+      if (p != GitProvider.github) {
+        await tap('GitHub (github.com)');
+        await tap(
+          p.requiresInstance ? p.label : '${p.label} (${p.defaultHost})',
+        );
+      }
+      expect(find.text('Username'), findsNothing);
+      expect(find.text('Repository URL'), findsNothing);
+      if (p.requiresInstance || p == GitProvider.azure) {
+        await tester.enterText(
+          find.byType(TextFormField).first,
+          p == GitProvider.azure ? 'company' : 'git.example.org/company',
+        );
+        await tester.pumpAndSettle();
+      }
+      if (!oauth) {
+        expect(find.text('OAuth'), findsNothing);
+        await tester.enterText(find.byType(TextFormField).last, secret);
+        await tester.pumpAndSettle();
+      }
+      await tap(
+        oauth
+            ? p == GitProvider.azure
+                  ? 'Continue with Microsoft'
+                  : 'Continue with ${p.label}'
+            : 'Verify and connect',
+      );
+      expect(find.text('Add credential'), findsNothing);
+      expect(await storage.read(), isNot(contains(secret)));
+      await tap('Repositories');
+      expect(api.second, isTrue);
+      expect(find.textContaining('Clonable (2)'), findsOneWidget);
+    });
+  }
+}

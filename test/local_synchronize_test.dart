@@ -118,4 +118,25 @@ void main() {
     );
     expect(await dirty.readAsString(), 'keep these notes');
   });
+
+  test('can request confirmation before a clean fast-forward pull', () async {
+    final checkout = (await const LocalDiscovery(git).inspect(local.path))!;
+    final guarded = LocalSynchronize(git, confirmCleanPull: () => true);
+    await commit(other, 'remote change');
+    await run(other, ['push', 'origin', 'main']);
+    final initialHead = await run(local, ['rev-parse', 'HEAD']);
+    var prompts = 0;
+    await guarded.pullWithConfirmation(checkout, (current) async {
+      prompts++;
+      expect(current.changedFiles, 0);
+      return false;
+    });
+    expect(prompts, 1);
+    expect(await run(local, ['rev-parse', 'HEAD']), initialHead);
+    await guarded.pullWithConfirmation(checkout, (_) async => true);
+    expect(
+      await run(local, ['rev-parse', 'HEAD']),
+      await run(other, ['rev-parse', 'HEAD']),
+    );
+  });
 }

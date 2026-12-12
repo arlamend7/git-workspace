@@ -6,7 +6,6 @@ enum GitProvider {
     'github.com',
     documentation: 'https://docs.github.com/en/authentication',
     credentialManager: 'github',
-    accountCatalog: true,
   ),
   githubEnterprise(
     'GitHub Enterprise',
@@ -76,7 +75,6 @@ enum GitProvider {
     this.defaultHost, {
     required this.documentation,
     this.credentialManager,
-    this.accountCatalog = false,
   });
 
   final String label;
@@ -85,7 +83,54 @@ enum GitProvider {
   final String? credentialManager;
 
   /// Whether this app ships a full authenticated API catalog adapter.
-  final bool accountCatalog;
+  bool get accountCatalog => this != custom;
+
+  bool get canProbeHost =>
+      const {github, gitlab, codeberg, bitbucket}.contains(this);
+
+  bool get azureFamily => this == azure || this == azureServer;
+
+  Uri? instance(String input) {
+    final raw = input.trim();
+    if (raw.isEmpty || RegExp(r'[\s\\?#@]').hasMatch(raw)) return null;
+    if (this == azure && RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9-]*$').hasMatch(raw)) {
+      return Uri.https(defaultHost, '/$raw');
+    }
+    final uri = Uri.tryParse(raw.contains('://') ? raw : 'https://$raw');
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        !RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9.-]*$').hasMatch(uri.host) ||
+        uri.port < 1 ||
+        uri.port > 65535 ||
+        uri.pathSegments.any((s) => RegExp(r'[/\\\x00-\x1f]').hasMatch(s))) {
+      return null;
+    }
+    final normalized = Uri.parse(
+      uri.toString().replaceFirst(RegExp(r'/+$'), ''),
+    );
+    if (this == azure &&
+        (normalized.authority != defaultHost ||
+            normalized.pathSegments.length != 1 ||
+            !RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9-]*$')
+                .hasMatch(normalized.pathSegments.single))) {
+      return null;
+    }
+    return normalized;
+  }
+
+  String get tokenHint => switch (this) {
+    github || githubEnterprise => 'Grant access to the repositories you need. Allow metadata and contents read access.',
+    azure ||
+    azureServer => 'Allow Code (Read) for your organization or collection.',
+    gitlab || gitlabSelfManaged =>
+      'Allow read_api for discovery and read_repository for Git.',
+    bitbucket =>
+      'Use a scoped API token with user, workspace and repository read access.',
+    bitbucketDataCenter =>
+      'Use a personal HTTP access token with repository read access.',
+    codeberg || forgejo || gitea => 'Allow user and repository read access.',
+    custom => '',
+  };
 
   bool get requiresInstance => defaultHost.isEmpty;
 

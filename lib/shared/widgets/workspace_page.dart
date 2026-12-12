@@ -36,35 +36,56 @@ class WorkspacePageHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final layout = WorkspaceLayout.of(context);
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: layout.xs,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(title, style: theme.textTheme.headlineSmall),
+        ),
+        Text(
+          description,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+    final controls = Wrap(
+      spacing: layout.xs,
+      runSpacing: layout.xs,
+      children: actions,
+    );
     return Padding(
       padding: EdgeInsets.only(bottom: layout.md),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: layout.xs,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(title, style: theme.textTheme.headlineSmall),
-                ),
-                Text(
-                  description,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+      child: actions.isEmpty
+          ? heading
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth < layout.formWidth) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: layout.sm,
+                    children: [heading, controls],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: layout.sm,
+                  children: [
+                    Expanded(child: heading),
+                    Flexible(
+                      flex: 2,
+                      child: Align(
+                        alignment: AlignmentDirectional.topEnd,
+                        child: controls,
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
-          ),
-          if (actions.isNotEmpty) ...[
-            SizedBox(width: layout.sm),
-            Wrap(spacing: layout.xs, children: actions),
-          ],
-        ],
-      ),
     );
   }
 }

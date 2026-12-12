@@ -89,7 +89,7 @@ class AccountsPage extends StatelessWidget {
     final isDefault = accounts.defaultForHost(account.host)?.id == account.id;
     final statusColor = connected ? colors.secondary : colors.onSurfaceVariant;
     final status = connected
-        ? (account.usesGitHubHttps ? 'API verified' : 'Git reachable')
+        ? (account.usesProviderApi ? 'API verified' : 'Git reachable')
         : supported
         ? 'Unverified'
         : 'Saved';
@@ -97,7 +97,7 @@ class AccountsPage extends StatelessWidget {
       account.provider,
       if (account.username.isNotEmpty && account.username != label)
         account.username,
-      account.host,
+      account.instanceUrl ?? account.host,
     ].join(' · ');
     final credentials = {
       for (final credential in account.credentials)
@@ -140,7 +140,7 @@ class AccountsPage extends StatelessWidget {
                     spacing: layout.sm,
                     runSpacing: layout.xs,
                     children: [
-                      Text(label, style: theme.textTheme.titleMedium),
+                      Text(label, style: theme.textTheme.titleSmall),
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         spacing: layout.xs,
@@ -313,7 +313,7 @@ class AccountsPage extends StatelessWidget {
             backgroundColor: controller.isOpen
                 ? colors.surfaceContainerHigh
                 : null,
-            side: BorderSide(color: colors.outlineVariant),
+            side: BorderSide(color: colors.outline),
           ),
           onPressed: () =>
               controller.isOpen ? controller.close() : controller.open(),

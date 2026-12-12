@@ -49,7 +49,13 @@ void main() {
     );
     await repositories.refresh();
     final operations = _Operations();
-    final service = BackgroundFetch(store, repositories, operations)..start();
+    var notifications = 0;
+    final service = BackgroundFetch(
+      store,
+      repositories,
+      operations,
+      onFailure: () async => notifications++,
+    )..start();
     try {
       await tester.pump(const Duration(minutes: 20));
       expect(operations.attempts, 0);
@@ -58,6 +64,14 @@ void main() {
       expect(operations.attempts, 1);
       await tester.pump(const Duration(minutes: 5));
       expect(operations.attempts, 2);
+      expect(notifications, 0);
+      final settings = SettingsService(store);
+      await settings.write(AppSettings.notificationsEnabled, true);
+      operations.attempts = 0;
+      await tester.pump(const Duration(minutes: 15));
+      expect(notifications, 1);
+      await tester.pump(const Duration(minutes: 5));
+      expect(notifications, 1);
       await store.change((data) => data['backgroundFetch'] = false);
       await tester.pump(const Duration(minutes: 30));
       expect(operations.attempts, 2);

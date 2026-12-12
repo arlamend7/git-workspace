@@ -1,6 +1,6 @@
 enum GitAuthenticationMethod {
   systemGit('System Git', 'System Git'),
-  credentialManager('System Git', 'OAuth (GCM)'),
+  credentialManager('OAuth', 'OAuth'),
   accessToken('Access Token', 'Access Token'),
   sshKey('Existing SSH identity', 'SSH Key');
 

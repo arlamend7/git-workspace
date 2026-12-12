@@ -30,18 +30,40 @@ jobs:
           if-no-files-found: error
 
   desktop-setup:
-    name: Verify desktop setup on ${{ matrix.os }}
+    name: Verify desktop setup on ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-26]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+        include:
+          - platform: windows
+            runner: windows-2022
+          - platform: macos
+            runner: macos-26
+          - platform: linux
+            runner: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace-flutter
       - run: flutter pub get --enforce-lockfile
-      - name: Run desktop setup tests
-        run: flutter test --no-pub test/widget_test.dart test/setup_release_installer_test.dart test/desktop_setup_tools_test.dart test/github_account_access_test.dart
+      - name: Install Linux desktop build dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev
+      - name: Run desktop regression suite
+        run: flutter test --no-pub
+      - name: Compile native runner and Flutter application
+        run: flutter build ${{ matrix.platform }} --release --no-pub
+      - name: Verify Apple Silicon and Intel support
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: |
+          set -euo pipefail
+          app=build/macos/Build/Products/Release/git_workspace.app
+          for binary in Contents/MacOS/git_workspace Contents/Frameworks/App.framework/App Contents/Frameworks/FlutterMacOS.framework/FlutterMacOS; do
+            lipo -verify_arch arm64 x86_64 "$app/$binary"
+          done

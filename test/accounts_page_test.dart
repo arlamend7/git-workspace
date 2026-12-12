@@ -82,7 +82,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('SSH Key · Git SSH'), findsOneWidget);
-      expect(find.text('OAuth (GCM) · API'), findsOneWidget);
+      expect(find.text('OAuth · API'), findsOneWidget);
       expect(find.text('API verified'), findsNothing);
       await tester.tap(find.byTooltip('Actions for Work GitHub'));
       await tester.pumpAndSettle();

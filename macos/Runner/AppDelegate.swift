@@ -1,9 +1,10 @@
 import Cocoa
 import FlutterMacOS
 import ServiceManagement
+import UserNotifications
 
 @main
-class AppDelegate: FlutterAppDelegate {
+class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate {
   private var statusItem: NSStatusItem?
 
   override func applicationWillFinishLaunching(_ notification: Notification) {
@@ -27,17 +28,17 @@ class AppDelegate: FlutterAppDelegate {
     let menu = NSMenu()
     let open = NSMenuItem(title: "Open Git Workspace",
                           action: #selector(openWorkspace),
-                          keyEquivalent: "")
+                          keyEquivalent: "o")
     open.target = self
     menu.addItem(open)
     let refresh = NSMenuItem(title: "Refresh repositories",
                              action: #selector(refreshRepositories),
-                             keyEquivalent: "")
+                             keyEquivalent: "r")
     refresh.target = self
     menu.addItem(refresh)
-    let settings = NSMenuItem(title: "Settings",
+    let settings = NSMenuItem(title: "Settings…",
                               action: #selector(openSettings),
-                              keyEquivalent: "")
+                              keyEquivalent: ",")
     settings.target = self
     menu.addItem(settings)
     menu.addItem(.separator())
@@ -52,8 +53,59 @@ class AppDelegate: FlutterAppDelegate {
 
   override func applicationDidFinishLaunching(_ notification: Notification) {
     super.applicationDidFinishLaunching(notification)
+
+    // The app menu's "Preferences…" (⌘,) has no action in the storyboard.
+    // Route it to the same Settings page as the status menu.
+    if let appMenu = NSApp.mainMenu?.items.first?.submenu,
+      let preferences = appMenu.items.first(where: { $0.keyEquivalent == "," })
+    {
+      preferences.target = self
+      preferences.action = #selector(openSettings)
+      let advanced = NSMenuItem(title: "Advanced Settings…",
+                                action: #selector(openAdvancedSettings),
+                                keyEquivalent: "")
+      advanced.target = self
+      appMenu.insertItem(advanced, at: appMenu.index(of: preferences) + 1)
+    }
     guard let controller = mainFlutterWindow?.contentViewController as? FlutterViewController else {
       return
+    }
+    UNUserNotificationCenter.current().delegate = self
+    let notifications = FlutterMethodChannel(
+      name: "net.devcom.gitWorkspace/notifications",
+      binaryMessenger: controller.engine.binaryMessenger
+    )
+    notifications.setMethodCallHandler { call, result in
+      let center = UNUserNotificationCenter.current()
+      switch call.method {
+      case "requestPermission":
+        center.requestAuthorization(options: [.alert, .sound]) { granted, error in
+          DispatchQueue.main.async {
+            if error != nil {
+              result(FlutterError(code: "notifications_unavailable", message: nil, details: nil))
+            } else {
+              result(granted)
+            }
+          }
+        }
+      case "fetchFailed":
+        let content = UNMutableNotificationContent()
+        content.title = "Git Workspace"
+        content.body = "Background Git fetch could not complete. Check your repositories."
+        let request = UNNotificationRequest(identifier: "background-fetch-failed",
+                                             content: content, trigger: nil)
+        center.add(request) { error in
+          DispatchQueue.main.async {
+            if error != nil {
+              result(FlutterError(code: "notification_failed", message: nil, details: nil))
+            } else {
+              result(nil)
+            }
+          }
+        }
+      default:
+        result(FlutterMethodNotImplemented)
+      }
     }
     let channel = FlutterMethodChannel(
       name: "net.devcom.gitWorkspace/loginStartup",
@@ -100,6 +152,12 @@ class AppDelegate: FlutterAppDelegate {
     }
   }
 
+  func userNotificationCenter(_ center: UNUserNotificationCenter,
+                              willPresent notification: UNNotification,
+                              withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+    completionHandler([.banner, .list])
+  }
+
   @available(macOS 13.0, *)
   private static func loginStartupStatus(_ status: SMAppService.Status) -> String {
     switch status {
@@ -127,6 +185,11 @@ class AppDelegate: FlutterAppDelegate {
   @objc private func openSettings() {
     openWorkspace()
     sendCommand("settings")
+  }
+
+  @objc private func openAdvancedSettings() {
+    openWorkspace()
+    sendCommand("advancedSettings")
   }
 
   @objc private func openWorkspace() {

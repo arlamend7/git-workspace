@@ -142,17 +142,20 @@ class _BranchesPageState extends State<BranchesPage> {
               region: WorkspaceControlContext.toolbar,
               child: Row(
                 children: [
-                  TextButton.icon(
+                  IconButton.outlined(
+                    tooltip: 'Refresh branches',
                     onPressed: _busy ? null : _reload,
                     icon: const Icon(Icons.refresh),
-                    label: const Text('Refresh branches'),
                   ),
-                  FilledButton.icon(
+                  SizedBox(width: layout.sm),
+                  FilledButton(
                     onPressed: _busy || _error != null && _branches.isEmpty
                         ? null
                         : _create,
-                    icon: const Icon(Icons.add),
-                    label: const Text('New branch'),
+                    child: const WorkspaceButtonLabel(
+                      icon: Icon(Icons.add),
+                      label: Text('New branch'),
+                    ),
                   ),
                 ],
               ),
@@ -190,10 +193,9 @@ class _BranchesPageState extends State<BranchesPage> {
                   ),
                   SizedBox(height: layout.sm),
                   TextField(
-                    style: Theme.of(context).textTheme.bodySmall,
                     decoration: const InputDecoration(
-                      labelText: 'Filter branches',
-                      prefixIcon: Icon(Icons.search, size: 16),
+                      hintText: 'Filter branches…',
+                      prefixIcon: Icon(Icons.search),
                     ),
                     onChanged: (query) =>
                         setState(() => _query = query.trim().toLowerCase()),
@@ -203,11 +205,19 @@ class _BranchesPageState extends State<BranchesPage> {
                     spacing: layout.sm,
                     children: [
                       for (final (source, label) in [
-                        (null, 'All branches'),
-                        ('', 'Local branches'),
-                        for (final remote in remotes) (remote, remote),
+                        (null, 'All (${_branches.length})'),
+                        (
+                          '',
+                          'Local (${_branches.where((b) => b.remote == null).length})',
+                        ),
+                        for (final remote in remotes)
+                          (
+                            remote,
+                            '$remote (${_branches.where((b) => b.remote == remote).length})',
+                          ),
                       ])
                         ChoiceChip(
+                          visualDensity: VisualDensity.compact,
                           label: Text(label),
                           selected: source == _source,
                           onSelected: (selected) {
@@ -228,32 +238,107 @@ class _BranchesPageState extends State<BranchesPage> {
                         itemCount: matches.length,
                         itemBuilder: (context, index) {
                           final branch = matches[index];
-                          return ListTile(
+                          final theme = Theme.of(context);
+                          final colors = theme.colorScheme;
+                          return Card(
                             key: ValueKey(branch.fullName),
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(
-                              branch.remote == null
-                                  ? Icons.alt_route
-                                  : Icons.cloud_outlined,
-                              size: 18,
-                            ),
-                            title: Text(branch.name, style: workspaceMono),
-                            subtitle: Text(
-                              branch.remote == null
-                                  ? 'Local'
-                                  : 'Remote · ${branch.remote}',
-                            ),
-                            trailing: branch.isCurrent
-                                ? const Text('Current')
-                                : WorkspaceControlScope.region(
-                                    region: WorkspaceControlContext.inlineAction,
-                                    child: OutlinedButton(
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _reload(checkout: branch),
-                                      child: const Text('Checkout'),
+                            margin: EdgeInsets.only(bottom: layout.xs),
+                            shape: branch.isCurrent
+                                ? layout.panelShape(
+                                    BorderSide(color: colors.primary),
+                                  )
+                                : null,
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: layout.sm + layout.xs,
+                                vertical: layout.sm,
+                              ),
+                              child: Row(
+                                spacing: layout.sm,
+                                children: [
+                                  Icon(
+                                    branch.remote == null
+                                        ? Icons.alt_route
+                                        : Icons.cloud_outlined,
+                                    size: 18,
+                                    color: branch.isCurrent
+                                        ? colors.primary
+                                        : colors.onSurfaceVariant,
+                                  ),
+                                  Expanded(
+                                    child: Wrap(
+                                      spacing: layout.sm,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        Text(
+                                          branch.name,
+                                          style: workspaceMono.copyWith(
+                                            fontWeight: branch.isCurrent
+                                                ? FontWeight.w700
+                                                : null,
+                                          ),
+                                        ),
+                                        if (branch.isCurrent)
+                                          DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              color: colors.primary,
+                                              borderRadius:
+                                                  BorderRadius.circular(100),
+                                            ),
+                                            child: Padding(
+                                              padding: EdgeInsets.symmetric(
+                                                horizontal: layout.sm,
+                                                vertical: 2,
+                                              ),
+                                              child: Text(
+                                                'Current',
+                                                style: theme
+                                                    .textTheme
+                                                    .labelSmall
+                                                    ?.copyWith(
+                                                      color: colors.onPrimary,
+                                                    ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ),
+                                  DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: colors.surfaceContainerLow,
+                                      borderRadius: BorderRadius.circular(
+                                        layout.sm,
+                                      ),
+                                    ),
+                                    child: Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: layout.sm,
+                                        vertical: 2,
+                                      ),
+                                      child: Text(
+                                        branch.remote ?? 'Local',
+                                        style: workspaceMono.copyWith(
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  if (!branch.isCurrent)
+                                    WorkspaceControlScope.region(
+                                      region:
+                                          WorkspaceControlContext.inlineAction,
+                                      child: OutlinedButton(
+                                        onPressed: _busy
+                                            ? null
+                                            : () => _reload(checkout: branch),
+                                        child: const Text('Checkout'),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
                           );
                         },
                       ),

@@ -14,7 +14,7 @@
 namespace {
 constexpr UINT kTrayMessage = WM_APP + 11;
 constexpr UINT kTrayId = 1;
-enum TrayCommand { kOpen = 1, kRefresh, kSettings, kQuit };
+enum TrayCommand { kOpen = 1, kRefresh, kSettings, kAdvancedSettings, kQuit };
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -42,6 +42,35 @@ bool FlutterWindow::OnCreate() {
       flutter_controller_->engine()->messenger(),
       "net.devcom.gitWorkspace/desktop",
       &flutter::StandardMethodCodec::GetInstance());
+  notifications_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "net.devcom.gitWorkspace/notifications",
+          &flutter::StandardMethodCodec::GetInstance());
+  notifications_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+        if (call.method_name() == "requestPermission") {
+          result->Success(flutter::EncodableValue(tray_active_));
+        } else if (call.method_name() == "fetchFailed") {
+          NOTIFYICONDATAW icon{};
+          icon.cbSize = sizeof(icon);
+          icon.hWnd = tray_window_;
+          icon.uID = kTrayId;
+          icon.uFlags = NIF_INFO;
+          icon.dwInfoFlags = NIIF_WARNING | NIIF_RESPECT_QUIET_TIME;
+          wcscpy_s(icon.szInfoTitle, L"Git Workspace");
+          wcscpy_s(icon.szInfo, L"Background Git fetch could not complete. "
+                                L"Check your repositories.");
+          if (tray_active_ && Shell_NotifyIconW(NIM_MODIFY, &icon)) {
+            result->Success();
+          } else {
+            result->Error("unavailable", "Windows notifications unavailable.");
+          }
+        } else {
+          result->NotImplemented();
+        }
+      });
   taskbar_created_ = RegisterWindowMessageW(L"TaskbarCreated");
   AddTrayIcon(GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
@@ -60,6 +89,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   RemoveTrayIcon();
+  notifications_channel_.reset();
   desktop_channel_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -102,6 +132,7 @@ void FlutterWindow::ShowTrayMenu(HWND window) {
   AppendMenuW(menu, MF_STRING, kOpen, L"Open Git Workspace");
   AppendMenuW(menu, MF_STRING, kRefresh, L"Refresh repositories");
   AppendMenuW(menu, MF_STRING, kSettings, L"Settings");
+  AppendMenuW(menu, MF_STRING, kAdvancedSettings, L"Advanced settings");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING, kQuit, L"Quit Git Workspace");
   POINT point{};
@@ -119,6 +150,10 @@ void FlutterWindow::ShowTrayMenu(HWND window) {
     case kSettings:
       RestoreWindow(window);
       if (desktop_channel_) desktop_channel_->InvokeMethod("settings", nullptr);
+      break;
+    case kAdvancedSettings:
+      RestoreWindow(window);
+      if (desktop_channel_) desktop_channel_->InvokeMethod("advancedSettings", nullptr);
       break;
     case kRefresh:
       if (desktop_channel_) desktop_channel_->InvokeMethod("refresh", nullptr);

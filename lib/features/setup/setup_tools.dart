@@ -2,7 +2,7 @@ enum SetupTool {
   git('Git', 'Required to discover local repositories and run Git operations.'),
   manager(
     'Git Credential Manager',
-    'Required for GitHub browser sign-in and saving access tokens in Git Workspace.',
+    'Required for browser sign-in and protected storage of account credentials.',
   ),
   ssh('OpenSSH', 'Required for SSH keys and SSH remotes.'),
   credentialStore(

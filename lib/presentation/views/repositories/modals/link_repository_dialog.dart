@@ -1,3 +1,5 @@
+import '../../../../shared/widgets/folder_picker_row.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domains/repositories/contracts/repository_discovery.dart';
@@ -131,12 +133,11 @@ class _LinkRepositoryDialogState extends State<LinkRepositoryDialog> {
                     : 'Choose a Git checkout with a remote for ${widget.expectedRepository!.name}.',
               ),
 
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _choose,
-                icon: const Icon(Icons.folder_open),
-                label: const Text('Choose folder'),
+              FolderPickerRow(
+                label: 'Choose folder',
+                path: _path,
+                onPick: _busy ? null : _choose,
               ),
-              if (_path case final path?) SelectableText(path),
               if (_busy)
                 LinearProgressIndicator(
                   semanticsLabel: _saving

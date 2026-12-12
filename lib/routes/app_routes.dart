@@ -5,6 +5,7 @@ import '../domains/settings/settings_service.dart';
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:route_definer/material.dart';
 
@@ -69,6 +70,18 @@ class WorkspaceNavigation {
         path: '/',
         builder: (_) => _buildWorkspace(_startupTab),
       ),
+      RouteDefiner<void>.simple(
+        path: '/settings/advanced',
+        builder: (context) => Scaffold(
+          appBar: AppBar(
+            leading: BackButton(
+              onPressed: () => router.go(WorkspaceTab.settings.path),
+            ),
+            title: const Text('Advanced Settings'),
+          ),
+          body: _buildSettings(context, compactMac: false),
+        ),
+      ),
       for (final tab in WorkspaceTab.values)
         RouteDefiner<void>.simple(
           path: tab.path,
@@ -118,57 +131,68 @@ class WorkspaceNavigation {
               ),
       ),
       WorkspaceTab.repositories: _buildRepositories,
-      WorkspaceTab.settings: (context) => SettingsPage(
-        store: dependencies.store,
-        repositories: dependencies.repositories,
-        defaultStartupPage: dependencies.defaultStartupPage,
-        chooseDirectory: dependencies.chooseDirectory,
-        onFoldersChanged: dependencies.repositories.refreshLocal,
-        dirtyPullConfirmationAvailable:
-            dependencies.synchronize is ConfirmedPullOperations,
-        catalogSchedulingAvailable:
-            dependencies.hostedCatalogSchedulingAvailable,
-        onRefreshCatalog: dependencies.hostedAccountAccess == null
-            ? null
-            : dependencies.repositories.refreshHosted,
-        launchRepository: dependencies.launchRepository,
-        installedRepositoryApps: dependencies.installedRepositoryApps,
-        preferencesFiles: dependencies.preferencesFiles,
-        loginStartup: dependencies.loginStartup,
-        onMonitoredRootAdded: dependencies.repositories.refreshAddedRoot,
-        backgroundFetchAvailable:
-            dependencies.backgroundFetchAvailable &&
-            dependencies.synchronize != null,
-        releaseChecks: dependencies.releaseChecks,
-        checkGitExecutable: dependencies.checkGitExecutable,
-        openSupportLink: dependencies.openSupportLink,
-        systemCredentialPreferenceAvailable:
-            dependencies.systemCredentialPreferenceAvailable,
-        gitDiagnostics: switch (dependencies.setupTools) {
-          final GitDiagnostics diagnostics => diagnostics,
-          _ => null,
-        },
-        openDesktopSetup: switch (dependencies.setupTools) {
-          final tools? => () async {
-            final settings = SettingsService(dependencies.store);
-            final previousGit = settings.read(AppSettings.gitExecutable);
-            await Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => SetupPage(
-                  tools: tools,
-                  store: dependencies.store,
-                  checkGitExecutable: dependencies.checkGitExecutable,
-                ),
-              ),
-            );
-            if (context.mounted &&
-                previousGit != settings.read(AppSettings.gitExecutable)) {
-              await dependencies.repositories.refreshLocal();
-            }
-          },
-          null => null,
-        },
+      WorkspaceTab.settings: (context) => _buildSettings(
+        context,
+        compactMac:
+            !kIsWeb && Theme.of(context).platform == TargetPlatform.macOS,
       ),
+    },
+  );
+
+  Widget _buildSettings(
+    BuildContext context, {
+    required bool compactMac,
+  }) => SettingsPage(
+    store: dependencies.store,
+    compactMac: compactMac,
+    notifications: dependencies.notifications,
+    onDiscoverRepositories: _canDiscover ? () => _openDiscovery(context) : null,
+    repositories: dependencies.repositories,
+    defaultStartupPage: dependencies.defaultStartupPage,
+    chooseDirectory: dependencies.chooseDirectory,
+    onFoldersChanged: dependencies.repositories.refreshLocal,
+    dirtyPullConfirmationAvailable:
+        dependencies.synchronize is ConfirmedPullOperations,
+    catalogSchedulingAvailable: dependencies.hostedCatalogSchedulingAvailable,
+    onRefreshCatalog: dependencies.hostedAccountAccess == null
+        ? null
+        : dependencies.repositories.refreshHosted,
+    launchRepository: dependencies.launchRepository,
+    installedRepositoryApps: dependencies.installedRepositoryApps,
+    preferencesFiles: dependencies.preferencesFiles,
+    loginStartup: dependencies.loginStartup,
+    onMonitoredRootAdded: dependencies.repositories.refreshAddedRoot,
+    backgroundFetchAvailable:
+        dependencies.backgroundFetchAvailable &&
+        dependencies.synchronize != null,
+    releaseChecks: dependencies.releaseChecks,
+    checkGitExecutable: dependencies.checkGitExecutable,
+    openSupportLink: dependencies.openSupportLink,
+    systemCredentialPreferenceAvailable:
+        dependencies.systemCredentialPreferenceAvailable,
+    gitDiagnostics: switch (dependencies.setupTools) {
+      final GitDiagnostics diagnostics => diagnostics,
+      _ => null,
+    },
+    openDesktopSetup: switch (dependencies.setupTools) {
+      final tools? => () async {
+        final settings = SettingsService(dependencies.store);
+        final previousGit = settings.read(AppSettings.gitExecutable);
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => SetupPage(
+              tools: tools,
+              store: dependencies.store,
+              checkGitExecutable: dependencies.checkGitExecutable,
+            ),
+          ),
+        );
+        if (context.mounted &&
+            previousGit != settings.read(AppSettings.gitExecutable)) {
+          await dependencies.repositories.refreshLocal();
+        }
+      },
+      null => null,
     },
   );
 
@@ -223,8 +247,7 @@ class WorkspaceNavigation {
       builder: (context) => AlertDialog(
         title: Text('Remove ${account.label}?'),
         content: const Text(
-          'This removes the profile from Git Workspace. Your Git credential helper, '
-          'SSH configuration, and local repositories keep their existing data.',
+          'This removes the profile and its app-managed credentials. SSH keys and local repositories stay on this device.',
         ),
         actions: [
           TextButton(
@@ -241,7 +264,7 @@ class WorkspaceNavigation {
     if (confirmed != true || !context.mounted) return;
     try {
       if (dependencies.hostedAccountAccess case final ManagedTokenAccess access
-          when account.usesAccessToken) {
+          when account.managedSecret) {
         await access.removeToken(account);
       }
       await dependencies.accounts.remove(account.id);
@@ -263,6 +286,7 @@ class WorkspaceNavigation {
     accounts: dependencies.accounts,
     account: account,
     hostedAccess: dependencies.hostedAccountAccess,
+    chooseKeyFile: dependencies.chooseKeyFile,
     onSaved: () {
       if (dependencies.hostedAccountAccess != null) {
         unawaited(dependencies.repositories.refreshHosted());
@@ -293,34 +317,7 @@ class WorkspaceNavigation {
         : dependencies.accounts,
     onLink: _canLink ? () => _openLink(context) : null,
     onLinkCatalog: _canLink ? (repo) => _openLink(context, repo) : null,
-    onAutoDiscover: switch ((
-      dependencies.scanCheckoutFolders,
-      dependencies.validateCheckout,
-    )) {
-      (final scan?, final validate?) => () async {
-        final settings = SettingsService(dependencies.store);
-        await showDialog<void>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => AutoDiscoverDialog(
-            scan: scan,
-            validate: validate,
-            register: dependencies.repositories.registerAll,
-            chooseDirectory: dependencies.chooseDirectory,
-            monitoredFolders: settings.read(AppSettings.monitoredFolders),
-            initialDeep: settings.read(AppSettings.deepDiscovery),
-            excludes: [
-              if (settings.read(AppSettings.skipCommonFolders))
-                ...commonDiscoveryExclusions,
-              ...settings.read(AppSettings.excludedFolders),
-            ],
-            knownFolders: dependencies.repositories.registeredPaths,
-            matchesHosted: dependencies.repositories.matchesHosted,
-          ),
-        );
-      },
-      _ => null,
-    },
+    onAutoDiscover: _canDiscover ? () => _openDiscovery(context) : null,
     onClone: switch (dependencies.clone) {
       final clone? => () => _openClone(context, clone),
       null => null,
@@ -348,6 +345,35 @@ class WorkspaceNavigation {
           action: (repo) => _runGitOperation(context, repo, action),
     },
   );
+
+  bool get _canDiscover =>
+      dependencies.scanCheckoutFolders != null &&
+      dependencies.validateCheckout != null;
+
+  Future<void> _openDiscovery(BuildContext context) async {
+    final scan = dependencies.scanCheckoutFolders!;
+    final validate = dependencies.validateCheckout!;
+    final settings = SettingsService(dependencies.store);
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AutoDiscoverDialog(
+        scan: scan,
+        validate: validate,
+        register: dependencies.repositories.registerAll,
+        chooseDirectory: dependencies.chooseDirectory,
+        monitoredFolders: settings.read(AppSettings.monitoredFolders),
+        initialDeep: settings.read(AppSettings.deepDiscovery),
+        excludes: [
+          if (settings.read(AppSettings.skipCommonFolders))
+            ...commonDiscoveryExclusions,
+          ...settings.read(AppSettings.excludedFolders),
+        ],
+        knownFolders: dependencies.repositories.registeredPaths,
+        matchesHosted: dependencies.repositories.matchesHosted,
+      ),
+    );
+  }
 
   bool get _canLink =>
       dependencies.chooseDirectory != null &&
@@ -423,8 +449,16 @@ class WorkspaceNavigation {
     String? url,
   ]) async {
     final choose = dependencies.chooseDirectory;
-    final folder = choose == null ? null : await choose();
-    if (!context.mounted || (choose != null && folder == null)) return;
+    final chooseCloneDirectory = dependencies.chooseCloneDirectory;
+    final folder = chooseCloneDirectory == null
+        ? await choose?.call()
+        : await chooseCloneDirectory(
+            _settings.read(AppSettings.cloneDestination),
+          );
+    if (!context.mounted ||
+        ((chooseCloneDirectory != null || choose != null) && folder == null)) {
+      return;
+    }
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -456,18 +490,19 @@ class WorkspaceNavigation {
                 .read(AppSettings.cloneDestination),
       );
 
-  Future<bool> _confirmDirtyPull(
-    BuildContext context,
-    Checkout checkout,
-  ) async {
+  Future<bool> _confirmPull(BuildContext context, Checkout checkout) async {
     if (!context.mounted) return false;
     final count = checkout.changedFiles;
     return await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('Pull with local changes?'),
+            title: Text(
+              count == 0 ? 'Fast-forward pull?' : 'Pull with local changes?',
+            ),
             content: Text(
-              '${checkout.name} has $count local ${count == 1 ? 'change' : 'changes'}. Git will attempt a fast-forward pull.',
+              count == 0
+                  ? 'Git will attempt a fast-forward pull in ${checkout.name}.'
+                  : '${checkout.name} has $count local ${count == 1 ? 'change' : 'changes'}. Git will attempt a fast-forward pull.',
             ),
             actions: [
               TextButton(
@@ -516,11 +551,15 @@ class WorkspaceNavigation {
               }
             }
           } else if (operations case final ConfirmedPullOperations guarded
-              when _settings.read(AppSettings.confirmDirtyPull)) {
-            await guarded.pullWithConfirmation(
-              checkout,
-              (current) => _confirmDirtyPull(context, current),
-            );
+              when _settings.read(AppSettings.confirmDirtyPull) ||
+                  !_settings.read(AppSettings.fastForwardPullWhenClean)) {
+            await guarded.pullWithConfirmation(checkout, (current) async {
+              final confirmationRequired = current.changedFiles == 0
+                  ? !_settings.read(AppSettings.fastForwardPullWhenClean)
+                  : _settings.read(AppSettings.confirmDirtyPull);
+              return !confirmationRequired ||
+                  await _confirmPull(context, current);
+            });
           } else {
             await operations.pull(checkout);
           }

@@ -1,3 +1,5 @@
+import '../../shared/widgets/folder_picker_row.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../domains/settings/git_diagnostics.dart';
@@ -81,6 +83,12 @@ class _GitDiagnosticsDialogState extends State<_GitDiagnosticsDialog> {
                 'Provider sign-in is managed in Accounts.',
               ),
               const SizedBox(height: 12),
+              if (widget.chooseDirectory != null)
+                FolderPickerRow(
+                  label: 'Select repository folder',
+                  path: _directory,
+                  onPick: checking ? null : _selectDirectory,
+                ),
               Text(_directory ?? 'System and user configuration'),
               if (checking)
                 const LinearProgressIndicator()
@@ -100,11 +108,6 @@ class _GitDiagnosticsDialogState extends State<_GitDiagnosticsDialog> {
           ),
         ),
         actions: [
-          if (widget.chooseDirectory != null)
-            TextButton(
-              onPressed: checking ? null : _selectDirectory,
-              child: const Text('Select repository folder'),
-            ),
           TextButton(
             onPressed: checking ? null : _refresh,
             child: const Text('Recheck'),

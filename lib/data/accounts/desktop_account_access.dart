@@ -12,16 +12,67 @@ import '../git/git_cli.dart';
 import '../git/github_credential_arguments.dart';
 import '../ssh/ssh_environment.dart';
 import 'github/github_account_access.dart';
+import 'provider_api.dart';
+import 'browser_auth.dart';
+import 'provider_access.dart';
+import '../../domains/accounts/models/git_provider.dart';
 
 final class DesktopAccountAccess
     implements
+        BrowserCapabilities,
         HostedAccountAccess,
         HostedCatalogEligibility,
         ManagedTokenAccess,
         AccountIdentityAccess,
         SshIdentityAccess,
         RepositoryAccountConnection {
-  DesktopAccountAccess(this.git) : _github = GitHubAccountAccess(git);
+  DesktopAccountAccess(
+    this.git, {
+    ApiRequest request = requestJson,
+    BrowserAuth? browser,
+  }) : _github = GitHubAccountAccess(git),
+       providers = ProviderAccess(git, request, browser ?? BrowserAuth());
+  final ProviderAccess providers;
+  @override
+  bool offersBrowser(GitAccount a) => providers.offersBrowser(a);
+
+  @override
+  Future<void> openTokenSettings(GitAccount account) async {
+    final base = account.baseUri;
+    if (base == null || !account.usesAccessToken) throw invalidResponse;
+    final address = switch (account.preset) {
+      GitProvider.github =>
+        'https://github.com/settings/personal-access-tokens/new',
+      GitProvider.githubEnterprise => '$base/settings/tokens',
+      GitProvider.gitlab || GitProvider.gitlabSelfManaged =>
+        '$base/-/user_settings/personal_access_tokens',
+      GitProvider.azure ||
+      GitProvider.azureServer => '$base/_usersSettings/tokens',
+      GitProvider.bitbucket =>
+        'https://id.atlassian.com/manage-profile/security/api-tokens',
+      GitProvider.bitbucketDataCenter =>
+        '$base/plugins/servlet/access-tokens/manage',
+      GitProvider.gitea ||
+      GitProvider.forgejo ||
+      GitProvider.codeberg => '$base/user/settings/applications',
+      _ => throw invalidResponse,
+    };
+    await providers.browser.launch(Uri.parse(address));
+  }
+
+  @override
+  bool get canDiscoverOrganizations =>
+      providers.browser.client(GitProvider.azure, null) != null;
+  @override
+  Future<List<String>> organizations(String id) =>
+      providers.guard(() => providers.organizations(id));
+  @override
+  void discardPending(String id) => providers.pending.remove(id);
+  bool _hostKey(GitAccount a) =>
+      a.usesSsh &&
+      a.repositoryUrl == null &&
+      a.baseUri != null &&
+      a.preset?.canProbeHost == true;
 
   final GitCli git;
   final GitHubAccountAccess _github;
@@ -35,23 +86,57 @@ final class DesktopAccountAccess
     }
   }
 
-  @override
-  bool supports(GitAccount account) =>
-      _github.supports(account) || account.hasRepositoryConnection;
+  Future<T> _ssh<T>(Future<T> Function(SshEnvironmentProbe probe) work) async {
+    try {
+      return await work(SshEnvironmentProbe(git));
+    } on GitFailure catch (error) {
+      throw HostedAccountFailure(error.message);
+    }
+  }
 
   @override
-  bool supportsHostedCatalog(GitAccount account) => _github.supports(account);
+  Future<SshIdentity> inspectSshKey(String privateKeyPath) =>
+      _ssh((probe) => probe.inspectKey(privateKeyPath));
 
   @override
-  bool canSignIn(GitAccount account) =>
-      !account.usesAccessToken &&
-      (_github.supports(account) ||
-          account.hasRepositoryConnection &&
-              !account.usesSsh &&
-              account.preset?.credentialManager != null);
+  Future<SshIdentity> generateSshKey({
+    required String fileName,
+    required String comment,
+    bool rsa = false,
+  }) => _ssh(
+    (probe) =>
+        probe.generateKey(fileName: fileName, comment: comment, rsa: rsa),
+  );
+
+  @override
+  Future<String> readSshPublicKey(String privateKeyPath) =>
+      _ssh((probe) => probe.readPublicKey(privateKeyPath));
+
+  @override
+  bool supports(GitAccount account) => account.managedSecret
+      ? account.usesProviderApi && account.baseUri != null
+      : _hostKey(account) ||
+            _github.supports(account) ||
+            account.hasRepositoryConnection;
+
+  @override
+  bool supportsHostedCatalog(GitAccount account) => account.usesProviderApi;
+
+  @override
+  bool canSignIn(GitAccount account) => account.usesBrowser
+      ? offersBrowser(account) && account.baseUri != null
+      : !account.usesAccessToken &&
+            (_github.supports(account) ||
+                account.hasRepositoryConnection &&
+                    !account.usesSsh &&
+                    account.preset?.credentialManager != null);
 
   @override
   Future<void> signIn(GitAccount account) async {
+    if (account.usesBrowser) {
+      await providers.connect(account, interactive: true);
+      return;
+    }
     if (_github.supports(account)) return _github.signIn(account);
     if (!canSignIn(account)) {
       throw const HostedAccountFailure(
@@ -67,12 +152,28 @@ final class DesktopAccountAccess
   }
 
   @override
-  Future<void> verify(GitAccount account) =>
-      _github.supports(account) ? _github.verify(account) : _probe(account);
+  Future<void> verify(GitAccount account) async {
+    if (account.managedSecret) {
+      await providers.connect(account);
+      return;
+    }
+    if (_hostKey(account)) {
+      await providers.verifyKey(account);
+      return;
+    }
+    return _github.supports(account)
+        ? _github.verify(account)
+        : _probe(account);
+  }
 
   @override
   Future<({List<CatalogRepository> repositories, bool restricted})>
   listRepositories(GitAccount account) async {
+    if (account.managedSecret) return providers.list(account);
+    if (_hostKey(account)) {
+      await providers.verifyKey(account);
+      return (repositories: <CatalogRepository>[], restricted: false);
+    }
     if (_github.supports(account)) return _github.listRepositories(account);
     await _probe(account);
     final url = account.repositoryUrl!;
@@ -124,6 +225,10 @@ final class DesktopAccountAccess
     GitAccount account, {
     required bool interactive,
   }) async {
+    if (account.managedSecret) {
+      return providers.connect(account, interactive: interactive);
+    }
+    if (_hostKey(account)) return providers.verifyKey(account);
     if (_github.supports(account)) {
       return _github.authenticateIdentity(account, interactive: interactive);
     }
@@ -135,12 +240,17 @@ final class DesktopAccountAccess
   Future<AuthenticatedIdentity> storeTokenAndIdentify(
     GitAccount account,
     String token,
-  ) => _github.storeTokenAndIdentify(account, token);
+  ) => account.usesAccessToken
+      ? providers.connect(account, token: token)
+      : _github.storeTokenAndIdentify(account, token);
 
   @override
-  Future<void> storeToken(GitAccount account, String token) =>
-      _github.storeToken(account, token);
+  Future<void> storeToken(GitAccount account, String token) async {
+    await storeTokenAndIdentify(account, token);
+  }
 
   @override
-  Future<void> removeToken(GitAccount account) => _github.removeToken(account);
+  Future<void> removeToken(GitAccount account) => account.managedSecret
+      ? providers.remove(account)
+      : _github.removeToken(account);
 }

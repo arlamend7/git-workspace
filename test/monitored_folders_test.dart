@@ -36,4 +36,35 @@ void main() {
       ]);
     },
   );
+
+  testWidgets('the default clone location can be chosen and reset', (
+    tester,
+  ) async {
+    final store = WorkspaceStore(MemoryWorkspaceStorage());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ListenableBuilder(
+              listenable: store,
+              builder: (context, _) => FoldersSection(
+                store: store,
+                chooseDirectory: () async => '/demo/clones',
+                onChanged: () async {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Reset'), findsNothing);
+    await tester.tap(find.byTooltip('Choose folder'));
+    await tester.pumpAndSettle();
+    expect(store.get<String>('cloneDestination'), '/demo/clones');
+    expect(find.text('/demo/clones'), findsOneWidget);
+    await tester.tap(find.text('Reset'));
+    await tester.pumpAndSettle();
+    expect(store.get<String?>('cloneDestination'), isNull);
+    expect(find.text('Choose folder'), findsOneWidget);
+  });
 }

@@ -3,6 +3,8 @@ import 'package:git_workspace/shared/themes/workspace_theme.dart';
 import 'package:git_workspace/shared/widgets/workspace_dropdown.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'field_alignment.dart';
+
 void main() {
   test('control contexts map to exactly three sizes', () {
     expect(WorkspaceControlSize.values.map((size) => size.name), [
@@ -38,6 +40,7 @@ void main() {
                 child: WorkspaceDropdown<String>(
                   key: ValueKey('$id-dropdown'),
                   value: 'a',
+                  label: id == 'nestedForm' ? 'Field label' : null,
                   options: const {'a': 'Option'},
                   onChanged: (_) {},
                 ),
@@ -99,12 +102,24 @@ void main() {
           if (type == 'icon') expect(size.width, height);
         }
       }
-      final input = find.byKey(const ValueKey('standard-input'));
-      final original = tester.getRect(input);
-      expect(
-        tester.getCenter(find.text('Placeholder').first).dy,
-        closeTo(original.center.dy, 1),
-      );
+      for (final id in ['standard', 'compact', 'small', 'nestedForm']) {
+        final input = find.byKey(ValueKey('$id-input'));
+        final bounds = tester.getRect(input);
+        final baseline = expectCenteredHint(tester, input, 'Placeholder');
+        await tester.enterText(input, 'Entered');
+        await tester.pumpAndSettle();
+        expectCenteredValue(tester, input, baseline);
+        expect(tester.getRect(input), bounds);
+        final dropdown = find.byKey(ValueKey('$id-dropdown'));
+        final selected = find.descendant(
+          of: dropdown,
+          matching: find.text('Option'),
+        );
+        expect(
+          tester.getCenter(selected).dy,
+          closeTo(tester.getCenter(dropdown).dy, 1),
+        );
+      }
       final iconButton = find.byKey(const ValueKey('standard-icon'));
       final glyph = find.descendant(
         of: iconButton,
@@ -117,12 +132,31 @@ void main() {
         matching: find.text('Save'),
       );
       expect(tester.getCenter(buttonLabel), tester.getCenter(button));
-
-      await tester.enterText(input, 'Entered');
-      await tester.pumpAndSettle();
-      expect(tester.getRect(input), original);
     });
   }
+  testWidgets('floating labels and secure values share the field center', (
+    tester,
+  ) async {
+    const fieldKey = ValueKey('secure-field');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: workspaceTheme(Brightness.light),
+        home: Scaffold(
+          body: TextFormField(
+            key: fieldKey,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Access token'),
+          ),
+        ),
+      ),
+    );
+    final field = find.byKey(fieldKey);
+    final baseline = expectCenteredHint(tester, field, 'Access token');
+    await tester.enterText(field, 'example-token');
+    await tester.pumpAndSettle();
+    expectCenteredValue(tester, field, baseline);
+  });
+
   testWidgets('validation stays outside the outlined boundary', (tester) async {
     final key = GlobalKey<FormFieldState<String>>();
     await tester.pumpWidget(

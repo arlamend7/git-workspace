@@ -63,7 +63,7 @@ void main() {
     await tester.tap(find.text('Visual Studio Code').last);
     await tester.pumpAndSettle();
     expect(settings.read(AppSettings.editorApp), 'vscode');
-    final open = find.widgetWithText(OutlinedButton, 'Open editor');
+    final open = find.widgetWithText(OutlinedButton, 'Open IDE');
     await tester.ensureVisible(open);
     await tester.tap(open);
     await tester.pumpAndSettle();
@@ -93,7 +93,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Show actions for Example'));
     await tester.pumpAndSettle();
-    for (final label in ['Open folder', 'Open terminal', 'Open editor']) {
+    for (final label in ['Open folder', 'Open terminal', 'Open IDE']) {
       final action = find.text(label);
       await tester.ensureVisible(action);
       await tester.tap(action);

@@ -4,6 +4,7 @@ import 'dart:io';
 import '../../domains/accounts/models/ssh_identity.dart';
 import '../../domains/repositories/models/git_failure.dart';
 import '../git/git_cli.dart';
+import 'ssh_executable.dart';
 
 enum SshAgentStatus { available, empty, unavailable }
 
@@ -125,6 +126,116 @@ final class SshEnvironmentProbe {
     return identities;
   }
 
+  Future<String> _requireKeygen() async {
+    final state = await inspect();
+    final ssh = state.executable;
+    if (ssh == null || state.version == null) {
+      throw const GitFailure('OpenSSH is unavailable. Check Desktop setup.');
+    }
+    final keygen = await _locate(
+      'ssh-keygen',
+      preferredDirectory: File(ssh).parent.path,
+    );
+    if (keygen == null) {
+      throw const GitFailure('ssh-keygen was not found. Check Desktop setup.');
+    }
+    return keygen;
+  }
+
+  static final _unsafeText = RegExp(r'[\x00-\x1f\x7f]');
+
+  Future<SshIdentity> _identityOf(String keygen, String keyPath) async {
+    final result = await _run(keygen, ['-lf', '$keyPath.pub', '-E', 'sha256']);
+    final identity = result?.exitCode == 0
+        ? _parseIdentity((result!.stdout as String).trim(), keyPath: keyPath)
+        : null;
+    if (identity == null) throw const GitFailure('Could not read the SSH key.');
+    return identity;
+  }
+
+  Future<SshIdentity> inspectKey(String path) async {
+    if (!File(path).isAbsolute || _unsafeText.hasMatch(path)) {
+      throw const GitFailure('Choose a private key file.');
+    }
+    final file = File(path);
+    if (!await file.exists() || !await _isPrivateKey(file)) {
+      throw const GitFailure('That file is not an SSH private key.');
+    }
+    if (!await File('$path.pub').exists()) {
+      throw const GitFailure(
+        'The matching public key (.pub) was not found next to the private key.',
+      );
+    }
+    return _identityOf(await _requireKeygen(), path);
+  }
+
+  Future<SshIdentity> generateKey({
+    required String fileName,
+    required String comment,
+    bool rsa = false,
+  }) async {
+    if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$').hasMatch(fileName)) {
+      throw const GitFailure(
+        'Use letters, numbers, dots, dashes or underscores for the key file name.',
+      );
+    }
+    if (comment.length > 100 || _unsafeText.hasMatch(comment)) {
+      throw const GitFailure(
+        'The key comment is too long or has invalid characters.',
+      );
+    }
+    final directory = _sshDirectory;
+    if (directory == null) {
+      throw const GitFailure('Could not locate your SSH folder.');
+    }
+    final keygen = await _requireKeygen();
+    final target = '$directory${Platform.pathSeparator}$fileName';
+    for (final path in [target, '$target.pub']) {
+      if (await FileSystemEntity.type(path, followLinks: false) !=
+          FileSystemEntityType.notFound) {
+        throw GitFailure(
+          'A key named $fileName already exists. Choose another name.',
+        );
+      }
+    }
+    if (!await Directory(directory).exists()) {
+      await Directory(directory).create(recursive: true);
+      if (!Platform.isWindows) await _run('chmod', ['700', directory]);
+    }
+    final result = await _run(keygen, [
+      '-t',
+      if (rsa) ...['rsa', '-b', '4096'] else 'ed25519',
+      '-f',
+      target,
+      '-N',
+      '',
+      '-C',
+      comment,
+      '-q',
+    ]);
+    if (result?.exitCode != 0) {
+      throw const GitFailure('Could not generate the SSH key.');
+    }
+    return _identityOf(keygen, target);
+  }
+
+  Future<String> readPublicKey(String keyPath) async {
+    if (!File(keyPath).isAbsolute || _unsafeText.hasMatch(keyPath)) {
+      throw const GitFailure('Choose a private key file.');
+    }
+    try {
+      final text = (await File('$keyPath.pub').readAsString()).trim();
+      if (text.length > 4000 ||
+          text.contains('\n') ||
+          !RegExp(r'^(ssh|ecdsa|sk)-').hasMatch(text)) {
+        throw const GitFailure('The public key file is not valid.');
+      }
+      return text;
+    } on FileSystemException {
+      throw const GitFailure('The public key file could not be read.');
+    }
+  }
+
   Future<bool> _isPrivateKey(File file) async {
     RandomAccessFile? reader;
     try {
@@ -174,35 +285,13 @@ final class SshEnvironmentProbe {
     String tool, {
     String? override,
     String? preferredDirectory,
-  }) async {
-    if (override != null && File(override).isAbsolute) {
-      return await File(override).exists() ? override : null;
-    }
-    final command = override?.isNotEmpty == true
-        ? override!
-        : Platform.isWindows
-        ? '$tool.exe'
-        : tool;
-    if (command.contains('/') || command.contains('\\')) return null;
-    final gitFile = File(git.resolvedExecutable);
-    final directories = [
-      ?preferredDirectory,
-      if (Platform.isWindows && gitFile.isAbsolute)
-        '${gitFile.parent.parent.path}/usr/bin',
-      ...(_env['PATH'] ?? '').split(Platform.isWindows ? ';' : ':'),
-      if (_env['SYSTEMROOT'] case final root? when Platform.isWindows)
-        '$root/System32/OpenSSH',
-      if (Platform.isMacOS) '/opt/homebrew/bin',
-      if (!Platform.isWindows) ...['/usr/local/bin', '/usr/bin', '/bin'],
-    ];
-    for (final raw in directories) {
-      final path = raw.replaceAll('"', '');
-      if (!Directory(path).isAbsolute) continue;
-      final candidate = File('$path${Platform.pathSeparator}$command');
-      if (await candidate.exists()) return candidate.path;
-    }
-    return null;
-  }
+  }) => locateSshTool(
+    tool,
+    git.resolvedExecutable,
+    _env,
+    override: override,
+    preferredDirectory: preferredDirectory,
+  );
 
   Future<ProcessResult?> _run(String executable, List<String> arguments) async {
     try {

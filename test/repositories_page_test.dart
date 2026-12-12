@@ -20,6 +20,8 @@ import 'package:git_workspace/presentation/views/repositories/widgets/repository
 import 'package:git_workspace/shared/themes/workspace_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'field_alignment.dart';
+
 class _DeferredDiscovery implements RepositoryDiscovery {
   final requests = <Completer<DiscoveryResult>>[];
   final scannedRoots = <List<String>>[];
@@ -238,8 +240,11 @@ void main() {
     await tester.tap(find.byTooltip('Refresh repositories'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Detached HEAD'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'alpha');
+    final search = find.byType(TextField);
+    final baseline = expectCenteredHint(tester, search, 'Search repositories…');
+    await tester.enterText(search, 'alpha');
     await tester.pumpAndSettle();
+    expectCenteredValue(tester, search, baseline);
     expect(find.widgetWithText(Card, 'alpha'), findsOneWidget);
     expect(find.text('beta'), findsNothing);
     await tester.tap(find.text('Clonable (0)'));
@@ -355,6 +360,16 @@ void main() {
         ),
         asDefault: true,
       );
+      await accounts.save(
+        const GitAccount(
+          id: 'personal',
+          provider: 'GitLab',
+          host: 'gitlab.com',
+          label: 'Personal',
+          username: 'personal',
+          method: 'System Git',
+        ),
+      );
       repositories.checkouts = const [
         Checkout(
           path: '/projects/local',
@@ -374,6 +389,9 @@ void main() {
         CatalogRepository('org/online', 'https://github.com/org/online.git', [
           'work',
         ]),
+        CatalogRepository('me/personal', 'https://gitlab.com/me/personal.git', [
+          'personal',
+        ]),
       ];
       Widget page() => MaterialApp(
         theme: workspaceTheme(Brightness.dark),
@@ -385,25 +403,54 @@ void main() {
         ),
       );
       await tester.pumpWidget(page());
-      await tester.tap(find.text('Credentials'));
+      final trigger = find.widgetWithText(OutlinedButton, 'All credentials');
+      final fieldBounds = tester.getRect(trigger);
+      await tester.tap(trigger);
       await tester.pumpAndSettle();
+      final allCredentials = find.widgetWithText(
+        MenuItemButton,
+        'All credentials',
+      );
+      expect(allCredentials, findsOneWidget);
+      final menu = find.ancestor(
+        of: allCredentials,
+        matching: find.byType(SingleChildScrollView),
+      );
+      final menuBounds = tester.getRect(menu);
+      expect(menuBounds.left, closeTo(fieldBounds.left, 1));
+      expect(menuBounds.right, closeTo(fieldBounds.right, 1));
+      expect(menuBounds.top - fieldBounds.bottom, inInclusiveRange(0, 12));
+      expect(find.byType(CheckboxMenuButton), findsNWidgets(2));
+      expect(
+        find.widgetWithText(CheckboxMenuButton, 'GitHub · Work'),
+        findsOneWidget,
+      );
+      expect(
+        find.widgetWithText(CheckboxMenuButton, 'GitLab · Personal'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('GitHub · Work'));
       await tester.pumpAndSettle();
       expect(find.text('Credentials (1)'), findsOneWidget);
       expect(find.text('Offline repo'), findsNothing);
       expect(find.text('Local repo'), findsOneWidget);
       expect(find.text('org/online'), findsOneWidget);
-      await tester.tap(find.text('No managed credential'));
+      expect(find.text('me/personal'), findsNothing);
+      await tester.tap(find.text('GitLab · Personal'));
       await tester.pumpAndSettle();
-      expect(find.text('Offline repo'), findsOneWidget);
+      expect(find.text('me/personal'), findsOneWidget);
+      expect(find.text('Offline repo'), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Downloaded (2)'));
+      await tester.tap(find.text('Downloaded (1)'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'offline');
       await tester.pumpAndSettle();
-      expect(find.text('Offline repo'), findsOneWidget);
+      expect(find.text('Offline repo'), findsNothing);
       expect(find.text('Local repo'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'local');
+      await tester.pumpAndSettle();
+      expect(find.text('Local repo'), findsOneWidget);
       expect(find.text('org/online'), findsNothing);
       Future<void> reopen() async {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -416,7 +463,7 @@ void main() {
       expect(
         tester
             .widget<ChoiceChip>(
-              find.widgetWithText(ChoiceChip, 'Downloaded (2)'),
+              find.widgetWithText(ChoiceChip, 'Downloaded (1)'),
             )
             .selected,
         isTrue,
@@ -424,13 +471,27 @@ void main() {
       await accounts.remove('work');
       await tester.pumpAndSettle();
       expect(find.text('Credentials (1)'), findsOneWidget);
+      await tester.tap(find.text('Credentials (1)'));
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(CheckboxMenuButton, 'GitLab · Personal'),
+        findsOneWidget,
+      );
+      expect(find.text('GitHub · Work'), findsNothing);
+      await tester.tap(find.widgetWithText(MenuItemButton, 'All credentials'));
+      await tester.pumpAndSettle();
+      expect(find.text('Offline repo'), findsOneWidget);
+      await tester.tap(find.text('All credentials'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('GitLab · Personal'));
+      await tester.pumpAndSettle();
       await SettingsService(store)
           .write(AppSettings.rememberRepositoryFilters, false);
       await reopen();
-      expect(find.text('Credentials'), findsOneWidget);
+      expect(find.text('All credentials'), findsOneWidget);
       expect(
         tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All (3)'))
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All (4)'))
             .selected,
         isTrue,
       );

@@ -1,3 +1,5 @@
+import '../../../../shared/widgets/folder_picker_row.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domains/repositories/contracts/repository_discovery.dart';
@@ -43,8 +45,6 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
   late final _excludes = widget.excludes.toSet();
   late final _known = widget.knownFolders.toSet();
   late bool _deep = widget.initialDeep;
-  var _submodules = true;
-  var _autoLink = true;
   var _scanning = false;
   var _cancelled = false;
   var _picking = false;
@@ -55,6 +55,7 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
   final _pattern = TextEditingController();
   String? _error;
   String? _patternError;
+  String? _pendingFolder;
 
   @override
   void dispose() {
@@ -66,7 +67,9 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
     setState(() => _picking = true);
     try {
       final selected = await widget.chooseDirectory!();
-      if (mounted && selected != null) setState(() => _folders.add(selected));
+      if (mounted && selected != null) {
+        setState(() => _pendingFolder = selected);
+      }
     } catch (_) {
       if (mounted) setState(() => _error = 'Could not open the folder picker.');
     } finally {
@@ -105,7 +108,7 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
           folders: _folders.toList(),
           exclusions: _excludes.toList(),
           deep: _deep,
-          includeSubmodules: _submodules,
+          includeSubmodules: true,
         ),
         cancelled: () => _cancelled || !mounted,
         onProgress: (update) {
@@ -153,7 +156,7 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
           unavailable.add(folder);
         }
       }
-      await widget.register(ready, autoLinkHosted: _autoLink);
+      await widget.register(ready, autoLinkHosted: true);
       if (!mounted) return;
       if (unavailable.isEmpty) {
         Navigator.of(context).pop();
@@ -225,24 +228,27 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
   );
 
   List<Widget> _setup() => [
-    Wrap(
-      spacing: 12,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (widget.chooseDirectory != null)
-          OutlinedButton.icon(
-            onPressed: _picking ? null : _pickFolder,
-            icon: const Icon(Icons.create_new_folder_outlined),
-            label: const Text('Add folder'),
-          ),
-        Text('Folders to scan (${_folders.length})'),
-      ],
-    ),
+    Text('Folders to scan (${_folders.length})'),
+    if (widget.chooseDirectory != null)
+      FolderPickerRow(
+        label: 'Choose folder to scan',
+        path: _pendingFolder,
+        showAdd: true,
+        onPick: _picking ? null : _pickFolder,
+        onAdd: _picking || _pendingFolder == null
+            ? null
+            : () => setState(() {
+                _folders.add(_pendingFolder!);
+                _pendingFolder = null;
+              }),
+      ),
     if (_folders.isEmpty) const Text('Add a folder to start discovery.'),
     for (final folder in _folders)
       _row(
-        leading: const Icon(Icons.folder_outlined),
+        leading: Icon(
+          Icons.folder_outlined,
+          color: Theme.of(context).colorScheme.tertiary,
+        ),
         title: Tooltip(message: folder, child: _path(folder)),
         trailing: IconButton(
           tooltip: 'Remove $folder',
@@ -258,11 +264,17 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
       child: const Column(
         children: [
           RadioListTile<bool>(
+            dense: true,
+            visualDensity: VisualDensity.compact,
+            contentPadding: EdgeInsets.zero,
             value: false,
             title: Text('Standard (Recommended)'),
             subtitle: Text('Stop scanning inside validated Git repositories.'),
           ),
           RadioListTile<bool>(
+            dense: true,
+            visualDensity: VisualDensity.compact,
+            contentPadding: EdgeInsets.zero,
             value: true,
             title: Text('Deep discovery'),
             subtitle: Text(
@@ -271,21 +283,6 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
           ),
         ],
       ),
-    ),
-    const Divider(),
-    CheckboxListTile(
-      contentPadding: EdgeInsets.zero,
-      controlAffinity: ListTileControlAffinity.leading,
-      value: _autoLink,
-      onChanged: (value) => setState(() => _autoLink = value == true),
-      title: const Text('Automatically link matching online repositories'),
-    ),
-    CheckboxListTile(
-      contentPadding: EdgeInsets.zero,
-      controlAffinity: ListTileControlAffinity.leading,
-      value: _submodules,
-      onChanged: (value) => setState(() => _submodules = value == true),
-      title: const Text('Discover registered Git submodules'),
     ),
     const Divider(),
     const Text('Excluded paths & patterns'),
@@ -301,8 +298,21 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
           ),
       ],
     ),
-    Row(
-      spacing: 8,
+    _exclusionEntry(),
+    if (_patternError case final error?)
+      Semantics(
+        liveRegion: true,
+        child: Text(
+          error,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      ),
+  ];
+
+  Widget _exclusionEntry() {
+    final layout = WorkspaceLayout.of(context);
+    return Row(
+      spacing: layout.sm,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
@@ -310,7 +320,10 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
             key: const ValueKey('exclusion-field-frame'),
             controller: _pattern,
             textAlignVertical: TextAlignVertical.center,
-            decoration: const InputDecoration(hintText: 'Path, glob, or regex'),
+            decoration: workspaceMinimumInputHeight(
+              context,
+              const InputDecoration(hintText: 'Path, glob, or regex'),
+            ),
             onSubmitted: (_) => _addExclusion(),
           ),
         ),
@@ -320,9 +333,8 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
           child: const Text('Add'),
         ),
       ],
-    ),
-    if (_patternError case final error?) Text(error),
-  ];
+    );
+  }
 
   List<Widget> _scanProgress() {
     final progress = _progress;
@@ -331,7 +343,15 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
         ? null
         : counts.keys.lastOrNull;
     return [
-      const Text('Scanning selected folders…'),
+      Row(
+        children: [
+          const Expanded(child: Text('Scanning selected folders…')),
+          Text(
+            'Folder ${counts.length.clamp(1, _folders.length)} of ${_folders.length}',
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+        ],
+      ),
       LinearProgressIndicator(
         semanticsLabel: 'Scanning folders',
         borderRadius: BorderRadius.circular(4),
@@ -380,7 +400,7 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
             active == folder
                 ? 'Scanning'
                 : counts.containsKey(folder)
-                ? 'Completed'
+                ? 'Completed · ${_deep ? 'Deep' : 'Standard'} mode'
                 : 'Waiting',
           ),
           trailing: counts[folder] == null
@@ -462,8 +482,7 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
     final badge = switch (checkout.kind) {
       CheckoutKind.submodule => 'Submodule',
       CheckoutKind.linkedWorktree => 'Worktree',
-      _ when !existing && _autoLink && widget.matchesHosted(checkout) =>
-        'Online match',
+      _ when !existing && widget.matchesHosted(checkout) => 'Auto-linked',
       _ => null,
     };
     void select(bool? checked) => setState(() {
@@ -506,15 +525,17 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
       ),
       subtitle: Tooltip(
         message: checkout.path,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _path(checkout.path),
-            _path(
-              '${checkout.branch ?? 'Detached HEAD'} · ${existing ? 'Already registered' : host ?? 'Local only'}',
-            ),
-          ],
+        child: _path(
+          '${checkout.path} · ${checkout.branch ?? 'Detached HEAD'}',
         ),
+      ),
+      trailing: Text(
+        existing ? 'Already registered' : host ?? 'Local only',
+        style: existing
+            ? Theme.of(context).textTheme.labelSmall
+            : workspaceMono.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
       ),
     );
   }
@@ -629,7 +650,7 @@ class _AutoDiscoverDialogState extends State<AutoDiscoverDialog> {
     final (title, icon) = _scanning
         ? ('Scanning Repositories', Icons.manage_search)
         : results == null
-        ? ('Repository Discovery', Icons.folder_outlined)
+        ? ('Discover repositories', Icons.folder_outlined)
         : ('Discovery Results', Icons.task_alt);
     return PopScope(
       canPop: !_saving,

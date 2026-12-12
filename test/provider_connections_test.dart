@@ -263,13 +263,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('GitHub').last);
+    await tester.tap(find.text('GitHub (github.com)').last);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Codeberg'));
+    await tester.ensureVisible(find.text('Codeberg (codeberg.org)'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Codeberg'));
+    await tester.tap(find.text('Codeberg (codeberg.org)'));
     await tester.pumpAndSettle();
     expect(find.text('Instance URL'), findsNothing);
+    await tester.tap(find.text('System Git'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsNothing);
+    await tester.tap(find.text('Add a test repository'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(0), 'developer');
     await tester.enterText(
       find.byType(TextFormField).at(1),
@@ -314,15 +319,15 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Add'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('GitHub').last);
+      await tester.tap(find.text('GitHub (github.com)').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('GitHub Enterprise'));
       await tester.pumpAndSettle();
       expect(find.text('Instance URL'), findsOneWidget);
-      expect(find.text('Access Token'), findsNothing);
+      expect(find.text('Access Token'), findsOneWidget);
       await tester.tap(find.text('SSH Key'));
       await tester.pumpAndSettle();
-      final submit = find.widgetWithText(FilledButton, 'Add credential');
+      final submit = find.widgetWithText(FilledButton, 'Verify and Connect');
       await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(
@@ -335,12 +340,58 @@ void main() {
       await tester.enterText(find.byType(TextFormField).first, instance);
       await tester.tap(submit);
       await tester.pumpAndSettle();
+      expect(find.text('SSH clone URL'), findsOneWidget);
+      await tester.ensureVisible(find.text('Save without verification'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save without verification'));
+      await tester.pumpAndSettle();
 
       expect(git.calls, isEmpty);
       expect(await storage.read(), contains(instance));
       expect(find.text('Saved'), findsOneWidget);
     },
   );
+
+  testWidgets('SSH Verify and Connect tests the repository before saving', (
+    tester,
+  ) async {
+    final git = _RecordingGit()..exitCode = 128;
+    final storage = MemoryWorkspaceStorage();
+    await tester.pumpWidget(
+      WorkspaceApp(
+        storage: storage,
+        hostedAccountAccess: DesktopAccountAccess(git),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SSH Key'));
+    await tester.pumpAndSettle();
+
+    final verify = find.widgetWithText(FilledButton, 'Verify and Connect');
+    expect(find.text('SSH clone URL'), findsNothing);
+    await tester.tap(verify);
+    await tester.pumpAndSettle();
+    const url = 'git@github.com:team/repo.git';
+    await tester.ensureVisible(find.byType(TextFormField));
+    await tester.enterText(find.byType(TextFormField), url);
+    await tester.tap(verify);
+    await tester.pumpAndSettle();
+    expect(git.calls.single.$1, url);
+    expect(await storage.read(), isNull);
+    expect(find.text('Add credential'), findsOneWidget);
+
+    git.exitCode = 0;
+    await tester.tap(verify);
+    await tester.pumpAndSettle();
+    expect(
+      git.calls.where((call) => call.$1 == url).length,
+      greaterThanOrEqualTo(2),
+    );
+    expect(await storage.read(), contains(url));
+    expect(find.text('Add credential'), findsNothing);
+  });
 
   test('rejects passwords in URLs and normalizes copied Azure usernames', () {
     const url = 'https://org@dev.azure.com/org/project/_git/demo';
@@ -372,6 +423,10 @@ void main() {
 }
 
 final class _RecordingGit extends GitCli {
+  @override
+  Future<ProcessResult> testSshHost(String host, String? path) async =>
+      ProcessResult(1, 255, '', '');
+
   final calls = <(String, List<String>, bool)>[];
   int exitCode = 0;
   String stderr = '';
