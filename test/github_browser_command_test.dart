@@ -13,6 +13,8 @@ void main() {
       final log = File('${command.path}.log');
       await command.writeAsString(r'''#!/bin/sh
 printf '%s|%s|%s\n' "$GCM_NAMESPACE" "$GCM_INTERACTIVE" "$*" >> "$0.log"
+# Consume Git's credential request before exiting so the writer cannot hit EPIPE.
+cat >/dev/null
 case "$*" in
   *"github login"*) test ! -f "$0.cancel" ;;
   *"credential-manager get") printf 'username=fixture\npassword=fixture-value\n\n' ;;
