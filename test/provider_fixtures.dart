@@ -18,6 +18,16 @@ class FixtureGit extends GitCli {
   int operations = 0;
   String? browserProvider;
   @override
+  Future<ProcessResult> githubBrowserCredential(
+    Uri server,
+    String username,
+    String id,
+  ) async {
+    browserProvider = 'github';
+    return ProcessResult(1, 0, 'password=$secret\n', '');
+  }
+
+  @override
   Future<ProcessResult> testSshHost(String host, String? path) async {
     expect(path, endsWith('fixture key'));
     return ProcessResult(1, 1, '', switch (host) {

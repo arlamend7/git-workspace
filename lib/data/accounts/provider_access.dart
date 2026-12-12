@@ -73,17 +73,19 @@ class ProviderAccess {
       '',
       '',
     ].join('\n');
-    final result = await git.managedCredential(
-      action: action,
-      input: input,
-      id: interactive ? 'login-${a.storageId}' : a.storageId,
-      interactive: interactive,
-      provider: interactive
-          ? (a.preset!.credentialManager ?? 'bitbucket')
-          : a.usesProviderStore
-          ? 'generic'
-          : 'github',
-    );
+    final result = interactive && a.preset?.credentialManager == 'github'
+        ? await git.githubBrowserCredential(base, username, a.storageId)
+        : await git.managedCredential(
+            action: action,
+            input: input,
+            id: interactive ? 'login-${a.storageId}' : a.storageId,
+            interactive: interactive,
+            provider: interactive
+                ? (a.preset!.credentialManager ?? 'bitbucket')
+                : a.usesProviderStore
+                ? 'generic'
+                : 'github',
+          );
     if (result.exitCode == 0) {
       if (action != 'get') return '';
       for (final line in const LineSplitter().convert(
@@ -110,7 +112,7 @@ class ProviderAccess {
       throw const HostedAccountFailure('Sign-in timed out. Try again.');
     } on ProcessException {
       throw const HostedAccountFailure(
-        'Check that Git, Git Credential Manager and SSH are installed.',
+        'Could not start Git. Check the Git executable in Desktop setup.',
       );
     } catch (_) {
       throw const HostedAccountFailure(

@@ -297,17 +297,59 @@ class GitCli {
     }
   }
 
-  Future<bool> signInWithGitHub(String username) async {
-    final result = await _runCredentialCommand([
+  Future<ProcessResult> _githubLogin(
+    String username, {
+    Uri? server,
+    String? namespace,
+  }) => _runCredentialCommand(
+    [
+      if (namespace != null) ...protectedCredentialOptions(namespace),
       'credential-manager',
       'github',
       'login',
-      '--username',
-      username,
+      if (server != null && server.authority != 'github.com') ...[
+        '--url',
+        server.origin,
+      ],
+      if (username.isNotEmpty) ...['--username', username],
       '--browser',
       '--force',
-    ], browser: true);
-    return result.exitCode == 0;
+    ],
+    browser: true,
+    protectedAccount: namespace,
+  );
+
+  Future<bool> signInWithGitHub(String username) async =>
+      (await _githubLogin(username)).exitCode == 0;
+
+  // Login must open the browser even if the system has a cached GitHub
+  // account. Only read the result from this attempt's isolated namespace.
+  Future<ProcessResult> githubBrowserCredential(
+    Uri server,
+    String username,
+    String id,
+  ) async {
+    final namespace = 'login-$id-${DateTime.now().microsecondsSinceEpoch}';
+    final login = await _githubLogin(
+      username,
+      server: server,
+      namespace: namespace,
+    );
+    if (login.exitCode != 0) {
+      return ProcessResult(login.pid, login.exitCode, '', '');
+    }
+    final input = 'protocol=https\nhost=${server.authority}\n\n';
+    Future<ProcessResult> credential(String action) => managedCredential(
+      action: action,
+      input: input,
+      id: namespace,
+      provider: 'github',
+    );
+    try {
+      return await credential('get');
+    } finally {
+      await credential('erase');
+    }
   }
 
   Future<ProcessResult> checkRemote(
