@@ -115,6 +115,7 @@ class AccountEditorState extends State<AccountEditor> {
       _organizations.isEmpty &&
       widget.account == null;
   Future<void> _connect() async {
+    if (_busy || _keyBusy) return;
     if (_organization && _organizations.isNotEmpty && _instanceUri == null) {
       setState(() => _error = 'Choose an organization.');
       return;
@@ -872,6 +873,10 @@ class AccountEditorState extends State<AccountEditor> {
           method == GitAuthenticationMethod.credentialManager &&
           method.legacyValue == _method,
     );
+    final browserConnect =
+        browser &&
+        _capabilities != null &&
+        (_existingIdentity == null || widget.account == null);
     final canSignIn =
         widget.hostedAccess?.canStartSignIn(draft) == true &&
         !draft.usesAccessToken;
@@ -1134,16 +1139,29 @@ class AccountEditorState extends State<AccountEditor> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            _signedIn
-                                ? switch (_verifiedIdentity) {
-                                    final identity? =>
-                                      'Connected as ${identity.username ?? identity.displayName ?? identity.id}',
-                                    null => 'Connection verified',
-                                  }
-                                : 'Continue in your browser to authorize ${draft.provider}.',
-                            style: theme.textTheme.bodySmall,
-                          ),
+                          if (browserConnect)
+                            TextButton.icon(
+                              icon: const Icon(Icons.open_in_new),
+                              onPressed: _busy || _keyBusy ? null : _connect,
+                              label: WorkspaceBusyLabel(
+                                _preset == GitProvider.azure
+                                    ? 'Sign in with Microsoft'
+                                    : 'Sign in with ${draft.provider}',
+                                _signingIn ? 'Connecting…' : 'Saving…',
+                                busy: _busy,
+                              ),
+                            )
+                          else
+                            Text(
+                              _signedIn
+                                  ? switch (_verifiedIdentity) {
+                                      final identity? =>
+                                        'Connected as ${identity.username ?? identity.displayName ?? identity.id}',
+                                      null => 'Connection verified',
+                                    }
+                                  : 'Continue in your browser to authorize ${draft.provider}.',
+                              style: theme.textTheme.bodySmall,
+                            ),
                           if (_capabilities == null)
                             TextButton(
                               onPressed: _busy || !canSignIn ? null : _connect,
@@ -1222,43 +1240,32 @@ class AccountEditorState extends State<AccountEditor> {
                     onPressed: _busy ? null : () => Navigator.of(context).pop(),
                     child: const Text('Cancel'),
                   ),
-                  FilledButton(
-                    onPressed:
-                        _busy ||
-                            _keyBusy ||
-                            (browser &&
-                                _capabilities == null &&
-                                widget.account == null &&
-                                widget.hostedAccess != null &&
-                                !_signedIn)
-                        ? null
-                        : browser &&
-                              _capabilities != null &&
-                              (_existingIdentity == null ||
-                                  widget.account == null)
-                        ? _connect
-                        : verifySsh
-                        ? _verifyAndSaveSsh
-                        : _save,
-                    child: WorkspaceBusyLabel(
-                      browser &&
-                              _capabilities != null &&
-                              (_existingIdentity == null ||
-                                  widget.account == null)
-                          ? (_preset == GitProvider.azure
-                                ? 'Continue with Microsoft'
-                                : 'Continue with ${draft.provider}')
-                          : widget.account != null
-                          ? 'Save changes'
+                  if (!browserConnect)
+                    FilledButton(
+                      onPressed:
+                          _busy ||
+                              _keyBusy ||
+                              (browser &&
+                                  _capabilities == null &&
+                                  widget.account == null &&
+                                  widget.hostedAccess != null &&
+                                  !_signedIn)
+                          ? null
                           : verifySsh
-                          ? 'Verify and Connect'
-                          : draft.usesAccessToken
-                          ? 'Verify and connect'
-                          : 'Add credential',
-                      _signingIn ? 'Connecting…' : 'Saving…',
-                      busy: _busy,
+                          ? _verifyAndSaveSsh
+                          : _save,
+                      child: WorkspaceBusyLabel(
+                        widget.account != null
+                            ? 'Save changes'
+                            : verifySsh
+                            ? 'Verify and Connect'
+                            : draft.usesAccessToken
+                            ? 'Verify and connect'
+                            : 'Add credential',
+                        _signingIn ? 'Connecting…' : 'Saving…',
+                        busy: _busy,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ],

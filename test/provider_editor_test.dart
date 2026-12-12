@@ -75,7 +75,13 @@ void main() {
         await tester.pumpAndSettle();
       }
       if (oauth) {
+        final link = p == GitProvider.azure
+            ? 'Sign in with Microsoft'
+            : 'Sign in with ${p.label}';
+        expect(find.widgetWithText(TextButton, link), findsOneWidget);
+        expect(find.byIcon(Icons.open_in_new), findsOneWidget);
         await tap('Access Token');
+        expect(find.text(link), findsNothing);
         expect(find.textContaining('Use an SSH key'), findsNothing);
         expect(find.text('SSH identity'), findsNothing);
         expect(find.byTooltip('Show token'), findsOneWidget);
@@ -92,8 +98,8 @@ void main() {
       await tap(
         oauth
             ? p == GitProvider.azure
-                  ? 'Continue with Microsoft'
-                  : 'Continue with ${p.label}'
+                  ? 'Sign in with Microsoft'
+                  : 'Sign in with ${p.label}'
             : 'Verify and connect',
       );
       expect(find.text('Add credential'), findsNothing);
