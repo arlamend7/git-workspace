@@ -89,24 +89,3 @@ class WorkspacePageHeading extends StatelessWidget {
     );
   }
 }
-
-class WorkspaceItemIcon extends StatelessWidget {
-  const WorkspaceItemIcon(this.icon, {super.key});
-
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final layout = WorkspaceLayout.of(context);
-    return Container(
-      width: layout.iconFrameSize,
-      height: layout.iconFrameSize,
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(layout.sm),
-      ),
-      child: Icon(icon, color: colors.primary, size: layout.iconSize),
-    );
-  }
-}

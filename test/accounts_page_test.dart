@@ -4,7 +4,9 @@ import 'package:git_workspace/data/accounts/workspace_account_repository.dart';
 import 'package:git_workspace/presentation/views/accounts/pages/accounts_page.dart';
 import 'package:git_workspace/domains/accounts/models/git_account.dart';
 import 'package:git_workspace/domains/accounts/models/git_credential.dart';
+import 'package:git_workspace/domains/accounts/models/git_provider.dart';
 import 'package:git_workspace/domains/storage/services/workspace_store.dart';
+import 'package:git_workspace/shared/themes/workspace_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -92,4 +94,80 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  const marks = {
+    GitProvider.github: 'github',
+    GitProvider.githubEnterprise: 'github',
+    GitProvider.gitlab: 'gitlab',
+    GitProvider.gitlabSelfManaged: 'gitlab',
+    GitProvider.azure: 'azuredevops',
+    GitProvider.azureServer: 'azuredevops',
+    GitProvider.bitbucket: 'bitbucket',
+    GitProvider.bitbucketDataCenter: 'bitbucket',
+    GitProvider.forgejo: 'forgejo',
+    GitProvider.gitea: 'gitea',
+    GitProvider.codeberg: 'codeberg',
+    GitProvider.custom: 'git',
+    null: 'git',
+  };
+  for (final brightness in Brightness.values) {
+    testWidgets('Account rows show the correct logo in $brightness', (
+      tester,
+    ) async {
+      expect(
+        marks.keys.whereType<GitProvider>(),
+        unorderedEquals(GitProvider.values),
+      );
+      await tester.binding.setSurfaceSize(const Size(960, 2400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final store = WorkspaceStore(MemoryWorkspaceStorage());
+      addTearDown(store.dispose);
+      final accounts = WorkspaceAccountRepository(store);
+      for (final provider in marks.keys) {
+        final id = provider?.name ?? 'legacy';
+        await accounts.save(
+          GitAccount(
+            id: id,
+            provider: provider?.label ?? 'Legacy server',
+            host: '$id.example.org',
+            label: id,
+            username: 'tester',
+            method: 'System Git',
+          ),
+        );
+      }
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: workspaceTheme(brightness),
+          home: Scaffold(body: AccountsPage(accounts: accounts)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final entry in marks.entries) {
+        final card = find.byKey(ValueKey(entry.key?.name ?? 'legacy'));
+        // Card includes an asymmetric outer margin. Measure the painted surface.
+        final surface = find
+            .descendant(of: card, matching: find.byType(Material))
+            .first;
+        final logo = find.descendant(of: card, matching: find.byType(Image));
+        final image = tester.widget<Image>(logo);
+        final white =
+            brightness == Brightness.dark &&
+            {'github', 'codeberg'}.contains(entry.value);
+        final name = white ? '${entry.value}-white' : entry.value;
+        expect(
+          (image.image as AssetImage).assetName,
+          'assets/providers/$name.png',
+        );
+        expect(image.excludeFromSemantics, isTrue);
+        expect(image.fit, BoxFit.contain);
+        expect(
+          tester.getCenter(logo).dy,
+          closeTo(tester.getCenter(surface).dy, 1),
+        );
+        expect(tester.getSize(logo).width, tester.getSize(logo).height);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

@@ -7,6 +7,7 @@ import '../../../../domains/accounts/models/git_credential.dart';
 import '../../../../domains/repositories/services/repositories.dart';
 import '../../../../shared/themes/workspace_theme.dart';
 import '../../../../shared/widgets/workspace_page.dart';
+import '../widgets/git_provider_icon.dart';
 
 class AccountsPage extends StatelessWidget {
   const AccountsPage({
@@ -110,15 +111,6 @@ class AccountsPage extends StatelessWidget {
         (account.usesAccessToken
             ? hostedAccess is ManagedTokenAccess
             : hostedAccess?.canStartSignIn(account) == true);
-    final providerIcon = switch (account.provider) {
-      'Azure DevOps' ||
-      'Azure DevOps Server' ||
-      'Bitbucket' ||
-      'Bitbucket Data Center' => Icons.cloud_outlined,
-      'GitHub Enterprise' ||
-      'GitLab Self-Managed' => Icons.business_center_outlined,
-      _ => Icons.code,
-    };
     return Card(
       key: ValueKey(account.id),
       child: Padding(
@@ -129,7 +121,7 @@ class AccountsPage extends StatelessWidget {
         child: Row(
           spacing: layout.sm,
           children: [
-            WorkspaceItemIcon(providerIcon),
+            GitProviderIcon(account.preset),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

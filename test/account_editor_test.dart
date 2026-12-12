@@ -363,7 +363,7 @@ void main() {
           .getCenter(
             find.descendant(
               of: personalCard,
-              matching: find.byIcon(Icons.code),
+              matching: find.byType(Image),
             ),
           )
           .dy,

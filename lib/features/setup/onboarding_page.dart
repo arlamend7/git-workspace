@@ -12,6 +12,7 @@ import '../../shared/themes/workspace_theme.dart';
 import '../../shared/widgets/workspace_dropdown.dart';
 import '../../shared/widgets/workspace_page.dart';
 import '../../presentation/views/accounts/forms/account_editor.dart';
+import '../../presentation/views/accounts/widgets/git_provider_icon.dart';
 import '../settings/folders_section.dart';
 import '../settings/git_executable_setting.dart';
 import 'setup_page.dart';
@@ -272,7 +273,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   for (final account in accounts)
                     Card(
                       child: ListTile(
-                        leading: const WorkspaceItemIcon(Icons.code),
+                        leading: GitProviderIcon(account.preset),
                         title: Text(account.label),
                         subtitle: Text(
                           [account.provider, account.host].join(' · '),
