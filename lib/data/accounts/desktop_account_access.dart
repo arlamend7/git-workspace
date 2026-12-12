@@ -13,6 +13,7 @@ import '../git/github_credential_arguments.dart';
 import '../ssh/ssh_environment.dart';
 import 'github/github_account_access.dart';
 import 'provider_api.dart';
+import 'azure_cli.dart';
 import 'browser_auth.dart';
 import 'provider_access.dart';
 import '../../domains/accounts/models/git_provider.dart';
@@ -35,7 +36,7 @@ final class DesktopAccountAccess
        providers = ProviderAccess(
          git,
          request,
-         browser ?? BrowserAuth(),
+         browser ?? BrowserAuth(azureLogin: AzureCli.detect()?.signIn),
          refreshMemberships: refreshMemberships,
        );
   final ProviderAccess providers;
@@ -48,7 +49,8 @@ final class DesktopAccountAccess
 
   @override
   bool get canDiscoverOrganizations =>
-      providers.browser.client(GitProvider.azure, null) != null;
+      providers.browser.client(GitProvider.azure, null) != null ||
+      providers.browser.azureLogin != null;
 
   bool _hostKey(GitAccount a) =>
       a.usesSsh &&
@@ -106,7 +108,9 @@ final class DesktopAccountAccess
 
   @override
   bool canSignIn(GitAccount account) => account.usesBrowser
-      ? offersBrowser(account) && account.baseUri != null
+      ? offersBrowser(account) &&
+            account.baseUri != null &&
+            (!account.discoversAzureOrganizations || canDiscoverOrganizations)
       : !account.usesAccessToken &&
             (_github.supports(account) ||
                 account.hasRepositoryConnection &&

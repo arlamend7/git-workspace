@@ -123,15 +123,19 @@ class ProviderAccess {
           'Browser sign-in is unavailable for this server.',
         );
       }
-      if (account.discoversAzureOrganizations &&
-          browser.client(provider, account.baseUri) == null) {
-        throw const HostedAccountFailure(
-          'Enter an Azure DevOps organization or configure Microsoft sign-in.',
-        );
+      if (browser.client(provider, account.baseUri) != null) {
+        token = await browser.authorize(provider, account.baseUri, send);
+      } else if (account.discoversAzureOrganizations) {
+        final login = browser.azureLogin;
+        if (login == null) {
+          throw const HostedAccountFailure(
+            'Install Azure CLI, configure Microsoft Entra sign-in or use one organization.',
+          );
+        }
+        token = await login();
+      } else {
+        token = await _credential(account, 'get', interactive: true);
       }
-      token = browser.client(provider, account.baseUri) != null
-          ? await browser.authorize(provider, account.baseUri, send)
-          : await _credential(account, 'get', interactive: true);
     }
     final secret = field(token ?? await _credential(account, 'get'));
     final identity = await ProviderApi(account, secret, send).identity();

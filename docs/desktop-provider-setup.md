@@ -20,7 +20,7 @@ On Linux, closing the window keeps the app running only when the desktop has emb
 | --- | --- | --- |
 | GitHub.com | GCM, no username | User token, authenticated repositories with pagination and SSO status |
 | GitHub Enterprise | GCM when the instance allows it | Instance token, Server API v3 or data-resident GHE.com API |
-| Azure DevOps | GCM with organization, or registered Microsoft Entra application for organization discovery | Organization and PAT with Code Read |
+| Azure DevOps | Registered Microsoft Entra client or Azure CLI for all visible organizations, GCM for one organization | Organization and PAT with Code Read |
 | Azure DevOps Server | System Git for an existing Windows session | HTTPS collection address and PAT, REST 6.0 |
 | GitLab.com | Registered public client preferred, GCM fallback | User token with read_api and read_repository, membership projects |
 | GitLab Self-Managed | Instance-specific public client or configured GCM | Same scopes, with the deployment prefix preserved |
@@ -31,6 +31,14 @@ On Linux, closing the window keeps the app running only when the desktop has emb
 | Custom Git | System Git | Full repository URL for HTTPS or SSH. No standard account API |
 
 An OAuth grant must allow profile and repository reads. A Git-only grant may be insufficient. Use the scoped personal token option when the provider or administrator restricts OAuth. The app lists only repositories visible to the authorized identity. Browser and token credentials are scoped to the account. Expired or revoked credentials require **Reauthenticate** from Accounts. The app does not retain OAuth refresh tokens.
+
+## Discover repositories across memberships
+
+- GitHub and GitHub Enterprise include owned, collaborator and organization repositories. GitLab.com and self-managed GitLab include membership projects. Bitbucket Cloud visits each workspace. Bitbucket Data Center requests repositories with read permission.
+- Codeberg, Gitea and Forgejo combine the user repository list with repositories from accessible organizations. Grant organization read access to include those memberships. Duplicate entries appear once. When one organization denies access, the app shows a warning and continues with the other memberships.
+- For Azure DevOps Services, choose **OAuth** and **Sign in with Microsoft**. Git Workspace uses a configured Entra application first. Otherwise it can use [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) installed on the desktop. This launches a fresh browser login in a temporary CLI profile and removes that profile after the attempt. Git Workspace stores the verified access token in GCM. Reauthenticate when the token expires.
+- The app looks up the signed-in [profile](https://learn.microsoft.com/rest/api/azure/devops/profile/profiles/get) and [organization memberships](https://learn.microsoft.com/rest/api/azure/devops/account/accounts/list), then lists repositories in each organization visible to that identity and tenant. Refresh updates memberships. Choose **Use one organization** to limit discovery or when tenant policy blocks enumeration. Existing single-organization profiles retain their scope. With GCM alone, enter the organization name. Azure PATs still use a named organization. Azure DevOps Server requires the collection address.
+- Self-hosted providers still need an instance address. SSH and System Git use the repository URL and do not enumerate memberships.
 
 ## Optional browser registrations
 
@@ -43,7 +51,7 @@ export GIT_WORKSPACE_OAUTH_CLIENTS='{"https://dev.azure.com":"entra-public-id","
 flutter run -d macos
 ```
 
-- Microsoft Entra uses the organizations authority and the Azure DevOps delegated permission. Configure API access and tenant consent before distribution. The app tries the profile and accounts endpoints, then accepts a manual organization if discovery is unavailable. Connect one organization per profile.
+- Microsoft Entra uses the organizations authority and the Azure DevOps delegated permission. Configure API access and tenant consent before distribution.
 - GitLab requests read_api and read_repository. On Gitea, Codeberg and Forgejo review the effective grants before enabling the client. Some servers grant broader OAuth access than the requested OpenID scopes suggest.
 - For preconfigured GitLab Self-Managed or Bitbucket Data Center GCM installations, set `GIT_WORKSPACE_GCM_INSTANCES` in the environment or as a Flutter string define to comma-separated exact server URLs after configuring the provider in GCM. This list enables the button. It does not install server applications or grant permissions.
 - SSH-only profiles can check a known GitHub.com, GitLab.com, Bitbucket Cloud or Codeberg host using OpenSSH. Verify and trust the published host key separately. Other hosts and failed greeting checks use a repository URL. Previously saved SSH preferences apply when the catalog reports a matching SSH address. Other entries retain HTTPS.

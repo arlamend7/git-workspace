@@ -1082,7 +1082,7 @@ class AccountEditorState extends State<AccountEditor> {
                   ),
                 if (_azureBrowser && !_canDiscover)
                   Text(
-                    'Git Credential Manager needs an organization. For automatic discovery, configure Microsoft Entra sign-in.',
+                    'Git Credential Manager needs an organization. For automatic discovery, install Azure CLI or configure Microsoft Entra sign-in.',
                     style: theme.textTheme.bodySmall,
                   ),
                 if (browser)

@@ -1,79 +1,37 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/data/accounts/browser_auth.dart';
 import 'package:git_workspace/data/accounts/desktop_account_access.dart';
-import 'package:git_workspace/data/accounts/provider_api.dart';
 import 'package:git_workspace/data/accounts/workspace_account_repository.dart';
 import 'package:git_workspace/data/git/github_credential_arguments.dart';
 import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
 import 'package:git_workspace/domains/accounts/contracts/hosted_account_access.dart';
-import 'package:git_workspace/domains/accounts/models/git_account.dart';
 import 'package:git_workspace/domains/accounts/models/git_provider.dart';
 import 'package:git_workspace/domains/repositories/models/git_failure.dart';
 import 'package:git_workspace/domains/storage/services/workspace_store.dart';
 
 import 'provider_fixtures.dart';
 
-const cloud = GitAccount(
-  id: 'account',
-  provider: 'Azure DevOps',
-  host: 'dev.azure.com',
-  label: '',
-  username: '',
-  method: 'OAuth',
-);
-
-class AzureApi extends FixtureApi {
-  AzureApi() : super(cloud);
-  List<String> names = ['one', 'two', 'ONE', 'forbidden', '../foreign'];
-  final calls = <String>[];
-  @override
-  Future<ApiResult> call(
-    Uri uri,
-    Map<String, String> headers,
-    Map<String, String>? form,
-  ) async {
-    if (form != null) return super.call(uri, headers, form);
-    expect(headers['Authorization'], 'Bearer $secret');
-    if (uri.host == 'app.vssps.visualstudio.com') {
-      if (uri.path.endsWith('/me')) {
-        return (
-          body: {'id': user, 'displayName': 'Alice'},
-          headers: <String, String>{},
-        );
-      }
-      expect(uri.queryParameters['memberId'], user);
-      return (
-        body: {
-          'value': [
-            for (final name in names) {'accountName': name},
-          ],
-        },
-        headers: <String, String>{},
-      );
-    }
-    expect(uri.origin, 'https://dev.azure.com');
-    final org = uri.pathSegments.first;
-    expect(uri.path, '/$org/_apis/git/repositories');
-    calls.add(org);
-    if (org == 'forbidden') {
-      throw const HostedAccountFailure('Denied', statusCode: 403);
-    }
-    final second = uri.queryParameters['continuationToken'] != null;
-    final prefix = 'https://dev.azure.com/$org/team/_git';
-    return (
-      body: {
-        'value': [
-          {'remoteUrl': '$prefix/${second ? 'next' : 'demo'}'},
-          {'remoteUrl': 'https://dev.azure.com/other/team/_git/unrelated'},
-          {'remoteUrl': 'https://foreign.example.org/project.git'},
-        ],
-      },
-      headers: {if (!second) 'x-ms-continuationtoken': 'more'},
-    );
-  }
-}
-
 void main() {
+  test(
+    'an unconfigured computer never launches GCM on the Azure root',
+    () async {
+      final git = FixtureGit();
+      final access = DesktopAccountAccess(
+        git,
+        browser: BrowserAuth(clients: {'https://dev.azure.com': '  '}),
+        request: AzureApi().call,
+      );
+      expect(access.canDiscoverOrganizations, isFalse);
+      expect(access.canSignIn(cloud), isFalse);
+      await expectLater(
+        access.signIn(cloud),
+        throwsA(isA<HostedAccountFailure>()),
+      );
+      expect(git.browserProvider, isNull);
+      expect(git.vault, isEmpty);
+    },
+  );
+
   test('one sign-in lists every accessible Azure organization and isolates Git operations', () async {
     final api = AzureApi();
     final git = FixtureGit();

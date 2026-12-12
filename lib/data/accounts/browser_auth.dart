@@ -14,6 +14,7 @@ import 'provider_api.dart';
 class BrowserAuth {
   BrowserAuth({
     this.launch = openDesktopUrl,
+    this.azureLogin,
     this.port = 47821,
     Set<String>? configuredManagers,
     Map<String, String>? clients,
@@ -30,6 +31,7 @@ class BrowserAuth {
   final Future<void> Function(Uri uri) launch;
   final Map<String, String> clients;
   final int port;
+  final Future<String> Function()? azureLogin;
   static Map<String, String> _registrations() {
     const built = String.fromEnvironment(
       'GIT_WORKSPACE_OAUTH_CLIENTS',
@@ -58,9 +60,12 @@ class BrowserAuth {
       return null;
     }
     if (base == null && provider != GitProvider.azure) return null;
-    return clients[provider == GitProvider.azure
-        ? 'https://dev.azure.com'
-        : base.toString()];
+    final id =
+        clients[provider == GitProvider.azure
+                ? 'https://dev.azure.com'
+                : base.toString()]
+            ?.trim();
+    return id == null || id.isEmpty ? null : id;
   }
 
   static String _encode(List<int> data) =>

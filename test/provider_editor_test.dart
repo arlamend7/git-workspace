@@ -3,6 +3,7 @@ import 'package:git_workspace/app/workspace_app.dart';
 import 'package:git_workspace/data/accounts/browser_auth.dart';
 import 'package:git_workspace/data/accounts/desktop_account_access.dart';
 import 'package:git_workspace/data/storage/memory_workspace_storage.dart';
+import 'package:git_workspace/domains/accounts/contracts/hosted_account_access.dart';
 import 'package:git_workspace/domains/accounts/models/git_provider.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,6 +15,70 @@ class _MissingManager extends FixtureGit {
 }
 
 void main() {
+  testWidgets('Azure OAuth discovers accounts without an organization field', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1000, 1050);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final api = AzureApi()..names = ['one', 'two'];
+    final git = FixtureGit();
+    var logins = 0;
+    final access = DesktopAccountAccess(
+      git,
+      request: api.call,
+      browser: BrowserAuth(
+        clients: {},
+        azureLogin: () async {
+          logins++;
+          if (logins == 1)
+            throw const HostedAccountFailure('Sign-in canceled.');
+          return secret;
+        },
+      ),
+    );
+    final storage = MemoryWorkspaceStorage();
+    await tester.pumpWidget(
+      WorkspaceApp(storage: storage, hostedAccountAccess: access),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      final target = find.text(label).last;
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('Add');
+    await tap('GitHub (github.com)');
+    await tap('Azure DevOps (dev.azure.com)');
+    expect(find.text('Organization'), findsNothing);
+    await tap('Use one organization');
+    expect(find.text('Organization'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).first, 'old');
+    await tap('Discover all organizations');
+    expect(find.text('Organization'), findsNothing);
+    await tap('Access Token');
+    expect(find.text('Organization'), findsOneWidget);
+    expect(find.text('Use one organization'), findsNothing);
+    await tap('OAuth');
+    expect(find.text('Organization'), findsNothing);
+    await tap('Sign in with Microsoft');
+    expect(find.text('Sign-in canceled.'), findsOneWidget);
+    expect(git.vault, isEmpty);
+    await tap('Sign in with Microsoft');
+    expect(logins, 2);
+    expect(find.text('Add credential'), findsNothing);
+    expect(git.browserProvider, isNull);
+    expect(git.vault, hasLength(1));
+    expect(await storage.read(), isNot(contains(secret)));
+    await tap('Repositories');
+    expect(find.textContaining('Clonable (4)'), findsOneWidget);
+    expect(api.calls.toSet(), {'one', 'two'});
+  });
+
   testWidgets('missing GCM explains setup instead of offering a dead link', (
     tester,
   ) async {
