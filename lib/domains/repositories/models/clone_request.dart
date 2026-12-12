@@ -33,11 +33,19 @@ class CloneRequest {
 
   static String? checkoutName(String url) {
     if (remoteHost(url) == null) return null;
-    final name = url
-        .split(RegExp('[/\\:]'))
-        .last
-        .replaceFirst(RegExp(r'\.git$'), '');
-    if (!RegExp(r'^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$').hasMatch(name) ||
+    final raw = url.substring(url.lastIndexOf(RegExp(r'[/:]')) + 1);
+    final String name;
+    try {
+      name = Uri.decodeComponent(raw).replaceFirst(RegExp(r'\.git$'), '');
+    } on ArgumentError {
+      return null;
+    } on FormatException {
+      return null;
+    }
+    if (name.isEmpty ||
+        name.trim() != name ||
+        name.toLowerCase() == '.git' ||
+        RegExp(r'[\x00-\x1f\x7f<>:"/\\|?*]').hasMatch(name) ||
         name.endsWith('.') ||
         RegExp(
           r'^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)',

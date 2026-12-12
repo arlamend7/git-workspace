@@ -17,6 +17,50 @@ import 'package:material_ui/material_ui.dart';
 import 'field_alignment.dart';
 
 void main() {
+  testWidgets('removed catalog credential cannot silently become system Git', (
+    tester,
+  ) async {
+    final store = WorkspaceStore(MemoryWorkspaceStorage());
+    final accounts = WorkspaceAccountRepository(store);
+    final repo = Repositories(store, const MemoryDiscovery());
+    addTearDown(repo.dispose);
+    addTearDown(store.dispose);
+    const url = 'https://github.com/team/project.git';
+    await accounts.save(
+      const GitAccount(
+        id: 'team',
+        provider: 'GitHub',
+        host: 'github.com',
+        label: 'Team',
+        username: 'team',
+        method: 'System Git',
+      ),
+    );
+    repo.catalog = const [
+      CatalogRepository('team/project', url, ['team']),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CloneDialog(
+          accounts: accounts,
+          repositories: repo,
+          initialUrl: url,
+          initialDestination: '/demo',
+          clone: (_) async => throw StateError('unexpected clone'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final button = find.widgetWithText(FilledButton, 'Clone');
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+    await accounts.remove('team');
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    expect(
+      find.text('Choose a credential that matches this repository.'),
+      findsOneWidget,
+    );
+  });
   testWidgets(
     'clone opens the destination picker first, validates input, and registers the checkout',
     (tester) async {

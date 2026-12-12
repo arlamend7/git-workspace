@@ -7,6 +7,30 @@ import 'package:git_workspace/domains/repositories/models/clone_request.dart';
 import 'package:git_workspace/domains/repositories/models/git_failure.dart';
 
 void main() {
+  test(
+    'checkout folder handles provider names and rejects encoded separators',
+    () {
+      for (final (part, expected) in [
+        ('My%20Repo', 'My Repo'),
+        ('r%C3%A9po', 'répo'),
+        ('.github', '.github'),
+        ('%2Ftmp', null),
+        ('foo%5Cbar', null),
+        ('%00name', null),
+        ('%2E%2E', null),
+        ('COM1.txt', null),
+        ('%ZZ', null),
+        ('.git', null),
+        ('%20', null),
+      ]) {
+        expect(
+          CloneRequest.checkoutName('https://example.org/team/$part.git'),
+          expected,
+          reason: part,
+        );
+      }
+    },
+  );
   test('parses https and SSH sources and rejects embedded secrets and unsafe names', () {
     expect(
       CloneRequest.checkoutName('https://example.invalid/team/tool.git'),

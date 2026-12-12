@@ -148,8 +148,8 @@ class _CloneDialogState extends State<CloneDialog> {
       final unavailable =
           !manual &&
           selected != null &&
-          _accountId != null &&
-          !usable.containsKey(_accountId);
+          accounts != null &&
+          !usable.containsKey(accountId);
       final name = CloneRequest.checkoutName(url);
       final layout = WorkspaceLayout.of(context);
       return PopScope(
