@@ -30,8 +30,14 @@ final class DesktopAccountAccess
     this.git, {
     ApiRequest request = requestJson,
     BrowserAuth? browser,
+    Future<void> Function(GitAccount, List<String>)? refreshMemberships,
   }) : _github = GitHubAccountAccess(git),
-       providers = ProviderAccess(git, request, browser ?? BrowserAuth());
+       providers = ProviderAccess(
+         git,
+         request,
+         browser ?? BrowserAuth(),
+         refreshMemberships: refreshMemberships,
+       );
   final ProviderAccess providers;
   @override
   Future<bool> hasCredentialManager() async =>
@@ -43,11 +49,7 @@ final class DesktopAccountAccess
   @override
   bool get canDiscoverOrganizations =>
       providers.browser.client(GitProvider.azure, null) != null;
-  @override
-  Future<List<String>> organizations(String id) =>
-      providers.guard(() => providers.organizations(id));
-  @override
-  void discardPending(String id) => providers.pending.remove(id);
+
   bool _hostKey(GitAccount a) =>
       a.usesSsh &&
       a.repositoryUrl == null &&

@@ -128,10 +128,16 @@ class GitAccount {
   bool get usesProviderStore =>
       usesBrowser || (usesAccessToken && preset != GitProvider.github);
 
+  // An explicitly scoped Azure profile (including legacy profiles) never
+  // acquires authority over another organization during a refresh.
+  bool get discoversAzureOrganizations =>
+      preset == GitProvider.azure && usesBrowser && instanceUrl == null;
+
   Uri? get baseUri {
     final p = preset;
     if (p == null) return null;
-    if (p.requiresInstance || p == GitProvider.azure) {
+    if (p.requiresInstance ||
+        p == GitProvider.azure && !discoversAzureOrganizations) {
       final base = p.instance(instanceUrl ?? '');
       return base?.host == host ? base : null;
     }
@@ -216,6 +222,16 @@ class GitAccount {
         return false;
       }
       final uri = Uri.tryParse(url);
+      if (discoversAzureOrganizations) {
+        final parts = uri?.pathSegments;
+        return uri?.scheme == 'https' &&
+            uri!.authority == base.authority &&
+            parts != null &&
+            parts.length == 4 &&
+            parts.every((part) => part.isNotEmpty) &&
+            parts[2] == '_git' &&
+            identity!.azureOrganizations.contains(parts.first.toLowerCase());
+      }
       if (uri?.scheme == 'https') {
         return !usesSsh &&
             uri!.authority == base.authority &&

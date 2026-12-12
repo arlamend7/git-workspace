@@ -151,6 +151,29 @@ final class WorkspaceAccountRepository implements AccountRepository {
     );
   });
 
+  // A catalog request may finish after an account was edited or removed.
+  // Update only the verified memberships, never the profile or its default.
+  Future<void> refreshAzureMemberships(
+    GitAccount account,
+    List<String> names,
+  ) async {
+    if (!account.discoversAzureOrganizations ||
+        listEquals(account.identity?.azureOrganizations, names)) {
+      return;
+    }
+    await _store.change((data) {
+      for (final row in data['accounts'] as List? ?? const []) {
+        if (row['id'] != account.id) continue;
+        final current = _decode(row);
+        if (current.storageId == account.storageId &&
+            current.identity != null &&
+            current.identity!.id == account.identity?.id) {
+          row['identity']['azureOrganizations'] = names;
+        }
+      }
+    });
+  }
+
   static GitAccount _decode(Map<String, dynamic> json) => GitAccount(
     id: json['id'] as String,
     provider: json['provider'] as String,
@@ -186,6 +209,8 @@ final class WorkspaceAccountRepository implements AccountRepository {
         'username': ?identity.username,
         'displayName': ?identity.displayName,
         'email': ?identity.email,
+        if (identity.azureOrganizations.isNotEmpty)
+          'azureOrganizations': identity.azureOrganizations,
       },
     if (account.credentialMetadata.isNotEmpty)
       'credentials': [
@@ -214,6 +239,9 @@ final class WorkspaceAccountRepository implements AccountRepository {
         displayName: displayName,
         username: json['username'] as String?,
         email: json['email'] as String?,
+        azureOrganizations: List<String>.unmodifiable(
+          json['azureOrganizations'] as List? ?? const [],
+        ),
       ),
     };
   }

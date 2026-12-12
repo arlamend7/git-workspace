@@ -11,11 +11,11 @@ import 'browser_auth.dart';
 import 'provider_api.dart';
 
 class ProviderAccess {
-  ProviderAccess(this.git, this.send, this.browser);
+  ProviderAccess(this.git, this.send, this.browser, {this.refreshMemberships});
+  final Future<void> Function(GitAccount, List<String>)? refreshMemberships;
   final GitCli git;
   final ApiRequest send;
   final BrowserAuth browser;
-  final Map<String, String> pending = {};
 
   bool offersBrowser(GitAccount a) {
     final p = a.preset;
@@ -34,21 +34,6 @@ class ProviderAccess {
           GitProvider.bitbucket,
           GitProvider.gitlab,
         }.contains(p);
-  }
-
-  Future<List<String>> organizations(String id) async {
-    final token = await browser.authorize(GitProvider.azure, null, send);
-    pending[id] = token;
-    Future<dynamic> request(String path) async => (await send(
-      Uri.parse('https://app.vssps.visualstudio.com/_apis/$path'),
-      {'Authorization': 'Bearer $token'},
-      null,
-    )).body;
-    final me = await request('profile/profiles/me?api-version=7.1');
-    final accounts = await request(
-      'accounts?memberId=${Uri.encodeQueryComponent(field(me["id"]))}&api-version=7.1',
-    );
-    return [for (final row in accounts['value']) field(row['accountName'])];
   }
 
   Future<String> _credential(
@@ -138,8 +123,13 @@ class ProviderAccess {
           'Browser sign-in is unavailable for this server.',
         );
       }
-      token = provider == GitProvider.azure ? pending.remove(account.id) : null;
-      token ??= browser.client(provider, account.baseUri) != null
+      if (account.discoversAzureOrganizations &&
+          browser.client(provider, account.baseUri) == null) {
+        throw const HostedAccountFailure(
+          'Enter an Azure DevOps organization or configure Microsoft sign-in.',
+        );
+      }
+      token = browser.client(provider, account.baseUri) != null
           ? await browser.authorize(provider, account.baseUri, send)
           : await _credential(account, 'get', interactive: true);
     }
@@ -176,6 +166,13 @@ class ProviderAccess {
       throw const HostedAccountFailure(
         'Account changed. Reauthenticate to continue.',
       );
+    }
+    if (account.discoversAzureOrganizations) {
+      final updated = account.withIdentity(principal);
+      final scoped = ProviderApi(updated, token, send)
+        ..restricted = api.restricted;
+      await refreshMemberships?.call(account, principal.azureOrganizations);
+      return scoped.catalog();
     }
     return api.catalog();
   });

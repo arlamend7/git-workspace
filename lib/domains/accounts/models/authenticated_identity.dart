@@ -8,16 +8,19 @@ final class AuthenticatedIdentity {
     this.username,
     this.displayName,
     this.email,
+    this.azureOrganizations = const [],
   }) : kind = GitIdentityKind.user;
 
   const AuthenticatedIdentity.resource({required this.id, this.displayName})
     : kind = GitIdentityKind.resource,
       username = null,
-      email = null;
+      email = null,
+      azureOrganizations = const [];
 
   final GitIdentityKind kind;
   final String id;
   final String? username;
   final String? displayName;
   final String? email;
+  final List<String> azureOrganizations;
 }

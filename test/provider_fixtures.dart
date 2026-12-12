@@ -4,10 +4,15 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_workspace/data/accounts/provider_api.dart';
+import 'package:git_workspace/data/accounts/workspace_account_repository.dart';
 import 'package:git_workspace/data/git/git_cli.dart';
+import 'package:git_workspace/data/git/github_credential_arguments.dart';
+import 'package:git_workspace/data/repositories/git/local_clone.dart';
+import 'package:git_workspace/data/repositories/git/local_synchronize.dart';
 import 'package:git_workspace/domains/accounts/contracts/hosted_account_access.dart';
 import 'package:git_workspace/domains/accounts/models/git_account.dart';
 import 'package:git_workspace/domains/accounts/models/git_provider.dart';
+import 'package:git_workspace/domains/repositories/models/clone_request.dart';
 
 const secret = 'fixture-credential';
 
@@ -286,4 +291,58 @@ class FixtureApi {
       client.close(force: true);
     }
   }
+}
+
+Future<void> exerciseGit(
+  FixtureGit git,
+  WorkspaceAccountRepository repo,
+  GitAccount account,
+  String url,
+) async {
+  final root = await Directory.systemTemp.createTemp('workspace-cycle-');
+  addTearDown(() => root.delete(recursive: true));
+  final origin = await Directory('${root.path}/origin').create();
+  git.origin = origin;
+  git.remote = url;
+  Future<String> run(List<String> args) => git.require(
+    args,
+    directory: origin.path,
+    failure: 'fixture: ${args.first}',
+  );
+  Future<String> commit(String label) => run([
+    '-c',
+    'user.name=Tests',
+    '-c',
+    'user.email=tests@example.invalid',
+    'commit',
+    '--allow-empty',
+    '--no-gpg-sign',
+    '-m',
+    label,
+  ]);
+  await run(['init', '-b', 'main']);
+  await commit('initial');
+  final args = GitHubCredentialArguments(repo);
+  final local = await LocalClone(
+    git,
+    credentialArguments: args.forUrl,
+  ).call(CloneRequest(url: url, destination: root.path, accountId: account.id));
+  await repo.assignAccount((
+    path: local.path,
+    name: 'origin',
+    url: url,
+  ), account.id);
+  await commit('second');
+  final sync = LocalSynchronize(git, credentialArguments: args.forRemote);
+  expect((await sync.fetch(local)).single.error, isNull);
+  await sync.pull(local);
+  expect(
+    await git.require(
+      ['rev-parse', 'HEAD'],
+      directory: local.path,
+      failure: 'local',
+    ),
+    await run(['rev-parse', 'HEAD']),
+  );
+  expect(git.operations, greaterThanOrEqualTo(3));
 }

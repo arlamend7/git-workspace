@@ -138,6 +138,7 @@ class ProviderApi {
       base.host.endsWith('.ghe.com')
           ? 'https://api.${base.host}'
           : '$base/api/v3',
+    GitProvider.azure when account.discoversAzureOrganizations => base.origin,
     GitProvider.azure || GitProvider.azureServer => '$base/_apis',
     GitProvider.gitlab || GitProvider.gitlabSelfManaged => '$base/api/v4',
     GitProvider.bitbucket => 'https://api.bitbucket.org/2.0',
@@ -182,7 +183,51 @@ class ProviderApi {
     return result;
   }
 
+  Future<AuthenticatedIdentity> _azureProfile() async {
+    Future<Map> request(
+      String path, [
+      Map<String, String> params = const {},
+    ]) async {
+      final response = await send(
+        Uri.https('app.vssps.visualstudio.com', '/_apis/$path', {
+          'api-version': '7.1',
+          ...params,
+        }),
+        headers,
+        null,
+      );
+      if (response.body is! Map) throw invalidResponse;
+      return response.body as Map;
+    }
+
+    final me = await request('profile/profiles/me');
+    final id = field(me['id']);
+    final members = (await request('accounts', {'memberId': id}))['value'];
+    if (members is! List) throw invalidResponse;
+    final organizations = <String>{};
+    for (final member in members) {
+      final name = member is Map ? member['accountName'] : null;
+      if (name is! String ||
+          !RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9-]*$').hasMatch(name)) {
+        restricted = true;
+        continue;
+      }
+      organizations.add(name.toLowerCase());
+    }
+    if (organizations.isEmpty && account.identity == null) {
+      throw const HostedAccountFailure(
+        'No Azure DevOps organizations were found. Check the Microsoft account or enter an organization.',
+      );
+    }
+    return AuthenticatedIdentity.user(
+      id: id,
+      username: field(me['displayName'] ?? me['emailAddress'] ?? id),
+      azureOrganizations: List.unmodifiable(organizations.toList()..sort()),
+    );
+  }
+
   Future<AuthenticatedIdentity> identity() async {
+    if (account.discoversAzureOrganizations) return _azureProfile();
     final res = await get(switch (provider) {
       GitProvider.azure || GitProvider.azureServer => '/connectionData',
       GitProvider.bitbucketDataCenter => '/application-properties',
@@ -290,6 +335,24 @@ class ProviderApi {
   }
 
   Stream<Map> repositories() async* {
+    if (account.discoversAzureOrganizations) {
+      for (final name in account.identity!.azureOrganizations) {
+        await for (final repo in _membershipPages(
+          '/$name/_apis/git/repositories?api-version=7.1',
+        )) {
+          final address = repo['remoteUrl'];
+          final uri = address is String ? Uri.tryParse(address) : null;
+          if (uri == null ||
+              uri.pathSegments.isEmpty ||
+              uri.pathSegments.first.toLowerCase() != name) {
+            restricted = true;
+            continue;
+          }
+          yield repo;
+        }
+      }
+      return;
+    }
     final cloud = provider == GitProvider.bitbucket;
     if (cloud ||
         provider == GitProvider.gitea ||

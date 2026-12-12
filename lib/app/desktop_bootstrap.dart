@@ -38,8 +38,9 @@ WorkspaceApp buildDesktopApp() {
     deepScan: () => settings.read(AppSettings.deepDiscovery),
     skipCommonDirectories: () => settings.read(AppSettings.skipCommonFolders),
   );
+  final accounts = WorkspaceAccountRepository(store);
   final credentials = GitHubCredentialArguments(
-    WorkspaceAccountRepository(store),
+    accounts,
     allowSystemCredentials: () =>
         settings.read(AppSettings.allowSystemCredentials),
   );
@@ -47,7 +48,10 @@ WorkspaceApp buildDesktopApp() {
     store: store,
     setupTools: DesktopSetupTools(git),
     nativeDesktopCommands: true,
-    hostedAccountAccess: DesktopAccountAccess(git),
+    hostedAccountAccess: DesktopAccountAccess(
+      git,
+      refreshMemberships: accounts.refreshAzureMemberships,
+    ),
     chooseDirectory: getDirectoryPath,
     chooseCloneDirectory: _chooseCloneDirectory,
     notifications: const DesktopWorkspaceNotifications(),

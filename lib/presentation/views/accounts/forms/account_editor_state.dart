@@ -98,56 +98,23 @@ class AccountEditorState extends State<AccountEditor> {
   };
   late final _managerAvailable = _capabilities?.hasCredentialManager();
 
+  bool get _azureBrowser => _preset == GitProvider.azure && _method == 'OAuth';
+  late bool _manualOrg =
+      widget.account?.preset == GitProvider.azure &&
+      widget.account?.instanceUrl != null;
+  bool get _canDiscover =>
+      _azureBrowser && _capabilities?.canDiscoverOrganizations == true;
   bool get _organization =>
       _preset == GitProvider.azure &&
-      _method != 'Existing SSH identity' &&
-      _method != 'System Git';
+      (_method == 'Access Token' ||
+          _azureBrowser && (!_canDiscover || _manualOrg));
   bool get _server =>
       _preset?.requiresInstance == true && _preset != GitProvider.custom;
   bool get _custom => _preset == GitProvider.custom;
   Uri? get _instanceUri =>
       _server || _organization ? _preset?.instance(_instance.text) : null;
-  List<String> _organizations = [];
-  bool _manualOrg = false;
-  bool get _findOrg =>
-      _organization &&
-      _method == 'OAuth' &&
-      _capabilities?.canDiscoverOrganizations == true &&
-      !_manualOrg &&
-      _organizations.isEmpty &&
-      widget.account == null;
   Future<void> _connect() async {
     if (_busy || _keyBusy) return;
-    if (_organization && _organizations.isNotEmpty && _instanceUri == null) {
-      setState(() => _error = 'Choose an organization.');
-      return;
-    }
-    if (_findOrg) {
-      setState(() {
-        _signingIn = true;
-        _error = null;
-      });
-      try {
-        final orgs = await _capabilities!.organizations(_id);
-        if (!mounted) return;
-        setState(() {
-          _organizations = orgs;
-          if (orgs.isEmpty) _manualOrg = true;
-          if (orgs.length == 1) _instance.text = orgs.single;
-        });
-        if (orgs.length != 1) return;
-      } catch (_) {
-        if (mounted) {
-          setState(() {
-            _manualOrg = true;
-            _error = 'Could not list organizations. Enter your organization name to continue.';
-          });
-        }
-        return;
-      } finally {
-        if (mounted) setState(() => _signingIn = false);
-      }
-    }
     await _signIn();
     if (mounted && _signedIn && _capabilities != null) await _save();
   }
@@ -243,7 +210,6 @@ class AccountEditorState extends State<AccountEditor> {
   @override
   void dispose() {
     _instance.dispose();
-    _capabilities?.discardPending(_id);
     _token.dispose();
     _repository.dispose();
     _username.dispose();
@@ -275,7 +241,7 @@ class AccountEditorState extends State<AccountEditor> {
 
   Future<void> _save() async {
     if (_organization && _instanceUri == null) {
-      setState(() => _error = 'Enter or choose an organization.');
+      setState(() => _error = 'Enter your Azure DevOps organization name.');
       return;
     }
     if (!_form.currentState!.validate()) {
@@ -830,8 +796,6 @@ class AccountEditorState extends State<AccountEditor> {
                 _provider = value;
                 _signedIn = false;
                 _resetKey();
-                _capabilities?.discardPending(_id);
-                _organizations = [];
                 _manualOrg = false;
                 _instance.clear();
                 _username.clear();
@@ -950,25 +914,7 @@ class AccountEditorState extends State<AccountEditor> {
               children: [
                 labeled('Provider', provider),
                 if (_server) labeled('Instance URL', instance),
-                if (_organization && !_findOrg)
-                  labeled(
-                    'Organization',
-                    _organizations.isEmpty
-                        ? instance
-                        : WorkspaceDropdown<String>(
-                            value: _instance.text,
-                            options: {
-                              '': 'Choose organization',
-                              for (final org in _organizations) org: org,
-                            },
-                            onChanged: _busy
-                                ? null
-                                : (v) => setState(() {
-                                    _instance.text = v ?? '';
-                                    _signedIn = false;
-                                  }),
-                          ),
-                  ),
+                if (_organization) labeled('Organization', instance),
                 Text(
                   'Authentication method',
                   style: theme.textTheme.labelMedium,
@@ -1009,9 +955,9 @@ class AccountEditorState extends State<AccountEditor> {
                         if (_busy || method == _method) return;
                         setState(() {
                           _method = method;
-                          _capabilities?.discardPending(_id);
-                          _organizations = [];
-                          _manualOrg = false;
+                          _manualOrg =
+                              widget.account?.preset == GitProvider.azure &&
+                              widget.account?.instanceUrl != null;
                           _reveal = false;
                           _token.clear();
                           _repository.clear();
@@ -1115,6 +1061,30 @@ class AccountEditorState extends State<AccountEditor> {
                   ),
                 if (setupHint != null)
                   Text(setupHint, style: theme.textTheme.bodySmall),
+                if (_canDiscover)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              _manualOrg = !_manualOrg;
+                              _signedIn = false;
+                              _verifiedIdentity = null;
+                              _error = null;
+                            }),
+                      child: Text(
+                        _manualOrg
+                            ? 'Discover all organizations'
+                            : 'Use one organization',
+                      ),
+                    ),
+                  ),
+                if (_azureBrowser && !_canDiscover)
+                  Text(
+                    'Git Credential Manager needs an organization. For automatic discovery, configure Microsoft Entra sign-in.',
+                    style: theme.textTheme.bodySmall,
+                  ),
                 if (browser)
                   DecoratedBox(
                     decoration: BoxDecoration(
