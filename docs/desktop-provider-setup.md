@@ -1,6 +1,6 @@
 # Desktop provider setup
 
-The desktop app can authenticate an API account and optionally select a private key file for Git. Git Credential Manager (GCM) provides protected storage for browser and token credentials. System Git profiles and SSH-only connections use the Git transport. A successful repository check confirms read access to that repository. An SSH host greeting confirms SSH authentication. Only a provider API can supply an account catalog.
+New OAuth and Access Token profiles use HTTPS. Select the separate SSH Key tab to use a local key or agent. Existing profiles with a linked key keep that association. Git Credential Manager (GCM) provides protected storage for browser and token credentials. System Git profiles and SSH-only connections use the Git transport. A successful repository check confirms read access to that repository. An SSH host greeting confirms SSH authentication. Only a provider API can supply an account catalog.
 
 ## Desktop coverage
 
@@ -46,7 +46,7 @@ flutter run -d macos
 - Microsoft Entra uses the organizations authority and the Azure DevOps delegated permission. Configure API access and tenant consent before distribution. The app tries the profile and accounts endpoints, then accepts a manual organization if discovery is unavailable. Connect one organization per profile.
 - GitLab requests read_api and read_repository. On Gitea, Codeberg and Forgejo review the effective grants before enabling the client. Some servers grant broader OAuth access than the requested OpenID scopes suggest.
 - For preconfigured GitLab Self-Managed or Bitbucket Data Center GCM installations, set `GIT_WORKSPACE_GCM_INSTANCES` in the environment or as a Flutter string define to comma-separated exact server URLs after configuring the provider in GCM. This list enables the button. It does not install server applications or grant permissions.
-- SSH-only profiles can check a known GitHub.com, GitLab.com, Bitbucket Cloud or Codeberg host using OpenSSH. Verify and trust the published host key separately. Other hosts and failed greeting checks use a repository URL. Managed SSH preferences apply when the catalog reports a matching SSH address. Other entries retain HTTPS.
+- SSH-only profiles can check a known GitHub.com, GitLab.com, Bitbucket Cloud or Codeberg host using OpenSSH. Verify and trust the published host key separately. Other hosts and failed greeting checks use a repository URL. Previously saved SSH preferences apply when the catalog reports a matching SSH address. Other entries retain HTTPS.
 
 ## Verification
 

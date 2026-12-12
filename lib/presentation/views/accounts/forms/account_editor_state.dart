@@ -73,7 +73,6 @@ class AccountEditorState extends State<AccountEditor> {
   }
 
   void _resetKey() {
-    _preferSsh = false;
     _sshIdentities = null;
     _selectedKey = null;
     _publicKey = null;
@@ -115,8 +114,6 @@ class AccountEditorState extends State<AccountEditor> {
       !_manualOrg &&
       _organizations.isEmpty &&
       widget.account == null;
-  late bool _preferSsh =
-      widget.account?.usesProviderApi == true && widget.account?.sshKey != null;
   Future<void> _connect() async {
     if (_organization && _organizations.isNotEmpty && _instanceUri == null) {
       setState(() => _error = 'Choose an organization.');
@@ -214,16 +211,8 @@ class AccountEditorState extends State<AccountEditor> {
             : ''),
     method: _method,
     identity: identity ?? _existingIdentity?.identity,
-    credentialMetadata: _method == 'Existing SSH identity' || _preferSsh
+    credentialMetadata: _method == 'Existing SSH identity'
         ? [
-            if (_preferSsh)
-              GitCredential(
-                id: _id,
-                method: _method == 'OAuth'
-                    ? GitAuthenticationMethod.credentialManager
-                    : GitAuthenticationMethod.accessToken,
-                transport: GitTransport.https,
-              ),
             if (_selectedKey?.keyPath case final path?)
               GitCredential(
                 id: _id,
@@ -236,7 +225,8 @@ class AccountEditorState extends State<AccountEditor> {
                     : _selectedKey!.fingerprint,
               ),
           ]
-        : const [],
+        // Preserve previously linked keys only for an unchanged saved profile.
+        : _existingIdentity?.credentialMetadata ?? const [],
     repositoryUrl:
         _repository.text.trim().isEmpty ||
             (_method == 'OAuth' || _method == 'Access Token')
@@ -402,6 +392,10 @@ class AccountEditorState extends State<AccountEditor> {
         !(verifyOnly
             ? access.supports(account)
             : access.canStartSignIn(account))) {
+      setState(
+        () => _error =
+            'Connection unavailable. Check the provider and server address.',
+      );
       return;
     }
     if (_showUsername && account.usesGitHubHttps && account.username.isEmpty) {
@@ -961,7 +955,7 @@ class AccountEditorState extends State<AccountEditor> {
                   style: theme.textTheme.labelMedium,
                 ),
                 DefaultTabController(
-                  key: ValueKey((_provider, tabs.length)),
+                  key: ValueKey((_provider, _method, tabs.length)),
                   length: tabs.length,
                   initialIndex: tabs
                       .indexWhere((method) => method.legacyValue == _method)
@@ -1018,24 +1012,6 @@ class AccountEditorState extends State<AccountEditor> {
                   const Text(
                     'Uses keys from your SSH configuration and agent.',
                   ),
-                if (draft.usesProviderApi &&
-                    widget.hostedAccess is SshIdentityAccess) ...[
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    title: const Text('Use an SSH key for Git operations'),
-                    value: _preferSsh,
-                    onChanged: _busy
-                        ? null
-                        : (v) => setState(() {
-                            _preferSsh = v == true;
-                            _signedIn = false;
-                            _selectedKey = null;
-                          }),
-                  ),
-                  if (_preferSsh)
-                    _sshIdentityList(widget.hostedAccess as SshIdentityAccess),
-                ],
                 if (_showUsername && draft.usesGitHubHttps)
                   labeled('Username', username),
                 if (draft.requiresRepository &&
@@ -1165,7 +1141,7 @@ class AccountEditorState extends State<AccountEditor> {
                                       'Connected as ${identity.username ?? identity.displayName ?? identity.id}',
                                     null => 'Connection verified',
                                   }
-                                : 'Authorize in your browser.',
+                                : 'Continue in your browser to authorize ${draft.provider}.',
                             style: theme.textTheme.bodySmall,
                           ),
                           if (_capabilities == null)
@@ -1250,7 +1226,6 @@ class AccountEditorState extends State<AccountEditor> {
                     onPressed:
                         _busy ||
                             _keyBusy ||
-                            (_preferSsh && _selectedKey?.keyPath == null) ||
                             (browser &&
                                 _capabilities == null &&
                                 widget.account == null &&

@@ -63,6 +63,8 @@ void main() {
           p.requiresInstance ? p.label : '${p.label} (${p.defaultHost})',
         );
       }
+      expect(find.textContaining('Use an SSH key'), findsNothing);
+      expect(find.text('SSH identity'), findsNothing);
       expect(find.text('Username'), findsNothing);
       expect(find.text('Repository URL'), findsNothing);
       if (p.requiresInstance || p == GitProvider.azure) {
@@ -71,6 +73,16 @@ void main() {
           p == GitProvider.azure ? 'company' : 'git.example.org/company',
         );
         await tester.pumpAndSettle();
+      }
+      if (oauth) {
+        await tap('Access Token');
+        expect(find.textContaining('Use an SSH key'), findsNothing);
+        expect(find.text('SSH identity'), findsNothing);
+        expect(find.byTooltip('Show token'), findsOneWidget);
+        await tap('OAuth');
+        expect(find.byTooltip('Show token'), findsNothing);
+        expect(find.textContaining('Use an SSH key'), findsNothing);
+        expect(find.text('SSH identity'), findsNothing);
       }
       if (!oauth) {
         expect(find.text('OAuth'), findsNothing);
