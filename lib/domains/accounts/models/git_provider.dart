@@ -118,20 +118,6 @@ enum GitProvider {
     return normalized;
   }
 
-  String get tokenHint => switch (this) {
-    github || githubEnterprise => 'Grant access to the repositories you need. Allow metadata and contents read access.',
-    azure ||
-    azureServer => 'Allow Code (Read) for your organization or collection.',
-    gitlab || gitlabSelfManaged =>
-      'Allow read_api for discovery and read_repository for Git.',
-    bitbucket =>
-      'Use a scoped API token with user, workspace and repository read access.',
-    bitbucketDataCenter =>
-      'Use a personal HTTP access token with repository read access.',
-    codeberg || forgejo || gitea => 'Allow user and repository read access.',
-    custom => '',
-  };
-
   bool get requiresInstance => defaultHost.isEmpty;
 
   List<GitAuthenticationMethod> authenticationMethods({

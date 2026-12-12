@@ -878,7 +878,8 @@ class AccountEditorState extends State<AccountEditor> {
     final setupHint =
         _capabilities == null ||
             methods.contains(GitAuthenticationMethod.credentialManager) ||
-            draft.usesSsh
+            draft.usesSsh ||
+            draft.usesAccessToken
         ? null
         : switch (_preset) {
             GitProvider.bitbucketDataCenter => 'Browser sign-in requires Git Credential Manager configured for this server.',
@@ -1111,33 +1112,6 @@ class AccountEditorState extends State<AccountEditor> {
                         return _required(value);
                       },
                     ),
-                  ),
-                if (draft.usesAccessToken && _capabilities != null)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _preset!.tokenHint,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      TextButton.icon(
-                        icon: const Icon(Icons.open_in_new),
-                        onPressed: _busy || draft.baseUri == null
-                            ? null
-                            : () async {
-                                try {
-                                  await _capabilities!.openTokenSettings(draft);
-                                } catch (_) {
-                                  if (mounted) {
-                                    setState(
-                                      () => _error = 'Could not open token settings in your browser.',
-                                    );
-                                  }
-                                }
-                              },
-                        label: const Text('Open token settings'),
-                      ),
-                    ],
                   ),
                 if (setupHint != null)
                   Text(setupHint, style: theme.textTheme.bodySmall),

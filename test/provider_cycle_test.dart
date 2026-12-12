@@ -140,17 +140,10 @@ void main() {
       expect(git.vault, isEmpty);
     },
   );
-  test('unregistered OAuth is hidden, token settings retain the installation prefix', () async {
-    Uri? launched;
+  test('unregistered OAuth is hidden', () {
     final access = DesktopAccountAccess(
       FixtureGit(),
-      browser: BrowserAuth(
-        clients: {},
-        configuredManagers: {},
-        launch: (uri) async {
-          launched = uri;
-        },
-      ),
+      browser: BrowserAuth(clients: {}, configuredManagers: {}),
     );
     for (final p in [
       GitProvider.gitea,
@@ -161,11 +154,6 @@ void main() {
     ]) {
       final draft = profile(p, 'Access Token');
       expect(access.offersBrowser(draft), isFalse);
-      await access.openTokenSettings(draft);
-      expect(
-        launched.toString(),
-        startsWith('https://git.example.org/company/'),
-      );
     }
   });
   test(

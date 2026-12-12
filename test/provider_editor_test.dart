@@ -110,20 +110,39 @@ void main() {
         expect(find.text(link), findsNothing);
         expect(find.textContaining('Use an SSH key'), findsNothing);
         expect(find.text('SSH identity'), findsNothing);
-        expect(find.byTooltip('Show token'), findsOneWidget);
+      }
+      expect(find.text('Personal access token'), findsOneWidget);
+      expect(find.byTooltip('Show token'), findsOneWidget);
+      expect(find.text('Open token settings'), findsNothing);
+      expect(find.byIcon(Icons.open_in_new), findsNothing);
+      final dialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
+      final tokenBottom = tester
+          .getBottomLeft(find.byType(TextFormField).last)
+          .dy;
+      final extraText = find
+          .descendant(
+            of: find.byWidget(dialog.content!),
+            matching: find.byType(Text),
+          )
+          .evaluate()
+          .where((element) {
+            final box = element.renderObject! as RenderBox;
+            return box.localToGlobal(Offset.zero).dy >= tokenBottom;
+          });
+      expect(
+        extraText,
+        isEmpty,
+        reason: 'The token should be the last field for ${p.label}',
+      );
+      await tap('Verify and connect');
+      expect(find.text('This field is required.'), findsOneWidget);
+      if (oauth) {
         await tap('OAuth');
         expect(find.byTooltip('Show token'), findsNothing);
         expect(find.textContaining('Use an SSH key'), findsNothing);
         expect(find.text('SSH identity'), findsNothing);
-      }
-      if (!oauth) {
+      } else {
         expect(find.text('OAuth'), findsNothing);
-        if (p != GitProvider.azureServer) {
-          expect(
-            find.textContaining('Browser sign-in requires'),
-            findsOneWidget,
-          );
-        }
         await tester.enterText(find.byType(TextFormField).last, secret);
         await tester.pumpAndSettle();
       }

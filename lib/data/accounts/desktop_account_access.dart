@@ -41,30 +41,6 @@ final class DesktopAccountAccess
   bool offersBrowser(GitAccount a) => providers.offersBrowser(a);
 
   @override
-  Future<void> openTokenSettings(GitAccount account) async {
-    final base = account.baseUri;
-    if (base == null || !account.usesAccessToken) throw invalidResponse;
-    final address = switch (account.preset) {
-      GitProvider.github =>
-        'https://github.com/settings/personal-access-tokens/new',
-      GitProvider.githubEnterprise => '$base/settings/tokens',
-      GitProvider.gitlab || GitProvider.gitlabSelfManaged =>
-        '$base/-/user_settings/personal_access_tokens',
-      GitProvider.azure ||
-      GitProvider.azureServer => '$base/_usersSettings/tokens',
-      GitProvider.bitbucket =>
-        'https://id.atlassian.com/manage-profile/security/api-tokens',
-      GitProvider.bitbucketDataCenter =>
-        '$base/plugins/servlet/access-tokens/manage',
-      GitProvider.gitea ||
-      GitProvider.forgejo ||
-      GitProvider.codeberg => '$base/user/settings/applications',
-      _ => throw invalidResponse,
-    };
-    await providers.browser.launch(Uri.parse(address));
-  }
-
-  @override
   bool get canDiscoverOrganizations =>
       providers.browser.client(GitProvider.azure, null) != null;
   @override

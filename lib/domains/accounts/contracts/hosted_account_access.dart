@@ -77,7 +77,6 @@ class HostedAccountFailure implements Exception {
 abstract interface class BrowserCapabilities {
   Future<bool> hasCredentialManager();
   bool offersBrowser(GitAccount account);
-  Future<void> openTokenSettings(GitAccount account);
   bool get canDiscoverOrganizations;
   Future<List<String>> organizations(String id);
   void discardPending(String id);
