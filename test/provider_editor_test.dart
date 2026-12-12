@@ -32,8 +32,9 @@ void main() {
         clients: {},
         azureLogin: () async {
           logins++;
-          if (logins == 1)
+          if (logins == 1) {
             throw const HostedAccountFailure('Sign-in canceled.');
+          }
           return secret;
         },
       ),
