@@ -96,6 +96,8 @@ class AccountEditorState extends State<AccountEditor> {
     final BrowserCapabilities b => b,
     _ => null,
   };
+  late final _managerAvailable = _capabilities?.hasCredentialManager();
+
   bool get _organization =>
       _preset == GitProvider.azure &&
       _method != 'Existing SSH identity' &&
@@ -873,6 +875,17 @@ class AccountEditorState extends State<AccountEditor> {
           method == GitAuthenticationMethod.credentialManager &&
           method.legacyValue == _method,
     );
+    final setupHint =
+        _capabilities == null ||
+            methods.contains(GitAuthenticationMethod.credentialManager) ||
+            draft.usesSsh
+        ? null
+        : switch (_preset) {
+            GitProvider.bitbucketDataCenter => 'Browser sign-in requires Git Credential Manager configured for this server.',
+            GitProvider.gitlabSelfManaged => 'Browser sign-in requires an OAuth app or Git Credential Manager configured for this server.',
+            GitProvider.gitea || GitProvider.forgejo || GitProvider.codeberg => 'Browser sign-in requires an OAuth app registered for this server.',
+            _ => null,
+          };
     final browserConnect =
         browser &&
         _capabilities != null &&
@@ -1126,6 +1139,8 @@ class AccountEditorState extends State<AccountEditor> {
                       ),
                     ],
                   ),
+                if (setupHint != null)
+                  Text(setupHint, style: theme.textTheme.bodySmall),
                 if (browser)
                   DecoratedBox(
                     decoration: BoxDecoration(
@@ -1139,17 +1154,35 @@ class AccountEditorState extends State<AccountEditor> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (browserConnect)
-                            TextButton.icon(
-                              icon: const Icon(Icons.open_in_new),
-                              onPressed: _busy || _keyBusy ? null : _connect,
-                              label: WorkspaceBusyLabel(
-                                _preset == GitProvider.azure
-                                    ? 'Sign in with Microsoft'
-                                    : 'Sign in with ${draft.provider}',
-                                _signingIn ? 'Connecting…' : 'Saving…',
-                                busy: _busy,
-                              ),
+                          if (_capabilities != null)
+                            FutureBuilder<bool>(
+                              future: _managerAvailable,
+                              builder: (context, status) {
+                                if (status.connectionState !=
+                                    ConnectionState.done) {
+                                  return const Text(
+                                    'Checking Git Credential Manager…',
+                                  );
+                                }
+                                if (status.data != true) {
+                                  return const Text(
+                                    'Install Git Credential Manager in Desktop setup, then reopen this dialog.',
+                                  );
+                                }
+                                return TextButton.icon(
+                                  icon: const Icon(Icons.open_in_new),
+                                  onPressed: _busy || _keyBusy
+                                      ? null
+                                      : _connect,
+                                  label: WorkspaceBusyLabel(
+                                    _preset == GitProvider.azure
+                                        ? 'Sign in with Microsoft'
+                                        : 'Sign in with ${draft.provider}',
+                                    _signingIn ? 'Connecting…' : 'Saving…',
+                                    busy: _busy,
+                                  ),
+                                );
+                              },
                             )
                           else
                             Text(

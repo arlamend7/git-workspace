@@ -18,6 +18,8 @@ class FixtureGit extends GitCli {
   int operations = 0;
   String? browserProvider;
   @override
+  Future<String?> credentialManagerVersion() async => 'fixture';
+  @override
   Future<ProcessResult> githubBrowserCredential(
     Uri server,
     String username,

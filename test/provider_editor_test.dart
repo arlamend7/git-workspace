@@ -8,7 +8,33 @@ import 'package:material_ui/material_ui.dart';
 
 import 'provider_fixtures.dart';
 
+class _MissingManager extends FixtureGit {
+  @override
+  Future<String?> credentialManagerVersion() async => null;
+}
+
 void main() {
+  testWidgets('missing GCM explains setup instead of offering a dead link', (
+    tester,
+  ) async {
+    final git = _MissingManager();
+    await tester.pumpWidget(
+      WorkspaceApp(
+        storage: MemoryWorkspaceStorage(),
+        hostedAccountAccess: DesktopAccountAccess(git),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Install Git Credential Manager'),
+      findsOneWidget,
+    );
+    expect(find.text('Sign in with GitHub'), findsNothing);
+    expect(git.browserProvider, isNull);
+  });
+
   for (final p in [
     GitProvider.github,
     GitProvider.azure,
@@ -92,6 +118,12 @@ void main() {
       }
       if (!oauth) {
         expect(find.text('OAuth'), findsNothing);
+        if (p != GitProvider.azureServer) {
+          expect(
+            find.textContaining('Browser sign-in requires'),
+            findsOneWidget,
+          );
+        }
         await tester.enterText(find.byType(TextFormField).last, secret);
         await tester.pumpAndSettle();
       }

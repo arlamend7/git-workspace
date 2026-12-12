@@ -34,6 +34,10 @@ final class DesktopAccountAccess
        providers = ProviderAccess(git, request, browser ?? BrowserAuth());
   final ProviderAccess providers;
   @override
+  Future<bool> hasCredentialManager() async =>
+      await git.credentialManagerVersion() != null;
+
+  @override
   bool offersBrowser(GitAccount a) => providers.offersBrowser(a);
 
   @override
